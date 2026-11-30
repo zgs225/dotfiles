@@ -86,9 +86,9 @@ echo "=== 命令: $upgrade_cmd ==="
 rc=\${PIPESTATUS[0]}
 echo
 if [ "\$rc" -eq 0 ]; then
-    echo "=== 更新完成 (exit=0) ==="
+    echo "=== 更新完成 (exit=0) ===" | tee -a "$LOG_FILE"
 else
-    echo "=== 更新失败 (exit=\$rc) 见 $LOG_FILE ==="
+    echo "=== 更新失败 (exit=\$rc) 见 $LOG_FILE ===" | tee -a "$LOG_FILE"
 fi
 "$CHECK" >/dev/null 2>&1
 echo "--- 按任意键关闭窗口 ---"
