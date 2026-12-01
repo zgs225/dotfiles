@@ -16,4 +16,6 @@ set -eu
 dpi=$(xrdb -query 2>/dev/null | awk -F': *' '/^Xft\.dpi:/ {print $2; exit}')
 scale=$(awk -v d="${dpi:-96}" 'BEGIN { s = int((d + 48) / 96); if (s < 1) s = 1; print s }')
 
-exec env GDK_SCALE="$scale" /opt/bowel/bowel "$@"
+# The package puts the real binary in /usr/lib/bowel and links /usr/bin/bowel
+# to it; the symlink is the stable name, so use that.
+exec env GDK_SCALE="$scale" /usr/bin/bowel "$@"

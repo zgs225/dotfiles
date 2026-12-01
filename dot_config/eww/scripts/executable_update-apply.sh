@@ -55,15 +55,6 @@ if [ "$mode" != "repo" ] && command -v arto-upgrade > /dev/null 2>&1 \
     label="$label + 本地包"
 fi
 
-if [ "$mode" != "repo" ] && command -v bowel-upgrade > /dev/null 2>&1 \
-        && [ -n "$(bowel-check-update 2>/dev/null)" ]; then
-    upgrade_cmd="$upgrade_cmd && bowel-upgrade"
-    case "$label" in
-        *本地包*) ;;
-        *) label="$label + 本地包" ;;
-    esac
-fi
-
 if ! command -v wezterm > /dev/null 2>&1; then
     # No wezterm: run in-place so output still lands in the log.
     echo "===== $(date '+%F %T') $label =====" >> "$LOG_FILE"
