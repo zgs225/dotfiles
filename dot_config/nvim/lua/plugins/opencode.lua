@@ -12,7 +12,7 @@ return {
         desc = "Toggle OpenCode",
       },
       {
-        "<leader>as",
+        "<leader>aS",
         function()
           require("opencode").select()
         end,

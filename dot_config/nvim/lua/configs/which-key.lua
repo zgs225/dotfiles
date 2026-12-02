@@ -79,7 +79,8 @@ wk.add {
 wk.add {
   { "<leader>aa", desc = "Toggle", icon = { icon = "", color = "magenta" } },
   { "<leader>aA", desc = "Ask", icon = { icon = "", color = "magenta" } },
-  { "<leader>as", desc = "Select Server", icon = { icon = "", color = "magenta" } },
+  { "<leader>aS", desc = "Select Server", icon = { icon = "", color = "magenta" } },
+  { "<leader>as", desc = "Pi Sessions", icon = { icon = "π", color = "magenta" } },
   { "<leader>ap", desc = "Toggle Pi", icon = { icon = "π", color = "magenta" } },
   { "<leader>aP", desc = "Pi (new tab)", icon = { icon = "π", color = "magenta" } },
 }
