@@ -23,6 +23,7 @@ Environment overrides (all optional; the verifier drives every path with them):
     KEEPAWAKE_AC_PATH    /sys/class/power_supply/AC0/online
     KEEPAWAKE_BAT_PATH   /sys/class/power_supply/BAT0 (capacity + status)
     KEEPAWAKE_BAT_MIN    battery floor in percent (default 15)
+    KEEPAWAKE_WARN_SEC   pre-deadline heads-up in seconds (default 60, 0 = off)
     KEEPAWAKE_INHIBIT    systemd-inhibit
     KEEPAWAKE_XSET       xset
     KEEPAWAKE_NOTIFY     notify-send
@@ -75,6 +76,14 @@ try:
     BAT_MIN = int(ENV.get("KEEPAWAKE_BAT_MIN") or 15)
 except ValueError:
     BAT_MIN = 15
+
+# Pre-deadline heads-up. Read once at holder start; the holder is respawned on
+# every axis/preset/deadline change, so a new session re-arms it naturally.
+try:
+    WARN_SEC = int(ENV.get("KEEPAWAKE_WARN_SEC") or 60)
+except ValueError:
+    WARN_SEC = 60
+WARN_TIMEOUT_MS = 8000      # overrides dunstrc's 5s in [urgency_normal]
 
 INHIBIT = ENV.get("KEEPAWAKE_INHIBIT") or "systemd-inhibit"
 XSET = ENV.get("KEEPAWAKE_XSET") or "xset"
@@ -520,7 +529,14 @@ def battery_low() -> bool:
 
 def cmd_hold() -> int:
     """Deadline + battery enforcement. Launched only by install_holder()."""
-    gen = read_state()["gen"]
+    st0 = read_state()
+    gen = st0["gen"]
+    # Arm the pre-deadline warning only when there is runway left: a `for 40s`
+    # session under a 60s lead must not notify the instant it starts. This also
+    # keeps holder respawns quiet — `set`/`extend` start a new holder, and by
+    # then the remaining time usually already sits inside the lead window.
+    armed = (WARN_SEC > 0 and st0["deadline"] > 0
+             and st0["deadline"] - WARN_SEC > time.time())
     last_battery = 0.0
 
     def on_term(_signum, _frame):
@@ -537,6 +553,11 @@ def cmd_hold() -> int:
         if st["active"] != 1 or st["gen"] != gen:
             return 0
         now = time.time()
+        # Heads-up first, once per holder, and never in the same tick the
+        # session expires (a tiny KEEPAWAKE_WARN_SEC must not double-notify).
+        if armed and now < st["deadline"] and now >= st["deadline"] - WARN_SEC:
+            armed = False
+            notify_warning(st)
         if st["deadline"] > 0 and now >= st["deadline"]:
             with locked():
                 warn("deadline reached; turning off")
@@ -566,14 +587,41 @@ def reconcile() -> bool:
 # ── notifications / eww push / service poke ─────────────────────────────────
 
 def notify(summary: str, body: str = "", urgency: str = "low",
-           timeout: int = 0) -> None:
+           timeout: int = 0, appname: str = "", icon: str = "") -> None:
     if NO_NOTIFY:
         return
     argv = [NOTIFY, "-u", urgency]
     if timeout:
         argv += ["-t", str(timeout)]
+    if appname:
+        argv += ["-a", appname]
+    if icon:
+        argv += ["-i", icon]
     argv += [summary] + ([body] if body else [])
     run(argv)
+
+
+def lead_label(seconds: int) -> str:
+    """Lead time as it reads in the title: "1 分钟" / "45 秒"."""
+    if seconds >= 60 and seconds % 60 == 0:
+        return "%d 分钟" % (seconds // 60)
+    return "%d 秒" % seconds
+
+
+def notify_warning(st: dict) -> None:
+    """One-shot heads-up before the deadline expires.
+
+    No seconds counter and no bar text: the bar is icon-only and the countdown
+    lives in the rofi menu. This notification is for the one case where being
+    interrupted actually matters — an unattended "常亮" session is exactly how
+    a laptop ends up awake all night.
+    """
+    body = "%s · 截止 %s\n按 $mod+Shift+p 可延长（+15 分钟）" % (
+        detail_str(st),
+        time.strftime("%H:%M", time.localtime(st["deadline"])))
+    notify("常亮将在 %s后结束" % lead_label(WARN_SEC), body,
+           urgency="normal", timeout=WARN_TIMEOUT_MS,
+           appname="keepawake", icon="alarm-clock")
 
 
 def notify_off(reason: str) -> None:

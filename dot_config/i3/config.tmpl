@@ -119,8 +119,9 @@ bindsym $mod+Return exec $term
 bindsym $mod+space exec --no-startup-id ~/.config/i3/scripts/launcher.sh
 bindsym $mod+Tab exec "rofi -show window -display-window '窗口'"
 bindsym $mod+Shift+v exec "rofi -modi '剪贴板:{{ .chezmoi.homeDir }}/.config/rofi/scripts/clipboard.sh' -show 剪贴板 -theme ~/.config/rofi/clipboard.rasi"
-# Keep awake — 常亮/不锁屏/不睡眠 rofi 菜单
-bindsym $mod+Shift+p exec "rofi -modi '常亮:{{ .chezmoi.homeDir }}/.config/rofi/scripts/keepawake.sh' -show 常亮 -theme ~/.config/rofi/keepawake.rasi"
+# Keep awake — 常亮/不锁屏/不睡眠。热键、rofi 应用条目（keepawake.desktop）和
+# bar 右键都走同一个 wrapper 的 menu 分支，菜单只在 toggle-keepawake.sh 里定义一次。
+bindsym $mod+Shift+p exec --no-startup-id ~/.config/eww/scripts/toggle-keepawake.sh menu
 bindsym $mod+Shift+d exec --no-startup-id dunstctl context
 # NOTE: $mod+w intentionally unbound — lets WezTerm's Alt+w (CloseCurrentTab)
 # close only the active tab. A global `kill` here would WM_DELETE the whole

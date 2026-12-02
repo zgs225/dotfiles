@@ -7,7 +7,7 @@
 ## 一句话架构
 
 ```
-rofi 菜单 / eww bar / i3 热键 / launcher 前缀
+rofi 菜单 / eww bar / i3 热键 / rofi 应用条目
         │
         ▼
 ~/.config/eww/scripts/keepawake          (sh 包装 → keepawake.py，CLI + 引擎)
@@ -91,19 +91,19 @@ $K set screen=0,sleep=1   # 立即改单轴（会重启持有者、必要时还�
 
 测试/调试用的环境变量（全部可覆盖，verifier 就靠它们在不碰真会话的情况下跑全路径）：
 `KEEPAWAKE_DIR`、`KEEPAWAKE_AC_PATH`、`KEEPAWAKE_BAT_PATH`、`KEEPAWAKE_BAT_MIN`、
-`KEEPAWAKE_XSET`、`KEEPAWAKE_NOTIFY`、`KEEPAWAKE_EWW`、`KEEPAWAKE_SYSTEMCTL`、
-`KEEPAWAKE_NO_INHIBIT`、`KEEPAWAKE_NO_NOTIFY`、`KEEPAWAKE_NO_EWW`、
-`KEEPAWAKE_ICON_ON/OFF`。
+`KEEPAWAKE_WARN_SEC`、`KEEPAWAKE_XSET`、`KEEPAWAKE_NOTIFY`、`KEEPAWAKE_EWW`、
+`KEEPAWAKE_SYSTEMCTL`、`KEEPAWAKE_NO_INHIBIT`、`KEEPAWAKE_NO_NOTIFY`、
+`KEEPAWAKE_NO_EWW`、`KEEPAWAKE_ICON_ON/_TIMED/_OFF`。
 
 ## UI 入口
 
 | 入口 | 行为 |
 |---|---|
 | eww bar 图标（常驻，在"更新"和"控制中心"之间） | 左键 = 开关；右键 = rofi 菜单 |
-| 图标本身 | 三态字形，**没有任何文字**：关 = `󰒲`（power_sleep）· 无限期 = `󰅶`（实心杯）· 定时 = `󰆊`（空心杯）。颜色与电池/网络一致（`$fg-secondary`），无高亮底色 |
+| 图标本身 | 三态字形，**没有任何文字**：关 = `󰒲`（power_sleep）· 无限期 = `󰅶`（实心杯）· 定时 = `󰛊`（空心杯）。颜色与电池/网络一致（`$fg-secondary`），无高亮底色 |
 | 倒计时 | **不在 bar 上**。打开 rofi 菜单（右键图标 / `$mod+Shift+p`）看状态行：`当前：… · 剩余 29:37 · 合盖仍会挂起` |
 | `$mod+Shift+p` | rofi 菜单（预设 / 时长 / 演示模式 / +15 分钟 / 关闭） |
-| launcher（`$mod+space` 输入 `k`） | 状态行 + 开启/关闭/30m/1h/2h/完整菜单 |
+| rofi 应用条目（`$mod+space` 里搜「常亮」/`keepawake`） | `keepawake.desktop` → `toggle-keepawake.sh menu`，和热键打开**同一个**菜单。**没有** launcher 前缀方式（`launcher.d/keepawake.sh` 已删除） |
 
 bar 走 `deflisten`（inotify），空闲时零轮询、零子进程；只有值变化才推新行。
 
@@ -121,6 +121,14 @@ bar 走 `deflisten`（inotify），空闲时零轮询、零子进程；只有值
 
 ## 到期 / 兜底
 
+- **到期前提醒**：`KEEPAWAKE_WARN_SEC`（默认 60s，`0` 关闭）。持有者在剩余时间跨过
+  提前量的那一刻发一条 `-u normal -t 8000 -a keepawake -i alarm-clock` 通知：
+  `常亮将在 1 分钟后结束` + `不锁屏 · … · 截止 15:31` + `按 $mod+Shift+p 可延长（+15 分钟）`。
+  每个持有者只发一次；**保持短会话不提醒**（`for 40s` 在 60s 提前量内 → 一开始就不 arm），
+  这一条同时天然挡住了“`set`/`extend` 重启持有者导致同一次 deadline 重复提醒”。
+  `extend` 会重启持有者 → 对新 deadline 重新计一次，这是预期的。
+  注意：提前量在**拉起持有者的那一刻**从环境读取，平时靠代码常量（60），
+  `KEEPAWAKE_WARN_SEC` 主要是给测试/一次性 CLI 调用用的。
 - 到期：持有者循环（1s tick）发现 `now >= deadline` → 自己执行关闭（写 state、
   还原 X、通知"常亮已到期，恢复自动锁屏/睡眠"）→ 进程退出 → 锁随之释放。
 - 低电：只在 `sleep=1` 时检查，每 15s 一次；AC 未被读到 `0` 或电池 `Charging/Full`
@@ -170,6 +178,8 @@ systemctl --user show -p NRestarts idle-lock.service dpms-auto.service  # 必须
 | 开了还锁屏 | `journalctl --user -u idle-lock -n 20`；应看到 `keepawake=none/blank`；`systemctl --user show -p MainPID` 看是否还在跑旧脚本（改完要 `chezmoi apply` + 重启该 unit） |
 | 屏幕还是灭 | `xset q` 的 `timeout:` 是否 0；`display.json` 是否被正确保存/还原 |
 | 开着重启后失效 | 设计如此：状态在 `$XDG_RUNTIME_DIR`，重启/登出即清空（抑制器不跨会话泄漏） |
+| 到期提醒没出现 | 先看 `dunstctl is-paused`（DND 开着就会被吞，不绕过）；再看会话是否本来就在提前量内（`for 40s` 不提醒）；`KEEPAWAKE_WARN_SEC=0` 也会关掉 |
+| rofi 里搜不到「常亮」 | `ls ~/.local/share/applications/keepawake.desktop`；`desktop-file-validate` 它；`update-desktop-database ~/.local/share/applications`；rofi drun 缓存按目录 mtime 失效 |
 | unit failed | `systemctl --user reset-failed idle-lock.service dpms-auto.service`；根因多为旧版 poke 用 kill-all |
 
 ## 决策记录
