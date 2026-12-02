@@ -67,6 +67,11 @@ pct fstrim <ct>                      # 容器回收（thin 泄漏的唯一解法
 qm guest cmd <vmid> fstrim           # VM 回收
 systemctl start pct-fstrim.service   # 宿主已有每周定时器（Sun 03:30）
 
+# 常亮（不锁屏 / 不熄屏 / 不睡眠）
+~/.config/eww/scripts/keepawake on|off|toggle|for 30m|status --json
+# bar 图标左键切换、右键 rofi 菜单；$mod+Shift+p 打开菜单
+# 合盖仍会挂起（L4 未实现）；机制/契约/决策记录 → .agents/docs/keepawake.md
+
 # Synology NAS
 ssh dsm
 sudo /usr/syno/bin/synopkg status <PkgName>

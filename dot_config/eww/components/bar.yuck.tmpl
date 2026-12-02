@@ -74,6 +74,13 @@
               :halign "end" :valign "start"
               :visible "${storage_count > 1}"))))
 
+      ;; keep-awake indicator（常亮，always visible）。字形即状态，不显示任何文字：
+      ;; zz = 关，实心杯 = 无限期，空心杯 = 定时（倒计时只在 rofi 菜单里看）。
+      (button :class "module-btn keepawake-btn" :valign "center"
+        :onclick "~/.config/eww/scripts/toggle-keepawake.sh toggle"
+        :onrightclick "~/.config/eww/scripts/toggle-keepawake.sh menu"
+        (label :text "${keepawake.icon}" :class "module-icon"))
+
       (button :class "module-btn" :valign "center"
         :onclick "~/.config/eww/scripts/open-popup.sh control-center"
         (label :text "" :class "module-icon"))

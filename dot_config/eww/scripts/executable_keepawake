@@ -1,0 +1,18 @@
+#!/bin/sh
+# keepawake — CLI + engine front door for the 常亮 (keep-awake) switch.
+#
+#   keepawake status [--json]        current state (JSON = the eww topic)
+#   keepawake on [--preset P]        P in full|noscreen|lockonly
+#   keepawake off | toggle
+#   keepawake for <dur>              implies on, 0 = indefinite
+#   keepawake extend <dur>           adds to the deadline (no-op if indefinite)
+#   keepawake set k=v[,k=v]          k in screen,sleep,lid,preset
+#
+# Draws the bar widget, the rofi menu, the i3 launcher and the power-stack
+# services (idle-lock.sh / dpms-auto.sh both read the same state file).
+# Absolute interpreter on purpose: a bare `python3` resolves to the mise shim
+# under eww's PATH, and every mise shim invocation runs the rust backend probe
+# (`rustup show profile` + `rustup component list --installed`). This command
+# runs from onclick handlers and a 1s holder loop, so that probe would be pure
+# overhead.
+exec /usr/bin/python3 "$HOME/.config/eww/scripts/keepawake.py" "$@"
