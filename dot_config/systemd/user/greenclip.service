@@ -1,0 +1,24 @@
+[Unit]
+Description=Greenclip clipboard history agent
+Documentation=https://github.com/erebe/greenclip
+After=graphical-session-pre.target
+# 原先是 i3 里的 `exec greenclip daemon`，只在会话启动时执行一次：进程一旦被
+# OOM killer 杀掉（图片支持 + max_selection_size_bytes=0，常驻内存随历史增长），
+# 采集链路就静默断掉，rofi 剪贴板面板只剩旧记录。交给 systemd 管并 Restart=always
+# 兜住，才是"新复制的东西一定进历史"的保证。
+
+[Service]
+Type=simple
+Environment="DISPLAY=:0"
+Environment="XAUTHORITY=%h/.Xauthority"
+ExecStart=/usr/bin/greenclip daemon
+Restart=always
+RestartSec=5
+# 给 cgroup 单独设上限：超限只杀 greenclip 自己，由 Restart 拉起，
+# 而不是像之前那样让内核 OOM killer 在整个 user slice 里挑受害者。
+MemoryMax=1G
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

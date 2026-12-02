@@ -187,7 +187,9 @@ exec_always --no-startup-id env PATH=$HOME/.local/share/mise/shims:$PATH display
 exec --no-startup-id env PATH=$HOME/.local/share/mise/shims:$PATH displayctl daemon
 exec_always --no-startup-id ~/.config/eww/scripts/launch.sh
 exec --no-startup-id dunst
-exec --no-startup-id greenclip daemon
+# 剪贴板历史：greenclip 由 systemd user 单元管理（Restart=always），
+# 不在这里 exec —— 双实例会抢同一条 X selection，且 exec 只在会话启动时跑一次。
+# 见 ~/.config/systemd/user/greenclip.service
 # Input method: fcitx5 with Rime/万象 (微软双拼).
 # --disable: pinyin/cloudpinyin (built-in engine, superseded by Rime) and
 # wayland (this session is X11; the module only logs "Failed to open wayland
