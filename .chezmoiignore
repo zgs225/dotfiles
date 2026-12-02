@@ -15,6 +15,9 @@ scripts/
 skills-lock.json
 
 # pi: downloaded extension code & runtime state
+# settings.base.json 是 settings.json 的声明式底座，只供
+# dot_pi/agent/modify_settings.json.tmpl 合并使用，本身不落地
+.pi/agent/settings.base.json
 .pi/agent/git/
 .pi/agent/extensions/
 .pi/agent/sessions/

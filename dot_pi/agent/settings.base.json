@@ -1,5 +1,4 @@
 {
-  "lastChangelogVersion": "1.5.2",
   "theme": "song-liquid-glass",
   "defaultProvider": "cliproxyapi",
   "defaultModel": "deepseek-flash",
@@ -36,8 +35,5 @@
   "packages": [
     "npm:pi-web-access",
     "npm:@router-for-me/pi-cliproxyapi-provider"
-  ],
-  "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.47.0"
-  }
+  ]
 }

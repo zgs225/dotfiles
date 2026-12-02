@@ -1,0 +1,48 @@
+#!/bin/sh
+# chezmoi modify_ 脚本：合并 pi 的 settings.json，而不是整文件覆盖。
+#
+# 为什么不直接管理 settings.json：
+#   pi 会把 lastChangelogVersion / extensionChangelogVersions 这类"版本记账"字段
+#   写回同一个文件。pi 一升级这些字段就变，chezmoi 于是把目标文件判定为
+#   "has changed since chezmoi last wrote it?"，全量 `chezmoi apply` 卡在交互确认上，
+#   每次都得手工 re-add 一遍。
+#
+# 做法：
+#   以 settings.base.json（本文件同目录，源里的声明式配置，**.chezmoiignore 掉不落地**）
+#   为准，覆盖到本机现有文件的对应键上；base 里没有的键（也就是 pi 的记账字段、
+#   以及以后 pi 新增的运行时键）原样保留。于是：
+#     - pi 升级 / extension 升级 → 不再产生 drift，apply 全绿
+#     - 主题、模型、工具等真正的配置漂移 → 仍然出现在 `chezmoi diff`
+#     - 想改配置 → 改 settings.base.json，apply 后自动合并进去
+#
+# 落盘格式：jq 输出 2 空格缩进 + 键顺序沿用现有文件，因此 pi 自己写过的文件
+# 合并结果逐字节不变（不产生无谓的 mtime 抖动）。
+
+set -e
+
+base=$(cat <<'BASE_JSON'
+{{ include "dot_pi/agent/settings.base.json" }}
+BASE_JSON
+)
+
+current=$(cat)
+
+# 没有 jq 就退回声明式内容（会丢掉记账字段，但不至于写坏文件）
+if ! command -v jq >/dev/null 2>&1; then
+	printf 'modify_settings: jq 未安装，写入声明式内容（记账字段将丢失）\n' >&2
+	printf '%s\n' "$base"
+	exit 0
+fi
+
+# 首次部署或文件已损坏：直接写声明式内容
+if [ -z "$current" ] || ! printf '%s' "$current" | jq -e . >/dev/null 2>&1; then
+	printf '%s\n' "$base"
+	exit 0
+fi
+
+out=$(printf '%s' "$current" | jq --argjson base "$base" '
+	reduce ($base | keys_unsorted[]) as $k (.; .[$k] = $base[$k])
+')
+
+# 不带尾随换行，与 pi 自己写出的格式保持一致
+printf '%s' "$out"
