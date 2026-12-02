@@ -21,10 +21,16 @@ return {
         end,
         desc = "π²: toggle",
       },
-      { "<leader>aP", function() require("pi").new_tab() end, desc = "π²: new tab" },
+      {
+        "<leader>aP",
+        function()
+          require("pi").new_tab()
+        end,
+        desc = "π²: new tab",
+      },
     },
     opts = {
-      vision = { model = "kimi-coding/kimi-for-coding", status_message = "描影…" },
+      vision = { model = "cliproxyapi/deepseek-flash", status_message = "描影…" },
       -- 会话标题生成用的模型；长度上限用默认 40（侧栏按真实列宽截断）
       title = { model = "cliproxyapi/siliconflow/deepseek-v3.2" },
       abort = { timeout = 1500, message = "再按一次 <Esc> 中断当前回合" },
