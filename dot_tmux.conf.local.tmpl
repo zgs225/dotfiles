@@ -285,19 +285,25 @@ tmux_conf_theme_status_left_bg="default,default,default"
 tmux_conf_theme_status_left_attr="bold,none,none"
 
 {{ if .hasBattery -}}
-tmux_conf_theme_status_right=" #{?client_prefix,󰌌 ,}#{?mouse,󰍽 ,}#{?session_many_attached,󰀎 ,}#{?pane_synchronized,󰍺 ,}#{@sysmon} |│| #{@battery_status}#{@battery_percentage} #{@battery_bar} |│| %R |│| %d %b |│| #{user}#{?#{==:#{uid},0},#,}@#{host_short} "
+tmux_conf_theme_status_right=" #{?client_prefix,󰌌 ,}#{?mouse,󰍽 ,}#{?session_many_attached,󰀎 ,}#{?pane_synchronized,󰍺 ,}#{@sysmon}#{?#{@battery_icon}, #{@battery_icon},} |│| #[fg=$tmux_conf_theme_colour_3]%-m月%-d日 #[fg=$tmux_conf_theme_colour_6]%H:%M |│| #{user}#{?#{==:#{uid},0},#,}@#{host_short} "
 
-# status right style (sections: [indicators+sysmon] [│] [battery] [│] [time] [│] [date] [│] [user@host])
-tmux_conf_theme_status_right_fg="$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_4"
-tmux_conf_theme_status_right_bg="default,default,default,default,default,default,default,default,default"
-tmux_conf_theme_status_right_attr="none,none,none,none,none,none,none,none,bold"
+# status right style (sections: [indicators+sysmon+battery] [│] [date + time] [│] [user@host])
+# Three chapters by meaning -- machine vitals / now / identity. The battery
+# glyph is a vitals reading, not a chapter of its own, and date+time are the
+# two halves of one "now": each merge drops a divider (2 cells) and one fg slot.
+# date first, both fields without leading zeros (%-m/%-d: "1月5日"); the old
+# dim-date / bright-time contrast is now carried by inline styles instead of
+# by separate sections, so it survives the merge.
+tmux_conf_theme_status_right_fg="$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_4"
+tmux_conf_theme_status_right_bg="default,default,default,default,default"
+tmux_conf_theme_status_right_attr="none,none,none,none,bold"
 {{ else -}}
-tmux_conf_theme_status_right=" #{?client_prefix,󰌌 ,}#{?mouse,󰍽 ,}#{?session_many_attached,󰀎 ,}#{?pane_synchronized,󰍺 ,}#{@sysmon} |│| %R |│| %d %b |│| #{user}#{?#{==:#{uid},0},#,}@#{host_short} "
+tmux_conf_theme_status_right=" #{?client_prefix,󰌌 ,}#{?mouse,󰍽 ,}#{?session_many_attached,󰀎 ,}#{?pane_synchronized,󰍺 ,}#{@sysmon} |│| #[fg=$tmux_conf_theme_colour_3]%-m月%-d日 #[fg=$tmux_conf_theme_colour_6]%H:%M |│| #{user}#{?#{==:#{uid},0},#,}@#{host_short} "
 
-# status right style (sections: [indicators+sysmon] [│] [time] [│] [date] [│] [user@host])
-tmux_conf_theme_status_right_fg="$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_4"
-tmux_conf_theme_status_right_bg="default,default,default,default,default,default,default"
-tmux_conf_theme_status_right_attr="none,none,none,none,none,none,bold"
+# status right style (sections: [indicators+sysmon] [│] [date + time] [│] [user@host])
+tmux_conf_theme_status_right_fg="$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_4"
+tmux_conf_theme_status_right_bg="default,default,default,default,default"
+tmux_conf_theme_status_right_attr="none,none,none,none,bold"
 {{ end -}}
 
 # 指示器已作为动态条件直接内联到 status_right 中，以消除未激活时的死空格占位
@@ -331,42 +337,15 @@ tmux_conf_theme_synchronized_fg="none"
 tmux_conf_theme_synchronized_bg="none"
 tmux_conf_theme_synchronized_attr="none"
 
-# battery bar symbols
-tmux_conf_battery_bar_symbol_full="◼"
-tmux_conf_battery_bar_symbol_empty="◻"
-#tmux_conf_battery_bar_symbol_full="♥"
-#tmux_conf_battery_bar_symbol_empty="·"
-
-# battery bar length: fixed 5 -- 'auto' stretches to 12 blocks on wide
-# screens, visually too heavy against the hairline dividers
-tmux_conf_battery_bar_length="5"
-
-# battery bar palette: muted full/empty pair instead of the 256-colour
-# rainbow 'gradient' -- full blocks in accent blue, empty in dim ink, no bg.
-# slots follow palette.lua so terminal-unification recolours propagate.
-# percentage sits BEFORE the bar in status-right so it keeps the section
-# text colour (gpakosz _bar leaves fg at the empty-block colour)
-tmux_conf_battery_bar_palette="$tmux_conf_theme_colour_4,$tmux_conf_theme_colour_2,none"
-#tmux_conf_battery_bar_palette="gradient"
-#tmux_conf_battery_bar_palette="#d70000,#e4e4e4,#000000"   # red, white, black
-
-tmux_conf_battery_hbar_palette="gradient"
-#tmux_conf_battery_hbar_palette="#d70000,#ff5f00,#5fff00"  # red, orange, green
-
-# battery vbar palette, possible values are:
-#   - gradient (default)
-#   - heat
-#   - "colour_low,colour_half,colour_full"
-tmux_conf_battery_vbar_palette="gradient"
-#tmux_conf_battery_vbar_palette="#d70000,#ff5f00,#5fff00"  # red, orange, green
-
-# symbols used to indicate whether battery is charging or discharging
-# glyph-only, no emoji: bolt when charging, silence (normal state) otherwise
-tmux_conf_battery_status_charging=""         # nf-fa-bolt
-tmux_conf_battery_status_discharging=""
+# battery: a single Nerd Font glyph (level + charge state in one cell).
+# Percentage, 5-block bar and charging bolt all restated the same fact; the
+# glyph says it once and never changes width. The glyph set, its buckets and
+# the low-battery amber live in ~/.bin/tmux-sysmon next to the CPU/MEM icons,
+# so the status line has no battery knobs left to tune.
 
 # clock style (when you hit <prefix> + t)
-# you may want to use %I:%M %p in place of %R in tmux_conf_theme_status_right
+# 24-hour here too, so the big clock and the status line always agree;
+# the status line uses %H:%M (24h) explicitly rather than the legacy %R alias
 tmux_conf_theme_clock_colour="$tmux_conf_theme_colour_4"
 tmux_conf_theme_clock_style="24"
 
@@ -473,24 +452,22 @@ set -g allow-passthrough on
 # status line needs no `#()` shell scripts at all. Those caused a redraw feedback
 # loop: a `#()` that writes a tmux option re-triggers every client's status
 # redraw, which re-runs that `#()` ... forever (~39 forks/s on this machine).
-set -g @battery_status ""
-set -g @battery_percentage ""
-set -g @battery_bar ""
-
-# battery bar look: derived from the battery section above so the theme stays
-# the single source of truth; the daemon reads these once at startup.
-set -g @sysmon_battery_len "$tmux_conf_battery_bar_length"
-set -g @sysmon_battery_full "$tmux_conf_battery_bar_symbol_full"
-set -g @sysmon_battery_empty "$tmux_conf_battery_bar_symbol_empty"
-set -g @sysmon_battery_fg_full "$tmux_conf_theme_colour_4"
-set -g @sysmon_battery_fg_empty "$tmux_conf_theme_colour_2"
-set -g @sysmon_fg_reset "$tmux_conf_theme_colour_6"
-set -g @sysmon_battery_charging "$tmux_conf_battery_status_charging"
 
 # refresh policy: focused client / attached-but-unfocused / detached (seconds)
 set -g @sysmon_interval_focus 2
 set -g @sysmon_interval_attached 10
 set -g @sysmon_interval_detached 60
+
+# usage colour ramp -- normal / warn / hot, shared by CPU%, MEM% and the battery
+# glyph. Cut points are percentages (CPU/MEM: >=70 amber, >=90 cinnabar+bold;
+# battery rides the same colours inverted: <=20% amber, <=10% cinnabar).
+# Colours expand from the palette-synced theme slots, so recolouring
+# config/wezterm/colors/palette.lua reaches the daemon without editing it.
+# The daemon adds a +-3 point hysteresis on the CPU/MEM levels so a value
+# hovering on a cut point does not repaint the line on every tick.
+set -g @sysmon_fg "$tmux_conf_theme_colour_6"
+set -g @sysmon_ramp_fg "$tmux_conf_theme_colour_5,$tmux_conf_theme_colour_16"
+set -g @sysmon_ramp_pct "70,90"
 
 # client hooks keep the daemon's mode file in sync -- event-driven, no polling
 set-hook -g client-attached 'run -b "$HOME/.bin/tmux-sysmon state attach +1"'
@@ -498,15 +475,24 @@ set-hook -g client-detached 'run -b "$HOME/.bin/tmux-sysmon state attach -1"'
 set-hook -g client-focus-in 'run -b "$HOME/.bin/tmux-sysmon state focus 1"'
 set-hook -g client-focus-out 'run -b "$HOME/.bin/tmux-sysmon state focus 0"'
 
-# sysmon daemon & initial placeholder (Scheme A)
+# sysmon daemon & initial placeholders (Scheme A)
 set -g @sysmon " --  --"
+set -g @battery_icon ""
 # Restart (not just spawn) so a config change always takes effect: the
 # singleton guard alone would keep the old process, whose cached
 # "last rendered value" no longer matches the freshly reset options above.
 # Kill the previous instance by its recorded pid (never by a `pkill -f`
 # pattern: that would also match any shell whose command line happens to
 # mention the daemon, including this one).
-run -b 'kill #{@sysmon_daemon_pid} 2>/dev/null; $HOME/.bin/tmux-sysmon daemon 2 "#{pid}" "#{socket_path}"'
+# Then WAIT for that pid to vanish before spawning: the old daemon only runs
+# its TERM trap once its current `sleep` returns, so an immediate spawn found
+# a still-live owner, hit the singleton guard and exited -- leaving no daemon
+# at all until the next reload (observed on 2 of 3 reloads).
+#
+# The bar-era options (@battery_status/@battery_percentage/@battery_bar and the
+# @sysmon_battery_* look) are unset here, after the old pid is gone -- a
+# still-live old daemon would otherwise rewrite them right after we clear them.
+run -b 'p="#{@sysmon_daemon_pid}"; if [ -n "$p" ]; then kill "$p" 2>/dev/null; i=0; while kill -0 "$p" 2>/dev/null && [ "$i" -lt 60 ]; do i=$((i+1)); sleep 0.05; done; fi; for o in battery_status battery_percentage battery_bar sysmon_battery_len sysmon_battery_full sysmon_battery_empty sysmon_battery_fg_full sysmon_battery_fg_empty sysmon_battery_charging sysmon_fg_reset; do tmux set -gu "@$o"; done 2>/dev/null; exec "$HOME/.bin/tmux-sysmon" daemon 2 "#{pid}" "#{socket_path}"'
 
 # ------------------------------------------------------------------------------
 

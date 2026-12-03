@@ -20,8 +20,9 @@
 #
 # Battery (merged into the same daemon; no extra process, no extra timer):
 #   Reads /sys/class/power_supply/BAT*/{capacity,status} using shell builtins
-#   only, and publishes `@battery_status` / `@battery_percentage` /
-#   `@battery_bar`, each written only when its value actually changes.
+#   only, folds level + charge state into ONE Nerd Font glyph, and publishes
+#   `@battery_icon` -- written only when the glyph actually changes. Glyphs and
+#   buckets match ewwstate/collectors/battery.py so both bars agree.
 #
 # Refresh policy (foreground / background):
 #   2s while a tmux client has focus, 10s while clients are attached but
@@ -34,7 +35,7 @@
 #     For CLI inspection, debugging, and offline testing.
 #   - Daemon: `tmux-sysmon daemon [interval] [server_pid] [socket_path]`
 #     Long-running background daemon updating the tmux options `@sysmon` and
-#     `@battery_*` via IPC only on change.
+#     `@battery_icon` via IPC only on change.
 #     Includes singleton handshake guard and auto-terminates when tmux server exits.
 #   - State: `tmux-sysmon state focus|attach|init ...`
 #     Called from the tmux client-* hooks; only rewrites the mode file.
@@ -43,38 +44,105 @@
 #   CPU: U+F4BC (nf-oct-cpu, )
 #   MEM: U+EFC5 (nf-md-memory / RAM stick, )
 #
+#   BAT: U+F0079/U+F0081/U+F007E/U+F007C/U+F007A/U+F0083 (nf-md-battery-*,
+#        level >=90/70/50/30/15/<15); U+F0084 while charging
+#
+# Usage colours -- one ramp shared by CPU%, MEM% and the battery glyph:
+#   normal  the section fg, nothing painted
+#   warn    CPU/MEM >= @sysmon_ramp_pct[1], battery <= 20% while draining
+#   hot     CPU/MEM >= @sysmon_ramp_pct[2], battery <= 10%; also bold
+#   Colours and thresholds come from @sysmon_fg / @sysmon_ramp_fg /
+#   @sysmon_ramp_pct, which .tmux.conf.local fills from the palette-synced
+#   tmux_conf_theme_colour_* slots. Levels carry a +-3 point hysteresis, so a
+#   value hovering on a threshold does not repaint the status line every tick.
+#
 # Design discipline:
-#   Complies with Song Liquid Glass & Tokyo Night styling; strictly avoids #f7768e (cinnabar).
+#   Complies with Song Liquid Glass & Tokyo Night styling. Cinnabar #f7768e is
+#   reserved for the hot level (>=90% load, <=10% battery) -- the one state that
+#   has to out-shout the amber warning.
 
 # 图标定义（支持变量方便测试与覆盖）
 if [ "${SYSMON_ASCII:-0}" = "1" ]; then
   ICON_CPU="${ICON_CPU:-CPU}"
   ICON_MEM="${ICON_MEM:-MEM}"
   ICON_BAT_CHARGING="${ICON_BAT_CHARGING:-CHG}"
+  ICON_BAT_FULL="${ICON_BAT_FULL:-FUL}"
+  ICON_BAT_HIGH="${ICON_BAT_HIGH:-HI}"
+  ICON_BAT_MID="${ICON_BAT_MID:-MID}"
+  ICON_BAT_LOW="${ICON_BAT_LOW:-LOW}"
+  ICON_BAT_WARN="${ICON_BAT_WARN:-WRN}"
+  ICON_BAT_EMPTY="${ICON_BAT_EMPTY:-EMP}"
 else
   ICON_CPU="${ICON_CPU:-}"
   ICON_MEM="${ICON_MEM:-}"
-  ICON_BAT_CHARGING="${ICON_BAT_CHARGING:-}"  # nf-fa-bolt
+  # battery: one glyph for level + charge state (no percent, no 5-block bar,
+  # no separate bolt). Buckets are byte-for-byte the ones eww uses, so tmux
+  # and the eww bar never disagree about what 70% looks like.
+  ICON_BAT_CHARGING="${ICON_BAT_CHARGING:-󰂄}"   # U+F0084 nf-md-battery_charging
+  ICON_BAT_FULL="${ICON_BAT_FULL:-󰁹}"           # U+F0079 >=90
+  ICON_BAT_HIGH="${ICON_BAT_HIGH:-󰂁}"           # U+F0081 >=70
+  ICON_BAT_MID="${ICON_BAT_MID:-󰁾}"             # U+F007E >=50
+  ICON_BAT_LOW="${ICON_BAT_LOW:-󰁼}"             # U+F007C >=30
+  ICON_BAT_WARN="${ICON_BAT_WARN:-󰁺}"           # U+F007A >=15
+  ICON_BAT_EMPTY="${ICON_BAT_EMPTY:-󰂃}"         # U+F0083 <15
 fi
 
-# 格式化百分比显示（内嵌 tmux 警告样式，严禁朱砂色 #f7768e）
-# 同时设置 _fmt_res 变量（允许直接读取免 subshell fork）并输出
-format_pct() {
-  _val="$1"
-  case "$_val" in
-    ''|*[!0-9]*)
-      _fmt_res="--"
-      ;;
-    *)
-      if [ "$_val" -ge 90 ]; then
-        _fmt_res="#[fg=#e0af68,bold]${_val}%#[fg=#c0caf5,none]"
-      elif [ "$_val" -ge 80 ]; then
-        _fmt_res="#[fg=#e0af68]${_val}%#[fg=#c0caf5]"
-      else
-        _fmt_res="${_val}%"
-      fi
-      ;;
+# ==============================================================================
+# USAGE COLOUR RAMP  (defaults; the daemon overrides them from tmux options)
+# ==============================================================================
+# Kept at the top level rather than inside daemon mode so the one-shot mode can
+# format with the same code path.
+FG_NORMAL="#c0caf5"
+RAMP_WARN="#e0af68"
+RAMP_HOT="#f7768e"
+RAMP_WARN_PCT=70
+RAMP_HOT_PCT=90
+# Hysteresis in percentage points: a level only rises once the value is HOLD
+# points past a threshold, and only falls once it is HOLD points below it.
+RAMP_HOLD=3
+# Battery rides the same ramp on an inverted scale: low charge is the bad end.
+BAT_WARN_PCT=20
+BAT_HOT_PCT=10
+
+# Sets _lvl (0 normal / 1 warn / 2 hot) for value $1, given the level the
+# previous tick ended on ($2). The previous level is what makes the hysteresis
+# possible -- stateless colouring would flip on every 1-point wobble.
+level_for() {
+  _lvl="${2:-0}"
+  case "$1" in
+    '' | *[!0-9]*) _lvl=0; return 0 ;;
   esac
+  case "$_lvl" in
+    0 | 1 | 2) ;;
+    *) _lvl=0 ;;
+  esac
+  if [ "$_lvl" -eq 0 ] && [ "$1" -ge $((RAMP_WARN_PCT + RAMP_HOLD)) ]; then
+    _lvl=1
+  fi
+  if [ "$_lvl" -eq 1 ] && [ "$1" -ge $((RAMP_HOT_PCT + RAMP_HOLD)) ]; then
+    _lvl=2
+  fi
+  if [ "$_lvl" -eq 2 ] && [ "$1" -lt $((RAMP_HOT_PCT - RAMP_HOLD)) ]; then
+    _lvl=1
+  fi
+  if [ "$_lvl" -eq 1 ] && [ "$1" -lt $((RAMP_WARN_PCT - RAMP_HOLD)) ]; then
+    _lvl=0
+  fi
+  return 0
+}
+
+# Sets _fmt_res = "NN%" painted for level $2 (0 = plain, inherits the section
+# fg). No subshell, no fork: pure string building.
+format_pct() {
+  case "$1" in
+    '' | *[!0-9]*) _fmt_res="--"; return 0 ;;
+  esac
+  case "${2:-0}" in
+    2) _fmt_res="#[fg=$RAMP_HOT,bold]$1%#[fg=$FG_NORMAL,none]" ;;
+    1) _fmt_res="#[fg=$RAMP_WARN]$1%#[fg=$FG_NORMAL]" ;;
+    *) _fmt_res="$1%" ;;
+  esac
+  return 0
 }
 
 # 操作系统探测与测试桩覆盖
@@ -144,31 +212,33 @@ battery_scan() {
   return 0
 }
 
-# Sets BAT_STATUS (icon), BAT_PERCENT ("80%"), BAT_BAR (styled blocks).
+# Sets BAT_ICON: one styled glyph carrying both charge level and charge state.
 battery_render() {
-  BAT_STATUS=""
-  BAT_PERCENT=""
-  BAT_BAR=""
+  BAT_ICON=""
   [ "$BAT_PRESENT" = 1 ] || return 0
-  [ "$BAT_CHARGING" = 1 ] && BAT_STATUS="$ICON_BAT_CHARGING"
-  BAT_PERCENT="${BAT_PCT}%"
-  _bar_lvl=$(((BAT_PCT * BAT_BAR_LEN + 50) / 100))
-  [ "$_bar_lvl" -gt "$BAT_BAR_LEN" ] && _bar_lvl=$BAT_BAR_LEN
-  _bar_i=0
-  _bar_full=""
-  _bar_empty=""
-  while [ "$_bar_i" -lt "$_bar_lvl" ]; do
-    _bar_full="$_bar_full$BAT_BAR_FULL"
-    _bar_i=$((_bar_i + 1))
-  done
-  while [ "$_bar_i" -lt "$BAT_BAR_LEN" ]; do
-    _bar_empty="$_bar_empty$BAT_BAR_EMPTY"
-    _bar_i=$((_bar_i + 1))
-  done
-  if [ -n "$_bar_empty" ]; then
-    BAT_BAR="#[fg=$BAT_FG_FULL]$_bar_full#[fg=$BAT_FG_EMPTY]$_bar_empty#[fg=$FG_RESET]"
+  if [ "$BAT_CHARGING" = 1 ]; then
+    BAT_ICON="$ICON_BAT_CHARGING"
+  elif [ "$BAT_PCT" -ge 90 ]; then
+    BAT_ICON="$ICON_BAT_FULL"
+  elif [ "$BAT_PCT" -ge 70 ]; then
+    BAT_ICON="$ICON_BAT_HIGH"
+  elif [ "$BAT_PCT" -ge 50 ]; then
+    BAT_ICON="$ICON_BAT_MID"
+  elif [ "$BAT_PCT" -ge 30 ]; then
+    BAT_ICON="$ICON_BAT_LOW"
+  elif [ "$BAT_PCT" -ge 15 ]; then
+    BAT_ICON="$ICON_BAT_WARN"
   else
-    BAT_BAR="#[fg=$BAT_FG_FULL]$_bar_full#[fg=$FG_RESET]"
+    BAT_ICON="$ICON_BAT_EMPTY"
+  fi
+  # Same semantics as the CPU/MEM ramp, inverted: amber = plan to charge,
+  # cinnabar = charge now. Never painted while on mains.
+  if [ "$BAT_CHARGING" = 0 ]; then
+    if [ "$BAT_PCT" -le "$BAT_HOT_PCT" ]; then
+      BAT_ICON="#[fg=$RAMP_HOT,bold]$BAT_ICON#[fg=$FG_NORMAL,none]"
+    elif [ "$BAT_PCT" -le "$BAT_WARN_PCT" ]; then
+      BAT_ICON="#[fg=$RAMP_WARN]$BAT_ICON#[fg=$FG_NORMAL]"
+    fi
   fi
   return 0
 }
@@ -275,29 +345,11 @@ if [ "$1" = "daemon" ]; then
 
   trap 'exit 0' TERM INT HUP
 
-  # --- battery bar look + refresh policy: read once, the theme stays the ------
-  # --- single source of truth (.tmux.conf.local exports these as @sysmon_*) ---
+  # --- refresh policy: read once; the theme stays the source of truth ------
   cfg_get() {
     # shellcheck disable=SC2086
     $TMUX_CMD show -gqv "$1" 2>/dev/null
   }
-
-  BAT_BAR_LEN=$(cfg_get @sysmon_battery_len)
-  case "$BAT_BAR_LEN" in
-    '' | *[!0-9]* | 0) BAT_BAR_LEN=5 ;;
-  esac
-  BAT_BAR_FULL=$(cfg_get @sysmon_battery_full)
-  BAT_BAR_FULL=${BAT_BAR_FULL:-◼}
-  BAT_BAR_EMPTY=$(cfg_get @sysmon_battery_empty)
-  BAT_BAR_EMPTY=${BAT_BAR_EMPTY:-◻}
-  BAT_FG_FULL=$(cfg_get @sysmon_battery_fg_full)
-  BAT_FG_FULL=${BAT_FG_FULL:-#7aa2f7}
-  BAT_FG_EMPTY=$(cfg_get @sysmon_battery_fg_empty)
-  BAT_FG_EMPTY=${BAT_FG_EMPTY:-#414868}
-  FG_RESET=$(cfg_get @sysmon_fg_reset)
-  FG_RESET=${FG_RESET:-#c0caf5}
-  _cfg_icon=$(cfg_get @sysmon_battery_charging)
-  [ -n "$_cfg_icon" ] && ICON_BAT_CHARGING="$_cfg_icon"
 
   INT_FOCUS=$(cfg_get @sysmon_interval_focus)
   case "$INT_FOCUS" in
@@ -311,6 +363,25 @@ if [ "$1" = "daemon" ]; then
   case "$INT_DETACHED" in
     '' | *[!0-9]* | 0) INT_DETACHED=60 ;;
   esac
+
+  # --- usage-colour ramp: colours/thresholds live in the tmux theme ----------
+  _cfg=$(cfg_get @sysmon_fg)
+  [ -n "$_cfg" ] && FG_NORMAL="$_cfg"
+  _cfg=$(cfg_get @sysmon_ramp_fg)
+  if [ -n "$_cfg" ]; then
+    _w=${_cfg%%,*}
+    _h=${_cfg#*,}
+    [ -n "$_w" ] && RAMP_WARN="$_w"
+    [ "$_h" != "$_cfg" ] && [ -n "$_h" ] && RAMP_HOT="$_h"
+  fi
+  _cfg=$(cfg_get @sysmon_ramp_pct)
+  if [ -n "$_cfg" ]; then
+    _w=${_cfg%%,*}
+    _h=${_cfg#*,}
+    case "$_w" in '' | *[!0-9]*) ;; *) RAMP_WARN_PCT="$_w" ;; esac
+    case "$_h" in '' | *[!0-9]*) ;; *) RAMP_HOT_PCT="$_h" ;; esac
+  fi
+  [ "$RAMP_HOT_PCT" -lt "$RAMP_WARN_PCT" ] && RAMP_HOT_PCT="$RAMP_WARN_PCT"
 
   # Seed the mode file from the live client list: attach/detach hooks may have
   # been missed while no daemon was running (e.g. before a config reload).
@@ -337,9 +408,9 @@ if [ "$1" = "daemon" ]; then
   prev_total=0
   prev_idle=0
   last_rendered=""
-  last_bat_status="[[init]]"
-  last_bat_percent="[[init]]"
-  last_bat_bar="[[init]]"
+  last_bat_icon="[[init]]"
+  last_lvl_cpu=0
+  last_lvl_mem=0
   loop_count=0
 
   darwin_ncpu=""
@@ -526,8 +597,10 @@ if [ "$1" = "daemon" ]; then
         ;;
     esac
 
-    format_pct "$cpu_val"; cpu_disp="$_fmt_res"
-    format_pct "$mem_val"; mem_disp="$_fmt_res"
+    level_for "$cpu_val" "$last_lvl_cpu"; last_lvl_cpu=$_lvl
+    format_pct "$cpu_val" "$_lvl"; cpu_disp="$_fmt_res"
+    level_for "$mem_val" "$last_lvl_mem"; last_lvl_mem=$_lvl
+    format_pct "$mem_val" "$_lvl"; mem_disp="$_fmt_res"
     rendered="$ICON_CPU $cpu_disp $ICON_MEM $mem_disp"
 
     if [ "$rendered" != "$last_rendered" ]; then
@@ -539,20 +612,10 @@ if [ "$1" = "daemon" ]; then
     # Battery: merged into this daemon -- no second process, no second timer.
     battery_scan
     battery_render
-    if [ "$BAT_STATUS" != "$last_bat_status" ]; then
+    if [ "$BAT_ICON" != "$last_bat_icon" ]; then
       # shellcheck disable=SC2086
-      $TMUX_CMD set -g @battery_status "$BAT_STATUS" 2>/dev/null || exit 0
-      last_bat_status="$BAT_STATUS"
-    fi
-    if [ "$BAT_PERCENT" != "$last_bat_percent" ]; then
-      # shellcheck disable=SC2086
-      $TMUX_CMD set -g @battery_percentage "$BAT_PERCENT" 2>/dev/null || exit 0
-      last_bat_percent="$BAT_PERCENT"
-    fi
-    if [ "$BAT_BAR" != "$last_bat_bar" ]; then
-      # shellcheck disable=SC2086
-      $TMUX_CMD set -g @battery_bar "$BAT_BAR" 2>/dev/null || exit 0
-      last_bat_bar="$BAT_BAR"
+      $TMUX_CMD set -g @battery_icon "$BAT_ICON" 2>/dev/null || exit 0
+      last_bat_icon="$BAT_ICON"
     fi
 
     loop_count=$((loop_count + 1))
