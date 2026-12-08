@@ -5,4 +5,6 @@ name = ""
 mode = "current"
 
 [dpi]
+# 无 mm 的虚拟屏（RDP resize）：tiers 兜底；policy 只在有 mm 时报效。
 tiers = true
+policy = "min"

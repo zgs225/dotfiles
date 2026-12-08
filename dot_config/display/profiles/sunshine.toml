@@ -7,3 +7,5 @@ rate = 60
 
 [dpi]
 value = 192
+# Sunshine 是虚拟屏（无 mm），value 直接决定；policy 仅作自解释记录。
+policy = "min"

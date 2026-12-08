@@ -27,4 +27,7 @@ pos = "0x0"
 primary = true
 
 [dpi]
+# 显式 value 永远优先（value > reference > policy > tiers）。
 value = 168
+# 无 value 时按 PPI 聚合：min = 最疏的屏决定（严格 minimax）。
+policy = "min"

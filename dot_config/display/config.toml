@@ -8,6 +8,13 @@
 # mirror/single、apply <WxH>）。显式 profile 仍以自身 [dpi] value 为准；XRDP/
 # Sunshine 的虚拟 profile 保留 tiers（远端分辨率连接时才知道），本机物理屏不受影响。
 #
+# dpi = 168 是**无 mm 兜底**值（VM / RDP / Virtual-1 / 无 EDID 的屏，pp 密度不可知时
+# 才用到）。所有连接屏都能报出 WidthMM/HeightMM 时，displayctl 用 PPI 策略聚合出
+# DPI：policy = min 表示"最疏的屏决定"（严格 minimax），geomean / max 需显式开启。
+# 具体 profile 里显式 [dpi] value 永远优先于 policy（laptop-only / dock-extend 的 168
+# 是舒适度偏好，不是 policy 能推导出来的）。
+# spread_limit：max(ppi)/min(ppi) 超过该比值时只 warn（不自动启用 per-output --scale）。
+#
 # 派生自 DPI 的产物不再需要随显示器事件重建：eww 的尺寸档位
 # （.chezmoitemplates/eww-sizes，四档）在 DPI 固定后是常量，只在 `chezmoi apply`
 # 时重新烘。原先的 post-switch 钩子 40-eww-dpi 会在每次插/拔时 `chezmoi apply`
@@ -16,3 +23,5 @@
 # 20-rofi-dpi 保留（/tmp/rofi-dpi.rasi 是 /tmp 文件，需要有人负责生成）。
 [defaults]
 dpi = 168
+policy = "min"
+spread_limit = 1.5
