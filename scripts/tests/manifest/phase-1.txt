@@ -1,0 +1,25 @@
+# phase 1 — i3 (gaps / border / resize / screenrecord / lock)
+#
+# Split by WHAT KIND of change the file got:
+#
+#   A. value substitution — `literal` became `round(literal * rel)`.
+#      Byte-identical to git HEAD at dpi 168 (rel == 1.0).  Gated HERE by
+#      `verify-scale-render.sh --phase 1`.
+#
+#   B. semantic rewrite — a runtime derivation was DELETED (`dpi_font_size()`,
+#      `dpi=$(xrdb ...)` + `dpi/96`).  The text necessarily changes at every
+#      tier, so byte identity cannot hold; gated by
+#      `verify-scale-behavior.sh --phase 1` instead, which asserts the NUMBERS
+#      are the same at 168 (popup font 23; ring radius 80/1.75 = 45.71,
+#      width 4/1.75 = 2.29) and constant physical ring size elsewhere.
+#
+# path                          — same path in old and new tree
+# oldpath<TAB>newpath           — renamed (converted to a .tmpl)
+
+# --- A: byte-identical at 168 -------------------------------------------------
+dot_config/i3/config.tmpl
+dot_config/i3/scripts/lock-render.py.tmpl
+
+# --- B: behavioural gate only (see verify-scale-behavior.sh --phase 1) --------
+# dot_config/i3/scripts/executable_screenrecord.sh	dot_config/i3/scripts/executable_screenrecord.sh.tmpl
+# dot_config/i3/scripts/executable_lock.sh.tmpl

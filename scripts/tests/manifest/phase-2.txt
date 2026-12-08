@@ -1,0 +1,6 @@
+# phase 2 — dunst / picom / Kvantum (wezterm deliberately untouched)
+# path                          — same path in old and new tree
+# oldpath<TAB>newpath           — renamed (converted to a .tmpl)
+dot_config/dunst/dunstrc.tmpl
+dot_config/picom/picom.conf	dot_config/picom/picom.conf.tmpl
+dot_config/Kvantum/catppuccin-glass/catppuccin-glass.kvconfig.tmpl

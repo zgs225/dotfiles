@@ -1,0 +1,43 @@
+# phase 3 — env convergence + wrappers + runtime hook + rofi
+#
+# Split by WHAT KIND of change the file got:
+#
+#   A. value substitution — byte-identical to git HEAD at dpi 168.
+#      Gated HERE by `verify-scale-render.sh --phase 3`.
+#
+#   B. semantic rewrite — the `xrdb`+awk scale derivation was deleted and the
+#      wrapper now sources the model (`~/.config/scale.env` /
+#      `~/.local/state/scale/runtime.env`).  Bytes must change; gated by
+#      `verify-scale-behavior.sh --phase 3`, which runs each wrapper against a
+#      stub app and asserts the factor it actually hands over:
+#        thunar  @168 GDK_SCALE=2 GDK_DPI_SCALE=0.5000   (old int((d+48)/96))
+#        thunar  @96  bare exec, no GDK vars
+#        bowel   @168 GDK_SCALE=2, GDK_DPI_SCALE unset (chrome-only by design)
+#        remmina @168 GDK_SCALE=2 GDK_DPI_SCALE=0.5000
+#        dingtalk@168 --force-device-scale-factor=1.75   (old unmanaged: 1.00)
+#      plus: no wrapper reads xrdb outside comments, and the 21 pre-existing
+#      /tmp/rofi-dpi.rasi variables are identical at 168.
+#
+#   C. new files — no HEAD baseline; asserted by the behaviour gate or by
+#      `render-scale-matrix.sh` instead.
+#
+# path                          — same path in old and new tree
+# oldpath<TAB>newpath           — renamed (converted to a .tmpl)
+
+# --- A: byte-identical at 168 -------------------------------------------------
+dot_local/share/applications/bowel.desktop	dot_local/share/applications/bowel.desktop.tmpl
+
+# --- B: behavioural gate only (see verify-scale-behavior.sh --phase 3) --------
+# dot_xprofile
+# dot_local/bin/executable_thunar
+# dot_local/bin/executable_bowel
+# dot_config/display/post-switch.d/executable_20-rofi-dpi
+
+# --- C: excluded, no baseline / intentional change ---------------------------
+# dot_local/bin/executable_remmina        untracked in git (no HEAD baseline)
+# dot_config/private_scale.env.tmpl       new file
+# dot_local/bin/executable_dingtalk       new file
+# dot_config/display/post-switch.d/executable_15-scale-env   new file
+# dot_config/rofi/themes/launchpad.rasi.tmpl
+#     INTENTIONAL change at 168: it followed no DPI at all before (hardcoded
+#     480px / 24px / calc()) and now imports /tmp/rofi-dpi.rasi.
