@@ -1,0 +1,40 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Remmina
+Name[zh_CN]=Remmina
+GenericName=Remote Desktop Client
+GenericName[zh_CN]=远程桌面客户端
+Comment=Connect to remote desktops
+Comment[zh_CN]=连接到远程桌面
+# Upstream ships Exec=remmina-file-wrapper, which execs /usr/bin/remmina
+# directly; i3's session PATH has no ~/.local/bin either, so anything launched
+# from rofi/i3 would never pick up the HiDPI scaling.  Point the entry at the
+# wrapper explicitly - see ~/.local/bin/remmina for why the scaling has to be
+# injected at launch (GTK3 on X11 has no fractional scaling, and Remmina's
+# window is nearly all hard-coded px chrome).
+TryExec={{ .chezmoi.homeDir }}/.local/bin/remmina
+Exec={{ .chezmoi.homeDir }}/.local/bin/remmina %U
+Icon=org.remmina.Remmina
+Terminal=false
+Categories=GTK;GNOME;X-GNOME-NetworkSettings;Network;
+Keywords=remote desktop;rdp;vnc;ssh;spice;
+MimeType=x-scheme-handler/rdp;x-scheme-handler/spice;x-scheme-handler/vnc;x-scheme-handler/ssh;x-scheme-handler/remmina;application/x-remmina;
+Actions=Kiosk;Profile;Tray;Quit;
+
+[Desktop Action Profile]
+Name=Create a New Connection Profile
+Name[zh_CN]=新建连接配置
+Exec={{ .chezmoi.homeDir }}/.local/bin/remmina --new
+
+[Desktop Action Kiosk]
+Name=Start Remmina in Kiosk mode
+Exec={{ .chezmoi.homeDir }}/.local/bin/remmina --kiosk
+
+[Desktop Action Tray]
+Name=Start Remmina Minimized
+Exec={{ .chezmoi.homeDir }}/.local/bin/remmina --icon
+
+[Desktop Action Quit]
+Name=Quit
+Exec={{ .chezmoi.homeDir }}/.local/bin/remmina --quit

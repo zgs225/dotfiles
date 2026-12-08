@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Remmina Connect
+Name[zh_CN]=Remmina 连接
+Comment=Access remote desktops with Remmina
+Comment[zh_CN]=用 Remmina 访问远程桌面
+Categories=GTK;GNOME;X-GNOME-NetworkSettings;Network;
+Keywords=remote desktop;rdp;vnc;ssh;spice;
+# Same story as org.remmina.Remmina.desktop: upstream runs remmina-file-wrapper,
+# which execs /usr/bin/remmina and would skip the HiDPI wrapper.  The wrapper
+# strips the remmina:// scheme prefix itself, so it can stand in directly.
+TryExec={{ .chezmoi.homeDir }}/.local/bin/remmina
+Exec={{ .chezmoi.homeDir }}/.local/bin/remmina -c %U
+Icon=org.remmina.Remmina
+MimeType=application/x-remmina;x-scheme-handler/remmina;x-scheme-handler/rdp;x-scheme-handler/spice;x-scheme-handler/vnc;
+Actions=Edit;
+Terminal=false
+StartupNotify=true
+NoDisplay=true
+X-Desktop-File-Install-Version=0.24
+
+[Desktop Action Edit]
+Name=Remmina Edit
+Name[zh_CN]=Remmina 编辑
+Exec={{ .chezmoi.homeDir }}/.local/bin/remmina -e %U

@@ -19,10 +19,16 @@
 # layout, so the chrome factor is all it should get.
 set -eu
 
-[ -f "$HOME/.config/scale.env" ] && . "$HOME/.config/scale.env"
-[ -f "${_SCALE_RUNTIME:-/dev/null}" ] && . "$_SCALE_RUNTIME"
+# Resolve the session's integer GTK factor from the ONE scale model -- see
+# ~/.local/lib/scale-gtk.sh (no xrdb, no awk, no int((dpi+48)/96) here).  The
+# $0-relative lookup keeps working when the wrapper is invoked by absolute
+# path (desktop Exec / i3 / rofi); the $HOME fallback covers a bare-name call;
+# if neither exists the wrapper still runs, just unscaled.
+_scale_lib="${0%/*}/../lib/scale-gtk.sh"
+[ -r "$_scale_lib" ] || _scale_lib="$HOME/.local/lib/scale-gtk.sh"
+[ -r "$_scale_lib" ] && . "$_scale_lib"
 
-scale="${SCALE_GDK_SCALE:-${_SCALE_GDK_SCALE:-1}}"
+scale="${SCALE_GDK_SCALE:-1}"
 
 # The package puts the real binary in /usr/lib/bowel and links /usr/bin/bowel
 # to it; the symlink is the stable name, so use that.

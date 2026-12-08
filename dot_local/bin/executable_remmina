@@ -1,0 +1,69 @@
+#!/bin/sh
+# remmina wrapper: give Remmina an integer GTK scale factor matching this session.
+#
+# The whole session scales through Xft.dpi (displayctl tiers, currently 168 =
+# 1.75x).  GTK3 only converts *pt-based* things through that DPI: fonts and the
+# catppuccin-glass theme's pt paddings grow 1.75x, while hard-coded pixel sizes
+# stay at 1 CSS px.  Remmina's main window is nearly all px: 24px toolbar icons,
+# the quick-connect combo, GtkTreeView row height and column widths - so the
+# connection list renders as 1.75x text inside 1x chrome, i.e. small and cramped
+# next to every other window on this panel.
+#
+# GTK3 on X11 has no fractional scaling, so pin the nearest integer factor and
+# divide the font side back out again:
+#   GDK_SCALE=S           multiplies widget metrics (icons, rows, hit targets)
+#   GDK_DPI_SCALE=TEXT/S  leaves text at TEXT x its current physical size
+# TEXT_SCALE=1.00 -> chrome 2x, text unchanged; 1.75 -> everything 1.75x bigger.
+# Current choice: 1.00.  The text is already 1.75x from Xft.dpi and reads fine;
+# what looked small was the 1x shell around it.
+#
+# Remmina is a GApplication singleton (bus name org.remmina.Remmina): whichever
+# process starts first owns the UI and later launches only forward an activate
+# to it, dropping *their* environment.  So the scaling only takes effect when
+# the wrapper's instance is the one that survives - i.e. do not leave a bare
+# `remmina -i` applet running from the login session (~/.config/autostart/
+# remmina-applet.desktop, started by dex; intentionally not wrapped here).
+set -eu
+
+TEXT_SCALE=1.00
+
+# Drop the scheme prefix xdg-open hands us for remmina:// links (the packaged
+# remmina-file-wrapper does the same); without it -c gets a URL remmina cannot
+# parse.  Harmless for every other argument shape.
+remaining=$#
+while [ "$remaining" -gt 0 ]; do
+    remaining=$((remaining - 1))
+    arg=$1; shift
+    case "$arg" in
+        remmina://*) arg=${arg#remmina://} ;;
+    esac
+    set -- "$@" "$arg"
+done
+
+# The factor is NOT derived here any more (no `xrdb -query`, no awk): it comes
+# from the one scale model.  ~/.config/scale.env is chezmoi-rendered from
+# .chezmoitemplates/scale; ~/.local/state/scale/runtime.env is refreshed by
+# dot_config/display/post-switch.d/executable_15-scale-env on every displayctl
+# DPI change and wins, so a hot-plug needs no chezmoi apply.
+# Resolve the session's integer GTK factor from the ONE scale model -- see
+# ~/.local/lib/scale-gtk.sh (no xrdb, no awk, no int((dpi+48)/96) here).  The
+# $0-relative lookup keeps working when the wrapper is invoked by absolute
+# path (desktop Exec / i3 / rofi); the $HOME fallback covers a bare-name call;
+# if neither exists the wrapper still runs, just unscaled.
+_scale_lib="${0%/*}/../lib/scale-gtk.sh"
+[ -r "$_scale_lib" ] || _scale_lib="$HOME/.local/lib/scale-gtk.sh"
+[ -r "$_scale_lib" ] && . "$_scale_lib"
+
+scale="${SCALE_GDK_SCALE:-1}"
+
+# A 1x display already has metrics and text in proportion - nothing to do.
+if [ "$scale" -le 1 ]; then
+    exec /usr/bin/remmina "$@"
+fi
+
+# Model value is 1/GDK_SCALE (text keeps its Xft.dpi size while the chrome gets
+# the integer factor); TEXT_SCALE multiplies back in, so 1.00 changes nothing.
+dpi_scale="${SCALE_GDK_DPI_SCALE:-1}"
+dpi_scale=$(awk -v t="$TEXT_SCALE" -v ds="$dpi_scale" 'BEGIN { printf "%.4f", t * ds }')
+
+exec env GDK_SCALE="$scale" GDK_DPI_SCALE="$dpi_scale" /usr/bin/remmina "$@"

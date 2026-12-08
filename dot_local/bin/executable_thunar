@@ -26,10 +26,16 @@ set -eu
 
 TEXT_SCALE=1.00
 
-[ -f "$HOME/.config/scale.env" ] && . "$HOME/.config/scale.env"
-[ -f "${_SCALE_RUNTIME:-/dev/null}" ] && . "$_SCALE_RUNTIME"
+# Resolve the session's integer GTK factor from the ONE scale model -- see
+# ~/.local/lib/scale-gtk.sh (no xrdb, no awk, no int((dpi+48)/96) here).  The
+# $0-relative lookup keeps working when the wrapper is invoked by absolute
+# path (desktop Exec / i3 / rofi); the $HOME fallback covers a bare-name call;
+# if neither exists the wrapper still runs, just unscaled.
+_scale_lib="${0%/*}/../lib/scale-gtk.sh"
+[ -r "$_scale_lib" ] || _scale_lib="$HOME/.local/lib/scale-gtk.sh"
+[ -r "$_scale_lib" ] && . "$_scale_lib"
 
-scale="${SCALE_GDK_SCALE:-${_SCALE_GDK_SCALE:-1}}"
+scale="${SCALE_GDK_SCALE:-1}"
 
 # A 1x display already has metrics and text in proportion - nothing to do.
 if [ "$scale" -le 1 ]; then
@@ -38,7 +44,7 @@ fi
 
 # Model value is 1/GDK_SCALE (text keeps its Xft.dpi size while the chrome gets
 # the integer factor); TEXT_SCALE multiplies back in, so 1.00 changes nothing.
-dpi_scale="${SCALE_GDK_DPI_SCALE:-${_SCALE_GDK_DPI_SCALE:-1}}"
+dpi_scale="${SCALE_GDK_DPI_SCALE:-1}"
 dpi_scale=$(awk -v t="$TEXT_SCALE" -v ds="$dpi_scale" 'BEGIN { printf "%.4f", t * ds }')
 
 exec env GDK_SCALE="$scale" GDK_DPI_SCALE="$dpi_scale" /usr/bin/thunar "$@"

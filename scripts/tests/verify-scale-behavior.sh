@@ -162,14 +162,18 @@ wrapper_home() { # wrapper_home <dpi> -> renders scale.env into a throwaway HOME
 }
 
 run_wrapper() { # run_wrapper <wrapper-path> <dpi>  -> what the stub app received
-  local w="$1" d="$2" home out tmpw
+  local w="$1" d="$2" home out dst
   home="$(wrapper_home "$d")"
-  tmpw="$TMP/w-$$-$(basename "$w")"
+  # Stage the real layout (~/.local/bin/<wrapper> + ~/.local/lib/scale-gtk.sh)
+  # so the wrappers' $0-relative helper lookup is what gets exercised.
+  mkdir -p "$home/.local/bin" "$home/.local/lib"
+  cp "$REPO/dot_local/lib/scale-gtk.sh" "$home/.local/lib/scale-gtk.sh"
+  dst="$home/.local/bin/$(basename "$w")"
   sed -E -e "s#/usr/bin/[A-Za-z0-9._-]+#$TMP/stub-app#g" \
          -e "s#\./com\.alibabainc\.dingtalk#$TMP/stub-app#g" \
-         -e "s#^cd /opt/dingtalk/release \|\| exit 1#true#" "$w" >"$tmpw"
-  chmod +x "$tmpw"
-  out="$(HOME="$home" XDG_STATE_HOME="$home/.local/state" sh "$tmpw" 2>"$TMP/w.err")"
+         -e "s#^cd /opt/dingtalk/release \|\| exit 1#true#" "$w" >"$dst"
+  chmod +x "$dst"
+  out="$(HOME="$home" XDG_STATE_HOME="$home/.local/state" sh "$dst" 2>"$TMP/w.err")"
   if [ -z "$out" ]; then
     no "$(basename "$w") @$d: no stub output ($(head -1 "$TMP/w.err"))"
     return
