@@ -8,13 +8,21 @@
 # 1 CSS px per physical pixel, i.e. the UI ends up at ~57% of its intended
 # physical size on a 189 PPI panel.
 #
-# GTK3 on X11 cannot do fractional scaling, so derive the nearest integer
-# factor from the session's Xft.dpi and pass it as GDK_SCALE
-# (96 -> 1, 144/168/192 -> 2).
+# GTK3 on X11 cannot do fractional scaling, so the nearest integer factor is
+# needed (96 -> 1, 144/168/192 -> 2).  It is NOT derived here any more: it comes
+# from the one scale model.  ~/.config/scale.env is chezmoi-rendered from
+# .chezmoitemplates/scale; ~/.local/state/scale/runtime.env is refreshed by
+# dot_config/display/post-switch.d/executable_15-scale-env on every displayctl
+# DPI change and wins, so a hot-plug needs no chezmoi apply.
+#
+# GDK_DPI_SCALE stays unset on purpose: bowel draws and measures its own px
+# layout, so the chrome factor is all it should get.
 set -eu
 
-dpi=$(xrdb -query 2>/dev/null | awk -F': *' '/^Xft\.dpi:/ {print $2; exit}')
-scale=$(awk -v d="${dpi:-96}" 'BEGIN { s = int((d + 48) / 96); if (s < 1) s = 1; print s }')
+[ -f "$HOME/.config/scale.env" ] && . "$HOME/.config/scale.env"
+[ -f "${_SCALE_RUNTIME:-/dev/null}" ] && . "$_SCALE_RUNTIME"
+
+scale="${SCALE_GDK_SCALE:-${_SCALE_GDK_SCALE:-1}}"
 
 # The package puts the real binary in /usr/lib/bowel and links /usr/bin/bowel
 # to it; the symlink is the stable name, so use that.

@@ -7,24 +7,41 @@ export LC_ALL=C
 
 scale=$(echo "$DISPLAYCTL_DPI / 96" | bc -l)
 
-# Adaptive factor relative to the 144 DPI baseline (scale 1.5 => factor 1.0)
-rel=$(echo "$scale / 1.5" | bc -l)
+# Adaptive factor, relative to the 168 DPI reference frame: rel = dpi/168, exactly
+# the frame .chezmoitemplates/scale uses for `rel` (168 = 1.75x, this machine's
+# pin => rel 1.0).  It used to be the 144 baseline (scale/1.5), which meant the
+# px-derived values had no single frame shared with the rest of the tree.
+rel=$(echo "$DISPLAYCTL_DPI / 168" | bc -l)
+
+# The table below is still the old 144-baseline table, pre-multiplied by
+# 168/144 = 7/6, so every emitted value stays identical to the pre-rebase
+# output at every tier (168 above all: /tmp/rofi-dpi.rasi is byte-identical).
+rel144() { echo "$1 * 7 / 6 * $rel" | bc -l; }
 
 # Base sizes (scaled)
 font_size=$(printf "%.0f" "$(echo "12 * $scale" | bc -l)")
 padding=$(printf "%.0f" "$(echo "8 * $scale" | bc -l)")
-border=$(printf "%.0f" "$(echo "3 * $rel" | bc -l)")
+border=$(printf "%.0f" "$(rel144 3)")
 icon_size=$(printf "%.1f" "$(echo "1.333 * $scale" | bc -l)")
 window_width=$(printf "%.0f" "$(echo "25 * $scale" | bc -l)")
 window_md=$(printf "%.0f" "$(echo "18 * $scale" | bc -l)")
 
-# Adaptive spacing / typography / launcher width (scales with DPI, baseline 144)
-pad_4=$(printf "%.0f" "$(echo "4 * $rel" | bc -l)")
-pad_8=$(printf "%.0f" "$(echo "8 * $rel" | bc -l)")
-pad_12=$(printf "%.0f" "$(echo "12 * $rel" | bc -l)")
-pad_16=$(printf "%.0f" "$(echo "16 * $rel" | bc -l)")
-font_pt=$(printf "%.0f" "$(echo "18 * $rel" | bc -l)")
-launcher_width=$(printf "%.0f" "$(echo "55 * $rel" | bc -l)")
+# Adaptive spacing / typography / launcher width (168 baseline frame)
+pad_4=$(printf "%.0f" "$(rel144 4)")
+pad_8=$(printf "%.0f" "$(rel144 8)")
+pad_12=$(printf "%.0f" "$(rel144 12)")
+pad_16=$(printf "%.0f" "$(rel144 16)")
+font_pt=$(printf "%.0f" "$(rel144 18)")
+launcher_width=$(printf "%.0f" "$(rel144 55)")
+
+# launchpad (rofi/themes/launchpad.rasi.tmpl) — that theme followed no DPI at all
+# before; it now imports this file.  Radius/pad are geometry (>=4px => scaled);
+# the launchpad column is 25*scale % wide with the matching side gutter so the
+# two add up to 100% (28+44+28 at 168).
+radius=$(printf "%.0f" "$(echo "8 * $rel" | bc -l)")
+launchpad_w=$(printf "%.0f" "$(echo "25 * $scale" | bc -l)")
+launchpad_edge=$(printf "%.0f" "$(echo "(100 - 25 * $scale) / 2" | bc -l)")
+launchpad_pad=$(printf "%.0f" "$(echo "12 * $rel" | bc -l)")
 
 # Dynamic fallback for small screens
 [ "$window_width" -lt 35 ] && window_width=35
@@ -50,7 +67,7 @@ cat > /tmp/rofi-dpi.rasi << EOF
     rofi-bdr-radius8: 5px;
     rofi-bdr-radius-lg: 5px;
 
-    // Spacing system (scaled by DPI, baseline 144)
+    // Spacing system (168 reference frame: the old 144-baseline table × 7/6)
     rofi-pad-4: ${pad_4}px;
     rofi-pad-8: ${pad_8}px;
     rofi-pad-12: ${pad_12}px;
@@ -65,5 +82,21 @@ cat > /tmp/rofi-dpi.rasi << EOF
     // Element padding
     rofi-el-padding-pm: 14px 20px;
     rofi-el-padding-kh: 10px 16px;
+}
+
+// Launchpad (rofi/themes/launchpad.rasi.tmpl) — that theme followed no DPI at
+// all before and now imports this file.  Radius/pad are geometry (>=4px =>
+// scaled); the launchpad column is 25*scale % wide with the matching side
+// gutter so the two add up to 100% (28+44+28 at 168).  rofi 2.1.2 cannot put a
+// variable inside a multi-distance value (margin: 0px @var fails to parse), so
+// the composite margins are emitted whole.  Kept in its own block so every
+// pre-existing variable above stays byte-for-byte what it was.
+* {
+    rofi-radius: ${radius}px;
+    rofi-launchpad-w: ${launchpad_w}%;
+    rofi-launchpad-edge: ${launchpad_edge}%;
+    rofi-launchpad-pad: ${launchpad_pad}px;
+    rofi-launchpad-margin: 0px ${launchpad_edge}%;
+    rofi-launchpad-list-margin: ${pad_12}px ${launchpad_edge}%;
 }
 EOF

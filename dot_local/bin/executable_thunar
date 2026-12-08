@@ -16,18 +16,29 @@
 # Current choice: 1.00.  The text is already 1.75x from Xft.dpi and reads fine;
 # what looked cramped was the 1x shell around it (24px toolbar icons, 16/24px
 # places icons, row heights), so only that half gets scaled.
+#
+# The factor is NOT derived here any more (no `xrdb -query`, no awk int((d+48)/96)):
+# it comes from the one scale model.  ~/.config/scale.env is chezmoi-rendered
+# from .chezmoitemplates/scale; ~/.local/state/scale/runtime.env is refreshed by
+# dot_config/display/post-switch.d/executable_15-scale-env on every displayctl
+# DPI change and wins, so a hot-plug needs no chezmoi apply.
 set -eu
 
 TEXT_SCALE=1.00
 
-dpi=$(xrdb -query 2>/dev/null | awk -F':' '/^Xft\.dpi:/ { gsub(/[ \t]/, "", $2); print $2; exit }')
-scale=$(awk -v d="${dpi:-96}" 'BEGIN { s = int((d + 48) / 96); if (s < 1) s = 1; print s }')
+[ -f "$HOME/.config/scale.env" ] && . "$HOME/.config/scale.env"
+[ -f "${_SCALE_RUNTIME:-/dev/null}" ] && . "$_SCALE_RUNTIME"
+
+scale="${SCALE_GDK_SCALE:-${_SCALE_GDK_SCALE:-1}}"
 
 # A 1x display already has metrics and text in proportion - nothing to do.
 if [ "$scale" -le 1 ]; then
     exec /usr/bin/thunar "$@"
 fi
 
-dpi_scale=$(awk -v t="$TEXT_SCALE" -v s="$scale" 'BEGIN { printf "%.4f", t / s }')
+# Model value is 1/GDK_SCALE (text keeps its Xft.dpi size while the chrome gets
+# the integer factor); TEXT_SCALE multiplies back in, so 1.00 changes nothing.
+dpi_scale="${SCALE_GDK_DPI_SCALE:-${_SCALE_GDK_DPI_SCALE:-1}}"
+dpi_scale=$(awk -v t="$TEXT_SCALE" -v ds="$dpi_scale" 'BEGIN { printf "%.4f", t * ds }')
 
 exec env GDK_SCALE="$scale" GDK_DPI_SCALE="$dpi_scale" /usr/bin/thunar "$@"

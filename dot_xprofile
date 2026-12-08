@@ -38,6 +38,18 @@ export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 # ensures LightDM sessions (which skip .xinitrc) get mise in PATH too.
 export PATH="$HOME/.local/share/mise/shims:$PATH"
 
+# HiDPI scale env — chezmoi renders it from .chezmoitemplates/scale, this only
+# sources it.  It carries LAZY vars only (XCURSOR_SIZE, the two Qt "enable
+# high-dpi" switches, ELECTRON_DSF/FIREFOX_UI_SCALE) plus the per-app _SCALE_*
+# fallbacks.  It deliberately does NOT export GDK_SCALE / GDK_DPI_SCALE /
+# QT_SCALE_FACTOR: GTK4 on X11 has no GDK_DPI_SCALE, so a session-wide
+# GDK_SCALE double-scales its text.  Those numbers are consumed inside each
+# per-app wrapper (~/.local/bin/{thunar,remmina,bowel,dingtalk}).
+# Xft.dpi stays displayctl's job — never set it here.
+# Must run BEFORE import-environment below so the lazy vars reach the user
+# manager (eww/dunst/idle-lock are started from there).
+[ -f "$HOME/.config/scale.env" ] && . "$HOME/.config/scale.env"
+
 # Import into the systemd user environment so services started via
 # `systemctl --user` (eww, dunst, idle-lock, …) inherit DISPLAY / XAUTHORITY
 # and the fcitx IM vars — otherwise those processes miss X auth or the
@@ -45,4 +57,5 @@ export PATH="$HOME/.local/share/mise/shims:$PATH"
 systemctl --user import-environment DISPLAY XAUTHORITY PATH \
     GTK_IM_MODULE QT_IM_MODULE XMODIFIERS SDL_IM_MODULE GLFW_IM_MODULE \
     QT_STYLE_OVERRIDE KVANTUM_THEME QT_QPA_PLATFORMTHEME \
-    FREETYPE_PROPERTIES
+    FREETYPE_PROPERTIES \
+    XCURSOR_SIZE QT_ENABLE_HIGHDPI_SCALING QT_SCALE_FACTOR_ROUNDING_POLICY

@@ -1,0 +1,27 @@
+#!/bin/sh
+# DPI wrapper for DingTalk (nw.js/Chromium shell) — managed copy of what used to
+# live unmanaged in ~/.local/bin/dingtalk.
+#
+# Chromium-drawn chrome ignores Xft.dpi: its tray/context menus render
+# gtk-font-name at a fixed 96dpi, so on HiDPI tiers they come out tiny and
+# cramped.  The shell therefore needs a real device-scale-factor.
+#
+# The old unmanaged copy derived it from `xrdb -query Xft.dpi` with a 3-arm
+# `case 192* | 144* | *` — which has NO 168 arm, so this machine's pinned tier
+# (168 = 1.75x) silently fell through to factor 1.0.  The factor now comes from
+# the one scale model (ELECTRON_DSF = dpi/96) instead, so every tier — 168
+# included — is covered without a per-tier case statement:
+#   ~/.config/scale.env                     chezmoi-rendered, boot-time value
+#   ~/.local/state/scale/runtime.env        post-switch hook, refresh on DPI change (wins)
+set -eu
+
+[ -f "$HOME/.config/scale.env" ] && . "$HOME/.config/scale.env"
+[ -f "${_SCALE_RUNTIME:-/dev/null}" ] && . "$_SCALE_RUNTIME"
+
+# Runtime value wins over the boot-time one; neither existing falls back to 1.
+_SCALE_ELECTRON_DSF="${SCALE_ELECTRON_DSF:-${_SCALE_ELECTRON_DSF:-1.00}}"
+
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_AUTO_SCREEN_SCALE_FACTOR=1
+cd /opt/dingtalk/release || exit 1
+exec ./com.alibabainc.dingtalk "--force-device-scale-factor=${SCALE_ELECTRON_DSF:-$_SCALE_ELECTRON_DSF}" "$@"

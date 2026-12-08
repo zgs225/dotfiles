@@ -4,6 +4,19 @@
 /* ROUNDED THEME FOR ROFI */
 /* Author: Newman Sanchez (https://github.com/newmanls) */
 
+/*
+ * SIZING — this theme used to be a DPI orphan: it hardcoded 480px / 24px /
+ * calc(50% - 560px) and imported nothing, so it rendered the same physical
+ * size at every DPI tier while the rest of the session scaled.
+ * Every px/calc() geometry below now comes from the variables that
+ * displayctl's post-switch hook regenerates in /tmp/rofi-dpi.rasi
+ * (rofi-radius, rofi-launchpad-w / -edge / -pad, rofi-pad-*, rofi-bdr-radius*).
+ * NOTE: unlike the other rofi themes (byte-identical at 168 DPI), this file
+ * intentionally CHANGES at 168 — it finally follows the scale model.
+ */
+
+@import "/tmp/rofi-dpi.rasi"
+
 * {
     font:   "Roboto 12";
 
@@ -17,15 +30,17 @@
 
 window {
     location:       north;
-    y-offset:       calc(50% - 176px);
-    width:          480;
-    border-radius:  24px;
+    /* no calc() here: rasi calc() cannot take a variable, and `fullscreen: true`
+       in the ROUNDED block below owns the real geometry anyway. */
+    y-offset:       0px;
+    width:          @rofi-launchpad-w;
+    border-radius:  @rofi-radius;
 
     background-color:   @bg0;
 }
 
 mainbox {
-    padding:    12px;
+    padding:    @rofi-launchpad-pad;
 }
 
 inputbar {
@@ -33,10 +48,10 @@ inputbar {
     border-color:       @bg3;
 
     border:         2px;
-    border-radius:  16px;
+    border-radius:  @rofi-radius;
 
-    padding:    8px 16px;
-    spacing:    8px;
+    padding:    @rofi-pad-8;
+    spacing:    @rofi-pad-8;
     children:   [ prompt, entry ];
 }
 
@@ -50,20 +65,20 @@ entry {
 }
 
 message {
-    margin:             12px 0 0;
-    border-radius:      16px;
+    margin:             @rofi-pad-12;
+    border-radius:      @rofi-radius;
     border-color:       @bg2;
     background-color:   @bg2;
 }
 
 textbox {
-    padding:    8px 24px;
+    padding:    @rofi-pad-8;
 }
 
 listview {
     background-color:   transparent;
 
-    margin:     12px 0 0;
+    margin:     @rofi-pad-12;
     lines:      8;
     columns:    1;
 
@@ -71,9 +86,9 @@ listview {
 }
 
 element {
-    padding:        8px 16px;
-    spacing:        8px;
-    border-radius:  16px;
+    padding:        @rofi-pad-8;
+    spacing:        @rofi-pad-8;
+    border-radius:  @rofi-radius;
 }
 
 element normal active {
@@ -117,23 +132,26 @@ element-text {
 
 window {
   fullscreen: true;
-  padding: 1em;
+  padding: @rofi-launchpad-pad;
   background-color: @bg0;
 }
 
 mainbox {
-  padding:  8px;
+  padding:  @rofi-pad-8;
 }
 
 inputbar {
   background-color: @bg2;
 
-  margin:   0px calc( 50% - 120px );
-  padding:  2px 4px;
-  spacing:  4px;
+  /* centred column: @rofi-launchpad-margin is emitted whole (0px + side gutter)
+     because rasi cannot put a variable inside a multi-distance value, and cannot
+     do arithmetic in calc() either */
+  margin:   @rofi-launchpad-margin;
+  padding:  @rofi-pad-4;
+  spacing:  @rofi-pad-4;
 
   border:         1px;
-  border-radius:  2px;
+  border-radius:  @rofi-radius;
   border-color:   @bg3;
 
   children: [icon-search,entry];
@@ -155,8 +173,8 @@ entry {
 }
 
 listview {
-  margin:   48px calc( 50% - 560px );
-  spacing:  48px;
+  margin:   @rofi-launchpad-list-margin;
+  spacing:  @rofi-pad-12;
   columns:  6;
   fixed-columns: true;
 }
@@ -166,11 +184,11 @@ element, element-text, element-icon {
 }
 
 element {
-  padding:      8px;
-  spacing:      4px;
+  padding:      @rofi-pad-8;
+  spacing:      @rofi-pad-4;
 
   orientation:    vertical;
-  border-radius:  16px;
+  border-radius:  @rofi-radius;
 }
 
 element selected {
