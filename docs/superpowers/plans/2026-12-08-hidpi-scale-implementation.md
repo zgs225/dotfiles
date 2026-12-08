@@ -294,7 +294,7 @@ HOME=/tmp/x GDK_SCALE= .local/bin/thunar --version 2>&1 | head -1               
       `resolveReference` 在显式 `reference` 时仍单屏取值（旧行为）。
 - [ ] ③ `cmd/daemon.go:127-182`：`refreshDPI`/`effectiveDPI` 走同一聚合函数（现在只用 primary 的 mode 宽度）。
 - [ ] ④ `cmd/apply.go:175-187`：删除"按 framebuffer 宽度算档"的第二条重复 policy，统一调用 ①。
-- [ ] ⑤ `internal/profile:46-50`：`DPIConfig` 增加 `Policy string`、`SpreadLimit float64`、`MaxScale *int`；
+- [ ] ⑤ `internal/profile:46-50`：`DPIConfig` 增加 `Policy string`、`SpreadLimit float64`、`MaxScale *float64`（尺度上界 = dpi/96，不是 dpi）；
       `summarize` 与 `displayctl list/current --json` 输出 policy。
 - [ ] ⑥ 任一输出 `mm == 0` → 整组退 `tiers`（宽度）并 warn 一次。
 - [ ] ⑦ 测试：新增 8 组 golden 向量（C1–C8，见设计文档 §5.5），必须含

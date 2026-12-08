@@ -387,7 +387,8 @@ policy = "min"
 # value = 168
 # 两端 PPI 比值超过该阈值时提示（或在启用 scale 时自动等化）；0 = 关闭
 spread_limit = 1.5
-# 阶梯上界，避免 2.5x 以上出现不可用 UI
+# 尺度上界（clamp on the *scale* = dpi/96，不是 dpi 本身）：2.25 表示 DPI 不超过 216。
+# 作用在吸附阶梯之前的原始 PPI 上，只会压低、不会抬高；显式 value 不受它约束。
 max_scale = 2.25
 ```
 
