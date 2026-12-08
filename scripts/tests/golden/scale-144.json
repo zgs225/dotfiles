@@ -1,0 +1,17 @@
+{
+    "dpi": 144,
+    "scale": 1.5,
+    "rel": 0.857143,
+    "asset": 2,
+    "cursor": 36,
+    "env": {
+        "GDK_SCALE": "2",
+        "GDK_DPI_SCALE": "0.5000",
+        "QT_SCALE_FACTOR": "1.50",
+        "QT_ENABLE_HIGHDPI_SCALING": "1",
+        "QT_SCALE_FACTOR_ROUNDING_POLICY": "PassThrough",
+        "ELECTRON_DSF": "1.50",
+        "FIREFOX_PX": "1.50",
+        "XCURSOR_SIZE": "36"
+    }
+}

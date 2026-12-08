@@ -1,0 +1,65 @@
+{{- /* ===========================================================================
+     .chezmoitemplates/scale —— HiDPI 尺度的**单一求值点**（single source of truth）
+
+     为什么在这里，而不是 .chezmoi.yaml.tmpl 的 data: ？
+       `.chezmoi.yaml.tmpl` 的 data: 只在 `chezmoi init`（或 `apply --init`）时求值，
+       结果被烘焙进 ~/.config/chezmoi/chezmoi.yaml 并长期陈旧（本机实测该文件停在
+       11-26，isVM 早已冻结）。chezmoi 官方对"动态环境数据"的建议正是：从模板里用
+       output / fromJson 读取。`.chezmoitemplates/*` 每一条 apply/diff/status 都重新求值，
+       所以尺度只能是它。
+
+     谁来定 DPI？（D1：displayctl 拥有，chezmoi 只消费）
+       displayctl 是 Xft.dpi / Xcursor.size 的唯一写入者（EDID 指纹 + profile + 热插拔）。
+       本 partial **不**做任何 policy 推导，只读一个数并吸附到 25% 阶梯——这样 chezmoi
+       永远和 displayctl 一致，两边不可能各算一套。
+
+     输入解析优先级（前一个非空即止）：
+       1. env "CHEZMOI_SCALE"        — 测试 / 无头 apply 的显式覆写（例 "168"）
+       2. xrdb -query Xft.dpi       — 会话内 apply 的唯一常态路径
+       3. display/config.toml [defaults] dpi — 无 DISPLAY 时的机器缺省
+       4. 96                        — 最后兜底
+     ⚠ `output` 在命令非零退出时会让**整个渲染直接失败**，而不是返回空串；而
+       `xrdb -query` 在 DISPLAY 未设置时 exit=1。所以第 2 级的命令行有意写成
+       `... | cut -d. -f1` 形状：退出状态取自最后一个命令（cut 恒 0）。
+       不要为了"更短"把它改成 `xrdb -query | awk ...` —— 那会让 tty 下的
+       `chezmoi apply` 直接报错。全树只允许这一次 output。
+
+     输出（单行 JSON，消费方 `includeTemplate "scale" . | fromJson`）：
+       {"dpi":..,"scale":..,"rel":..,"asset":..,"cursor":..,"env":{...8 个字符串}}
+
+     168 参考帧（关键！）：
+       rel = scale / 1.75   ← 1.75 = 168/96，即**本机今天的档位**。
+       于是在 dpi=168 时 rel 恰好等于 1.0，后续 Phase 的 `base × rel` 全部退化成
+       原值 —— 这就是"168 零回归"（G2b）的数学来源：本 partial 本身不缩放任何东西，
+       它只提供一个乘数，而该乘数在今天的机器上恒为 1。
+       注意 eww 的基准是 144（比例 scale/1.5），与本帧不同，见 .chezmoitemplates/eww-sizes。
+
+     阶梯：96 × {1.0, 1.25, 1.5, 1.75, 2.0, 2.25}（Qt/GNOME 共识的 25% 粒度），
+     吸附用纯整数比较、平局向下（如 132 → 120，156 → 144）。
+     ========================================================================= */ -}}
+{{- /* 每一级只接受能 atoi 成正整数的候选；非法值（如 "abc"）视为"没写"，继续走下一级。 */ -}}
+{{- $requested := 0 -}}
+{{- with env "CHEZMOI_SCALE" }}{{ if gt (atoi .) 0 }}{{ $requested = atoi . }}{{ end }}{{ end -}}
+{{- if le $requested 0 -}}
+{{-   if lookPath "xrdb" -}}
+{{-     $raw := output "sh" "-c" "xrdb -query 2>/dev/null | awk '/^Xft\\.dpi:/ {print $2; exit}' | cut -d. -f1" | trim -}}
+{{-     if gt (atoi $raw) 0 }}{{ $requested = atoi $raw }}{{ end -}}
+{{-   end -}}
+{{- end -}}
+{{- if le $requested 0 -}}
+{{-   $cfg := include "dot_config/display/config.toml" | fromToml -}}
+{{-   with $cfg.defaults }}{{ with .dpi }}{{ $requested = int . }}{{ end }}{{ end -}}
+{{- end -}}
+{{- if le $requested 0 }}{{ $requested = 96 }}{{ end -}}
+{{- $dpi := 216 -}}
+{{- if le $requested 108 }}{{ $dpi = 96 }}
+{{- else if le $requested 132 }}{{ $dpi = 120 }}
+{{- else if le $requested 156 }}{{ $dpi = 144 }}
+{{- else if le $requested 180 }}{{ $dpi = 168 }}
+{{- else if le $requested 204 }}{{ $dpi = 192 }}
+{{- end -}}
+{{- $scale := divf $dpi 96 -}}
+{{- $rel := divf $scale 1.75 -}}
+{{- $asset := int (addf $scale 0.5) -}}
+{{- $cursor := int (divf (mulf 24 $dpi) 96) -}}
+{"dpi":{{ $dpi }},"scale":{{ printf "%.2f" $scale }},"rel":{{ printf "%.6f" $rel }},"asset":{{ $asset }},"cursor":{{ $cursor }},"env":{"GDK_SCALE":"{{ printf "%d" $asset }}","GDK_DPI_SCALE":"{{ printf "%.4f" (divf 1 $asset) }}","QT_SCALE_FACTOR":"{{ printf "%.2f" $scale }}","QT_ENABLE_HIGHDPI_SCALING":"1","QT_SCALE_FACTOR_ROUNDING_POLICY":"PassThrough","ELECTRON_DSF":"{{ printf "%.2f" $scale }}","FIREFOX_PX":"{{ printf "%.2f" $scale }}","XCURSOR_SIZE":"{{ printf "%d" $cursor }}"}}
