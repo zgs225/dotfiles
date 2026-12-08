@@ -24,6 +24,9 @@
 #
 # Usage: scripts/tests/verify-scale-render.sh --phase N
 #   --phase 0   .chezmoitemplates/eww-sizes + the 34 eww consumers, dpi 144/168/192
+#
+# Env: SCALE_VERIFY_BASE (default 025d8a2 = pre-scale baseline commit),
+#      SCALE_VERIFY_OLD (scratch dir), CHEZMOI (binary).
 #   --phase 1/2/3   manifest-driven, dpi 168 (168 reference frame => rel=1)
 #
 # Exit: 0 = zero diffs, 1 = at least one diff/failure, 2 = bad usage.
@@ -32,6 +35,12 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OLD="${SCALE_VERIFY_OLD:-/tmp/scale-verify-old}"
+# The OLD tree MUST be the state before the scale work started, not HEAD:
+# once the work is committed, `git archive HEAD` equals the working tree and
+# every comparison below becomes a vacuous "tree equals itself" pass.
+# 025d8a2 is the commit immediately before .chezmoitemplates/scale existed;
+# override with SCALE_VERIFY_BASE=<rev> when rebasing onto a new history.
+BASE="${SCALE_VERIFY_BASE:-025d8a2}"
 CHEZMOI_BIN="${CHEZMOI:-chezmoi}"
 PHASE=""
 
@@ -96,10 +105,16 @@ case "$OLD" in
   *) echo "FAIL: refusing to rm -rf \$SCALE_VERIFY_OLD outside /tmp ($OLD)" >&2; exit 2 ;;
 esac
 rm -rf "$OLD" && mkdir -p "$OLD" || { echo "FAIL: cannot prepare $OLD" >&2; exit 1; }
-if ! git -C "$REPO" archive HEAD | tar -x -C "$OLD"; then
-  echo "FAIL: could not extract git HEAD into $OLD" >&2; exit 1
+if ! git -C "$REPO" archive "$BASE" | tar -x -C "$OLD"; then
+  echo "FAIL: could not extract baseline $BASE into $OLD" >&2; exit 1
 fi
-echo "old tree : $OLD (git HEAD $(git -C "$REPO" rev-parse --short HEAD))"
+echo "old tree : $OLD (baseline $(git -C "$REPO" rev-parse --short "$BASE"))"
+# Anti-vacuity: a baseline that already contains the partial is a post-change
+# tree, and comparing it against the working tree proves nothing.
+if [ -e "$OLD/.chezmoitemplates/scale" ]; then
+  echo "FAIL: baseline $BASE already contains .chezmoitemplates/scale -- that is a post-change tree, refusing a vacuous pass" >&2
+  exit 1
+fi
 echo "new tree : $REPO (working tree, no apply)"
 echo "phase    : $PHASE   tiers: $DPIS   files: ${#FILES[@]}"
 echo

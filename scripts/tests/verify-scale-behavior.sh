@@ -26,6 +26,10 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHEZMOI_BIN="${CHEZMOI:-chezmoi}"
+# Same anchoring rule as verify-scale-render.sh: the behavioural oracle must be
+# the OLD code, i.e. the pre-scale baseline commit -- NOT HEAD, which now holds
+# the rewritten files and would make every oracle compare itself.
+BASE="${SCALE_VERIFY_BASE:-025d8a2}"
 PHASE=""
 
 usage() {
@@ -85,7 +89,7 @@ phase1() {
   local lock="dot_config/i3/scripts/executable_lock.sh.tmpl"
 
   # --- (a) screenrecord popup font: old function vs baked eww popupFontSize
-  git -C "$REPO" show HEAD:dot_config/i3/scripts/executable_screenrecord.sh >"$TMP/old-srec.sh" 2>/dev/null \
+  git -C "$REPO" show "$BASE":dot_config/i3/scripts/executable_screenrecord.sh >"$TMP/old-srec.sh" 2>/dev/null \
     || { no "cannot read HEAD screenrecord"; return; }
   sed -n '/^dpi_font_size()/,/^}/p' "$TMP/old-srec.sh" >"$TMP/oracle.sh"
   [ -s "$TMP/oracle.sh" ] || { no "old dpi_font_size() not found in HEAD"; return; }
@@ -210,7 +214,7 @@ phase3() {
   fi
 
   # --- rofi: every pre-existing variable must be untouched at 168
-  git -C "$REPO" show HEAD:dot_config/display/post-switch.d/executable_20-rofi-dpi >"$TMP/old-rofi.sh"
+  git -C "$REPO" show "$BASE":dot_config/display/post-switch.d/executable_20-rofi-dpi >"$TMP/old-rofi.sh"
   chmod +x "$TMP/old-rofi.sh"
   local bak="$TMP/rofi.bak"
   [ -f /tmp/rofi-dpi.rasi ] && cp /tmp/rofi-dpi.rasi "$bak"
@@ -237,7 +241,7 @@ phase3() {
   if [ -f "$bak" ]; then cp "$bak" /tmp/rofi-dpi.rasi; fi
 }
 
-echo "phase : $PHASE   repo: $REPO"
+echo "phase : $PHASE   repo: $REPO   baseline: $BASE"
 echo
 case "$PHASE" in
   1) phase1 ;;
