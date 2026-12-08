@@ -1,11 +1,12 @@
 # Picom compositor config — juansha liuli (Song liquid glass)
+{{- $s := includeTemplate "scale" . | fromJson }}
 
 backend = "glx";
 vsync = true;
 
 # Shadows — shallow and close, "lying on silk" not "floating card"
 shadow = true;
-shadow-radius = 12;
+shadow-radius = {{ int (addf (mulf 12 $s.rel) 0.5) }};
 shadow-offset-x = 0;
 shadow-offset-y = 4;
 shadow-opacity = 0.35;
@@ -72,7 +73,7 @@ blur-background-exclude = [
 ];
 
 # Rounded corners — global 5px (Song restraint, no iOS bubbles)
-corner-radius = 5;
+corner-radius = {{ int (addf (mulf 5 $s.rel) 0.5) }};
 detect-rounded-corners = true;
 
 rounded-corners-exclude = [

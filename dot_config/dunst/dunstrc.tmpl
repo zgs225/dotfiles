@@ -1,3 +1,4 @@
+{{- $s := includeTemplate "scale" . | fromJson -}}
 [global]
 font = LXGW WenKai 10
 markup = yes
@@ -16,25 +17,25 @@ history_length = 20
 show_indicators = no
 line_height = 0
 separator_height = 2
-padding = 10
-horizontal_padding = 12
+padding = {{ int (addf (mulf 10 $s.rel) 0.5) }}
+horizontal_padding = {{ int (addf (mulf 12 $s.rel) 0.5) }}
 separator_color = frame
 browser = firefox
 dmenu = rofi -dmenu -p dunst
 icon_position = left
-max_icon_size = 28
+max_icon_size = {{ int (addf (mulf 28 $s.rel) 0.5) }}
 icon_corner_radius = 3
 icon_corners = all
 frame_width = 1
 frame_color = "{{ .colors.accent }}59"
-width = 300
-height = (0, 300)
+width = {{ int (addf (mulf 300 $s.rel) 0.5) }}
+height = (0, {{ int (addf (mulf 300 $s.rel) 0.5) }})
 origin = top-right
-offset = (12, 12)
+offset = ({{ int (addf (mulf 12 $s.rel) 0.5) }}, {{ int (addf (mulf 12 $s.rel) 0.5) }})
 notification_limit = 5
-corner_radius = 5
+corner_radius = {{ int (addf (mulf 5 $s.rel) 0.5) }}
 corners = all
-gap_size = 8
+gap_size = {{ int (addf (mulf 8 $s.rel) 0.5) }}
 transparency = 0
 
 [urgency_low]

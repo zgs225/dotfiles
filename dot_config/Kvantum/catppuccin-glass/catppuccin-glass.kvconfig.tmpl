@@ -1,3 +1,4 @@
+{{- $s := includeTemplate "scale" . | fromJson -}}
 [%General]
 author=yuez
 comment=Catppuccin Mocha glass for Kvantum
@@ -30,10 +31,10 @@ vertical_spin_indicators=false
 merge_menubar_with_toolbar=false
 scroll_arrows=false
 fill_rubberband=false
-small_icon_size=20
-large_icon_size=32
-button_icon_size=16
-toolbar_icon_size=16
+small_icon_size={{ int (addf (mulf 20 $s.rel) 0.5) }}
+large_icon_size={{ int (addf (mulf 32 $s.rel) 0.5) }}
+button_icon_size={{ int (addf (mulf 16 $s.rel) 0.5) }}
+toolbar_icon_size={{ int (addf (mulf 16 $s.rel) 0.5) }}
 animate_states=true
 combo_as_lineedit=true
 combo_menu=true
@@ -45,7 +46,7 @@ transient_groove=true
 layout_spacing=3
 submenu_overlap=0
 tooltip_delay=-1
-check_size=16
+check_size={{ int (addf (mulf 16 $s.rel) 0.5) }}
 
 [GeneralColors]
 window.color={{ .colors.bg_base }}
@@ -79,7 +80,7 @@ transparent_pcmanfm_sidepane=true
 disabled_icon_opacity=100
 iconless_menu=false
 iconless_pushbutton=false
-lxqtmainmenu_iconsize=22
+lxqtmainmenu_iconsize={{ int (addf (mulf 22 $s.rel) 0.5) }}
 normal_default_pushbutton=false
 single_top_toolbar=false
 tint_on_mouseover=0
@@ -105,7 +106,7 @@ text.shadow.yshift=-1
 text.shadow.color=#15151a
 text.shadow.alpha=200
 text.shadow.depth=1
-indicator.size=10
+indicator.size={{ int (addf (mulf 10 $s.rel) 0.5) }}
 frame.expansion=10
 min_width=+0.2font
 min_height=+0.15font
@@ -193,7 +194,7 @@ frame.right=3
 focusFrame=true
 frame.expansion=10
 text.press.color={{ .colors.fg_primary }}
-indicator.size=12
+indicator.size={{ int (addf (mulf 12 $s.rel) 0.5) }}
 min_width=+0.35font
 min_height=+0.2font
 
@@ -219,7 +220,7 @@ frame.right=0
 inherits=PanelButtonCommand
 frame=false
 interior=false
-indicator.size=10
+indicator.size={{ int (addf (mulf 10 $s.rel) 0.5) }}
 
 [HeaderSection]
 inherits=PanelButtonCommand
@@ -241,7 +242,7 @@ inherits=PanelButtonCommand
 frame=false
 interior=false
 indicator.element=resize-grip
-indicator.size=13
+indicator.size={{ int (addf (mulf 13 $s.rel) 0.5) }}
 
 [Toolbar]
 inherits=PanelButtonCommand
@@ -249,7 +250,7 @@ frame.left=0
 frame.right=4
 frame.top=2
 frame.bottom=2
-indicator.size=5
+indicator.size={{ int (addf (mulf 5 $s.rel) 0.5) }}
 
 [Slider]
 inherits=PanelButtonCommand
@@ -376,4 +377,4 @@ text.toggle.color={{ .colors.fg_primary }}
 indicator.element=carrow
 
 [Splitter]
-indicator.size=32
+indicator.size={{ int (addf (mulf 32 $s.rel) 0.5) }}
