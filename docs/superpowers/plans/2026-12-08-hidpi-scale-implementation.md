@@ -319,12 +319,57 @@ displayctl apply auto && xrdb -query | grep Xft.dpi   # 期望 168（value 覆�
 
 ---
 
-## Phase 5（可选，后续）— 无杠杆应用
+## Phase 5 — 无杠杆应用（证据驱动，不是一刀切套 wrapper）
 
-- [ ] `bilibili` / `wemeet` / `qqmusic` / WeChat 主实例 各加 wrapper + `share/applications` override，
-      Electron 用 `--force-device-scale-factor=$SCALE_ELECTRON_DSF`，Qt 用 `QT_SCALE_FACTOR`（取自 runtime.env）。
-- [ ] 每个 wrapper 都遵守 D4（只影响本进程）、并加一条"应用已自带 scale 时不叠加"的注释说明。
-- [ ] 验收：在 168 下逐个截图对比（V8 同法），确认不再出现"1x 壳 + 1.75x 字"。
+**三条铁律**
+1. **先测后改**：每个应用先做“它到底跟不跟 `Xft.dpi`”的探针。已经跟随的应用加杠杆就是**双缩放**，比不缩更糟。
+2. **杠杆优先级**：① 应用自带的 flags.conf（Electron）→ ② wrapper 注入 env（Qt/Electron）→ ③ desktop `Exec=` 指到 wrapper。能①就不②，能②就不③。
+3. **数值只有一个来源**：只用 `~/.config/scale.env` 的 `SCALE_ELECTRON_DSF` / `SCALE_QT_SCALE_FACTOR`（= dpi/96），不得出现字面量 1.75 / 2.0。
+
+### 5.0 已采集事实（本次实测，不是猜的）
+
+| 应用 | 启动链 | 工具链 | 现有杠杆 | 初判 |
+|------|--------|--------|----------|------|
+| bilibili | `/usr/bin/bilibili` (bash) → `exec electron45 …` | Electron 45 | `~/.config/bilibili-flags.conf`（现只有 GPU flags） | **① flags** 加 `--force-device-scale-factor`，不需要 wrapper |
+| qqmusic | `/usr/bin/qqmusic` (bash) → `exec /opt/qqmusic/qqmusic --disable-gpu-sandbox` | Electron | 无 flags 机制 | **② wrapper** 注入 Electron flag |
+| wemeet | `/usr/bin/wemeet` (sh)，自己 export `QT_AUTO_SCREEN_SCALE_FACTOR=1`、`QT_STYLE_OVERRIDE=fusion`、强制 `QT_QPA_PLATFORM=xcb` | Qt5（自带） | 已开 auto-screen-scale | **先测**：Qt5 auto 很可能已跟 `Xft.dpi`；已跟就**不动** |
+| wechat | `/opt/wechat/wechat` (ELF，自带 libmmcronet/libowl/libandromeda，含 Qt5 字符串) | Qt5 私有运行时 | 仅靠 `QT_QPA_PLATFORMTHEME=gtk3` 继承 `Xft.dpi` | **先测**；窗口 1x 才加 `QT_SCALE_FACTOR` |
+| dingtalk | 已受管 wrapper | Chromium 壳 | 已修（168 → 1.75） | ✅ 完成 |
+| code / clash-verge / responsively | 系统 desktop → 裸二进制 | Electron / Tauri(WebKitGTK) | 未知 | 探针后决定，倾向不动 |
+
+### 5.1 探针（每个应用 5 分钟，先跑再决定）
+`scripts/tests/probe-app-scale.sh <binary> <window-class>`：
+1. 起 `Xephyr :9 -screen 2560x1600`，在其中分别 `xrandr --dpi 96` / `--dpi 192`（不改分辨率，只改会话 DPI）；
+2. 各启动应用，`xdotool search --class <cls>` 拿窗口，`import -window` 截图；
+3. 量一个**已知元素**：菜单首行字高（bbox 高度）或工具栏图标边长；
+4. 判定并输出：
+   - 两档像素尺寸相同 → `IGNORES`（需要杠杆）
+   - 比值 ≈ 1.75–2.0 且两者都涨 → `FOLLOWS`（**不动**）
+   - 只涨字不涨图标 → `TEXT-ONLY`（同 GTK3 问题，用 Electron flag 或 GDK 那一套）
+
+结果落表到 `docs/design/2026-12-08-hidpi-scale-system.md` 新增的“应用缩放矩阵”（一应用一行：工具链 / 杠杆 / 数值来源 / 探针日期 / 结论），以后新装应用照填。
+
+### 5.2 任务（按探针结果执行，不是全部都要做）
+
+- [ ] **P5.1 bilibili（最可能首先要做的）**：`dot_config/bilibili-flags.conf` → `.tmpl`，顶部加
+      `--force-device-scale-factor={{ (includeTemplate "scale" . | fromJson).env.ELECTRON_DSF }}`，
+      保留现有 GPU 行。验收：`pgrep -a bilibili` 后窗口宽高随档变化（96 vs 192 差 ≈1.9×）；
+      `grep force-device-scale-factor ~/.config/bilibili-flags.conf` 在 168 下为 1.75。
+- [ ] **P5.2 qqmusic**：`dot_local/bin/executable_qqmusic`（同 thunar 模式，source `scale.env` →
+      `--force-device-scale-factor=$SCALE_ELECTRON_DSF`）+ `qqmusic.desktop.tmpl` 把 `Exec=` 指到 wrapper。
+- [ ] **P5.3 wemeet / wechat**：探针为 `FOLLOWS` → 只在代码里加一行注释登记“已跟随，禁止加杠杆”（防止后人双缩放）；
+      为 `IGNORES`/`TEXT-ONLY` → wrapper 注入 `QT_SCALE_FACTOR` + `QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough`，
+      并 **unset `QT_AUTO_SCREEN_SCALE_FACTOR`**（wemeet 自己设了，两者叠加会双缩放）。
+- [ ] **P5.4 code / clash-verge / responsively**：只跑探针并填矩阵；除非明确 `IGNORES`，不改。
+- [ ] **P5.5 remmina 的单例陷阱**（本轮发现）：`remmina -i` applet 若先启动，它就持有
+      `org.remmina.Remmina` 单例，后续 wrapper 启动只会转发 activate 并丢弃自己的环境 → 缩放永远不生效。
+      当前`~/.config/autostart` 没有 remmina 条目（不必处理），但若以后加，必须让它也走 wrapper。
+
+### 5.3 验收（每个应用独立 commit）
+1. 168 下与改造前**同尺寸**（截图 `compare -metric AE` ≤ 1px 差异）；192 下按比例放大 ±1px。
+2. `grep -rn 'force-device-scale-factor\|QT_SCALE_FACTOR' dot_config dot_local` 的值**全部**来自 `SCALE_*`，无字面量。
+3. 探针判为 `FOLLOWS` 的应用**没有**被加杠杆（防双缩放），矩阵表里有它的行。
+4. `chezmoi apply` 幂等；行为门新增 phase 5 断言（stub app 实测收到的 flag）。
 
 ---
 
