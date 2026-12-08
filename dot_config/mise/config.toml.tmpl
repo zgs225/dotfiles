@@ -28,7 +28,10 @@ air = "latest"
 # Atlas — database schema management CLI (aqua backend, 官方 release 二进制)
 "aqua:ariga/atlas" = "latest"
 {{ if and .isLinux .useI3 }}
-"go:github.com/zgs225/displayctl" = "v1.5.0"
+# PPI + policy 决策（v1.5.0 之后的变更）目前只存在于分支 v2-multimonitor，
+# 还没有正式 tag，所以钉在伪版本上（等价于提交 0658554）。
+# 上游打 tag 后把这一行改回正式版本号即可（mise install 会拉新的）。
+"go:github.com/zgs225/displayctl" = "v1.5.1-0.20261208073422-0658554fc28a"
 {{ end }}
 
 [settings]
