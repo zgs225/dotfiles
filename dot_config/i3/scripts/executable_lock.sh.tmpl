@@ -1,5 +1,8 @@
 #!/bin/bash
 set -euo pipefail
+{{- /* HiDPI: every scale number below is baked from .chezmoitemplates/scale,
+       the single evaluation point (rel = scale/1.75 => 1.0 at 168 dpi, so this
+       renders byte-identically to the old runtime `dpi/96` computation). */}}{{- $s := includeTemplate "scale" . | fromJson }}
 
 # Single lock instance: xidlehook auto-lock can overlap a manual $mod+Shift+l.
 # A second i3lock would wait on the input grab and double up on auth handling
@@ -74,12 +77,18 @@ H=${geom##*x}
 W=${W:-2560}
 H=${H:-1600}
 
-dpi=$(xrdb -query 2>/dev/null | sed -n 's/.*Xft\.dpi:[[:space:]]*\([0-9.]*\).*/\1/p')
-dpi=${dpi:-96}
+# HiDPI scale, baked at apply time from .chezmoitemplates/scale (the single
+# evaluation point; S is the session scale, 168 -> 1.75, so 168 renders exactly
+# like the old `dpi/96`). i3lock-color already applies the session DPI factor
+# to the unlock indicator itself, so the ring geometry is divided by S at
+# runtime to land on the intended device size: RING/RING_W are `base x rel`,
+# i.e. 80/4 at 168.
+S={{ $s.scale }}
+SCALE_RING={{ int (addf (mulf 80 $s.rel) 0.5) }}
+SCALE_RING_W={{ int (addf (mulf 4 $s.rel) 0.5) }}
 
-read -r cx cy radius ringw < <(awk -v w="$W" -v h="$H" -v dpi="$dpi" 'BEGIN{
-  s=dpi/96;
-  printf "%d %d %d %.2f\n", (w/2)/s, (h*0.55)/s, 80/s, 4/s
+read -r cx cy radius ringw < <(awk -v w="$W" -v h="$H" -v s="$S" -v ring="$SCALE_RING" -v ringw="$SCALE_RING_W" 'BEGIN{
+  printf "%d %d %d %.2f\n", (w/2)/s, (h*0.55)/s, ring/s, ringw/s
 }')
 
 start_esc_blank

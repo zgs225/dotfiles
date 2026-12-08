@@ -1,5 +1,12 @@
 # i3 config — juansha liuli (Song liquid glass)
 # Managed by chezmoi
+{{- /* HiDPI: the only evaluation point is .chezmoitemplates/scale, read from
+       Xft.dpi on every render. rel = scale/1.75, so at 168 dpi rel == 1.0 and
+       every base below is today's literal value (zero-regression frame).
+       px rule: f(base) = base <= 3 ? base : round(base * rel) — 1-3px
+       hairlines never scale, >=4px geometry does. Fonts stay pt (Xft.dpi
+       converts them for free). */}}
+{{- $s := includeTemplate "scale" . | fromJson }}
 
 set $mod Mod1
 set $term ~/.config/wezterm/wezterm-wrap.sh
@@ -8,7 +15,7 @@ set $term ~/.config/wezterm/wezterm-wrap.sh
 font pango:LXGW WenKai 10
 
 # Gaps — inner 8 aligns with eww margin system (4/8/12/16/24)
-gaps inner 8
+gaps inner {{ int (addf (mulf 8 $s.rel) 0.5) }}
 default_border pixel 2
 default_floating_border pixel 2
 hide_edge_borders smart
@@ -99,16 +106,16 @@ bindsym $mod+Ctrl+o move workspace to output next
 bindsym $mod+r mode "resize"
 mode "resize" {
     # Move
-    bindsym h move left 10 px
-    bindsym j move down 10 px
-    bindsym k move up 10 px
-    bindsym l move right 10 px
+    bindsym h move left {{ int (addf (mulf 10 $s.rel) 0.5) }} px
+    bindsym j move down {{ int (addf (mulf 10 $s.rel) 0.5) }} px
+    bindsym k move up {{ int (addf (mulf 10 $s.rel) 0.5) }} px
+    bindsym l move right {{ int (addf (mulf 10 $s.rel) 0.5) }} px
 
     # Resize
-    bindsym Shift+h resize shrink width 10 px or 10 ppt
-    bindsym Shift+j resize grow height 10 px or 10 ppt
-    bindsym Shift+k resize shrink height 10 px or 10 ppt
-    bindsym Shift+l resize grow width 10 px or 10 ppt
+    bindsym Shift+h resize shrink width {{ int (addf (mulf 10 $s.rel) 0.5) }} px or 10 ppt
+    bindsym Shift+j resize grow height {{ int (addf (mulf 10 $s.rel) 0.5) }} px or 10 ppt
+    bindsym Shift+k resize shrink height {{ int (addf (mulf 10 $s.rel) 0.5) }} px or 10 ppt
+    bindsym Shift+l resize grow width {{ int (addf (mulf 10 $s.rel) 0.5) }} px or 10 ppt
 
     bindsym Return mode "default"
     bindsym Escape mode "default"

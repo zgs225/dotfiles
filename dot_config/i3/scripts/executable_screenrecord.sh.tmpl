@@ -69,6 +69,13 @@ esac
 
 set -euo pipefail
 
+# POPUP_FONT_SIZE is baked at APPLY time from .chezmoitemplates/eww-sizes
+# (single source -- the eww popup font tier). It is a constant here, not a
+# runtime DPI query: after a DPI change the script must be re-applied
+# (chezmoi apply) for the control bar to match the eww window width.
+# 168 -> 23, same tier table as eww (96/120/144/192 -> 15/17/20/27).
+POPUP_FONT_SIZE={{ (includeTemplate "eww-sizes" . | fromJson).popupFontSize }}
+
 source "$HOME/.config/eww/scripts/eww-guard.sh"
 
 STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}"
@@ -126,15 +133,6 @@ is_recording() {
 
 is_armed() { [[ -f "$REC_ARMED_FILE" ]]; }
 
-# popupFontSize tier, mirroring .chezmoitemplates/eww-sizes (15/20/23/26) so the
-# placement math below uses the same baked window width as the yuck template.
-dpi_font_size() {
-    local dpi
-    dpi=$(xrdb -query 2>/dev/null | awk '/Xft.dpi/ {print $2; exit}' | cut -d. -f1)
-    dpi=${dpi:-96}
-    if (( dpi >= 192 )); then echo 26; elif (( dpi >= 168 )); then echo 23; elif (( dpi >= 144 )); then echo 20; else echo 15; fi
-}
-
 # Monitor containing the region center: prints "ox oy mw mh".
 monitor_for_region() {
     local x=$1 y=$2 w=$3 h=$4
@@ -165,8 +163,7 @@ clamp_bar_to_monitor() {
 }
 
 control_bar_size() {
-    local pfs
-    pfs=$(dpi_font_size)
+    local pfs=$POPUP_FONT_SIZE
     # ARMED row: [record] [WxH] [MP4/GIF] [audio] [cancel] -- 26 chars wide
     echo "$(( pfs * 26 )) $(( pfs * 3 ))"
 }

@@ -24,6 +24,11 @@ MONITOR_RE = re.compile(
 # Offsets may come out as `+2560` or (xrandr's negative spelling) `+-3840`.
 QUERY_MON_RE = re.compile(
     r"^\s*([A-Za-z0-9-]+) connected (primary )?(\d+)x(\d+)\+([+-]?\d+)\+([+-]?\d+)")
+{{- /* HiDPI: only the px gaps/pads below are scaled, from .chezmoitemplates/scale
+       (rel = scale/1.75, i.e. exactly 1.0 at 168 dpi, so every rendered number is
+       today's literal). Font descriptors stay in POINTS (Pango converts those);
+       the vertical-text `step` values are font-metric advances, not geometry, and
+       the <=3px items (seal char gap, corner radius 3, -2 nudge) are hairlines. */}}{{- $s := includeTemplate "scale" . | fromJson }}
 
 FG_PRIMARY = "{{ .colors.fg_primary }}"
 FG_SECONDARY = "{{ .colors.fg_secondary }}"
@@ -549,7 +554,7 @@ def build_surface(base_path, poem, sc_name, gz, luo_kuan):
         cr, poem, poem_cx, poem_top, "Source Han Serif CN 36", 56, fg_rgb,
         bg=bg, color_dark=ink_text_rgb,
     )
-    draw_seal(cr, gz, poem_cx, y_after + 40, SEAL_FONT, 8, seal_rgb, fg_rgb)
+    draw_seal(cr, gz, poem_cx, y_after + {{ int (addf (mulf 40 $s.rel) 0.5) }}, SEAL_FONT, {{ int (addf (mulf 8 $s.rel) 0.5) }}, seal_rgb, fg_rgb)
 
     shichen_x = px + int(pw * 0.06)
     shichen_y = py + int(ph * 0.82)
@@ -559,13 +564,13 @@ def build_surface(base_path, poem, sc_name, gz, luo_kuan):
     tmp_lay.set_font_description(Pango.FontDescription("Source Han Serif CN Bold 72"))
     tmp_lay.set_text(sc_name, -1)
     w72, _h72 = tmp_lay.get_pixel_size()
-    luo_cx = shichen_x + w72 + 30
+    luo_cx = shichen_x + w72 + {{ int (addf (mulf 30 $s.rel) 0.5) }}
     y_luo_end = draw_vertical_text(
         cr, luo_kuan, luo_cx, shichen_y - 2,
         "LXGW WenKai 18", 26, fg2_rgb,
         bg=bg, color_dark=ink_text_dim_rgb,
     )
-    draw_seal(cr, LUO_SEAL_TEXT, luo_cx, y_luo_end + 12, SEAL_FONT, 8, seal_rgb, fg_rgb,
+    draw_seal(cr, LUO_SEAL_TEXT, luo_cx, y_luo_end + {{ int (addf (mulf 12 $s.rel) 0.5) }}, SEAL_FONT, {{ int (addf (mulf 8 $s.rel) 0.5) }}, seal_rgb, fg_rgb,
               shape="freeform")
 
     return surface, (px, py, pw, ph)
