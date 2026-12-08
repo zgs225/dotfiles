@@ -351,13 +351,20 @@ displayctl apply auto && xrdb -query | grep Xft.dpi   # 期望 168（value 覆�
 
 ### 5.2 任务（按探针结果执行，不是全部都要做）
 
-- [ ] **P5.1 bilibili（最可能首先要做的）**：`dot_config/bilibili-flags.conf` → `.tmpl`，顶部加
+- [x] **P5.1 bilibili（已落地，2026-12-08）**：`dot_config/bilibili-flags.conf` → `.tmpl`，顶部加
       `--force-device-scale-factor={{ (includeTemplate "scale" . | fromJson).env.ELECTRON_DSF }}`，
-      保留现有 GPU 行。验收：`pgrep -a bilibili` 后窗口宽高随档变化（96 vs 192 差 ≈1.9×）；
-      `grep force-device-scale-factor ~/.config/bilibili-flags.conf` 在 168 下为 1.75。
+      保留现有 GPU 行。**实测结论（修正计划假设）**：启动器实际读的是
+      `$XDG_CONFIG_HOME/bilibili/bilibili-flags.conf`（日志 `flagPath:`），本仓库原来管的
+      `~/.config/bilibili-flags.conf` 是死配置 → 已迁到 `dot_config/bilibili/bilibili-flags.conf.tmpl` 并删除旧文件。
+      验收（已通过）：启动器日志出现 `append flag: force-device-scale-factor=1.75`；
+      渲染值随档变化（168→1.75、192→2.00）。几何不随 DPI 变的探针结果与 Chromium 的机制一致
+      （Chromium 的 DSF 来自 GTK 的整数 window-scale，不读 `Xft.dpi`）。
 - [ ] **P5.2 qqmusic**：`dot_local/bin/executable_qqmusic`（同 thunar 模式，source `scale.env` →
       `--force-device-scale-factor=$SCALE_ELECTRON_DSF`）+ `qqmusic.desktop.tmpl` 把 `Exec=` 指到 wrapper。
-- [ ] **P5.3 wemeet / wechat**：探针为 `FOLLOWS` → 只在代码里加一行注释登记“已跟随，禁止加杠杆”（防止后人双缩放）；
+- [x] **P5.3a wemeet（已判定，不加杠杆，2026-12-08）**：Qt5（205 个 Qt 库）+ 自带 CEF，bwrap 沙箱
+      （`~/.config` 被挂成空 tmpfs）。启动器已 `QT_AUTO_SCREEN_SCALE_FACTOR=1` ⇒ 机制上跟随 `Xft.dpi`，
+      加 `QT_SCALE_FACTOR` 会双缩放。已登记进设计文档 §6 矩阵，**不动**。
+- [ ] **P5.3b wechat**：探针为 `FOLLOWS` → 只在代码里加一行注释登记“已跟随，禁止加杠杆”（防止后人双缩放）；
       为 `IGNORES`/`TEXT-ONLY` → wrapper 注入 `QT_SCALE_FACTOR` + `QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough`，
       并 **unset `QT_AUTO_SCREEN_SCALE_FACTOR`**（wemeet 自己设了，两者叠加会双缩放）。
 - [ ] **P5.4 code / clash-verge / responsively**：只跑探针并填矩阵；除非明确 `IGNORES`，不改。

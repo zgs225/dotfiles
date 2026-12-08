@@ -1,0 +1,22 @@
+{{- /* Chromium/Electron switches for bilibili-desktop.
+
+       PATH MATTERS: /usr/bin/bilibili runs the distro electron-tool helper,
+       which reads $XDG_CONFIG_HOME/bilibili/bilibili-flags.conf (logged at
+       startup as `flagPath:`).  The file this repo used to manage,
+       ~/.config/bilibili-flags.conf, is NOT read by that helper -- it was dead
+       configuration.  If upstream ever changes the lookup, the startup log
+       line `[electron-tool] flagPath: ...` is the authority.
+
+       The device-scale-factor is the DPi lever for Chromium shells: Chromium
+       derives its device scale from GTK's XSETTINGS window-scale (an integer,
+       absent in this session) and does NOT follow Xft.dpi, so without this
+       switch its chrome and web content stay at 1 device px per CSS px.
+       Same reasoning as ~/.local/bin/dingtalk; the number comes from
+       .chezmoitemplates/scale (168 -> 1.75), never from a literal. */ -}}
+{{- $s := includeTemplate "scale" . | fromJson -}}
+--force-device-scale-factor={{ $s.env.ELECTRON_DSF }}
+--ignore-gpu-blocklist
+--enable-gpu-rasterization
+--enable-zero-copy
+--disable-features=Vulkan
+--enable-features=VaapiVideoDecodeLinuxGL,VaapiVideoDecoder,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL

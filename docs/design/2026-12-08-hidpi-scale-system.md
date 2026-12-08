@@ -530,3 +530,29 @@ max_scale = 2.25
 3. **`spread_limit` 阈值**：定 1.5 吗？超过时只 warn，还是要真的启用 per-output `--scale`（含 7 处补齐）？
 4. **P1/P2 的执行顺序**：eww（34 文件，纯模板）先落还是 i3/dunst 先落？（我建议 eww 先，因为它有 V1+V8
    两道回归门，能先把 scale partial 的接口冻住。）
+
+---
+
+## 6. 应用缩放矩阵（Phase 5 登记簿）
+
+探针：`scripts/tests/probe-app-scale.sh`。判定三类：`FOLLOWS`（已跟 `Xft.dpi`，**禁止**加杠杆，加了就是双缩放）/
+`IGNORES`（1 CSS px = 1 device px，需要杠杆）/ `PARTIAL`（只缩了一部分）。
+
+| 应用 | 工具链 | 探针结论 | 杠杆 | 数值来源 | 日期 |
+|------|--------|----------|------|----------|------|
+| eww / i3 / dunst / picom / Kvantum / rofi | 自绘 / pt | 已在 apply 时烘焙 | `base × rel` | `.chezmoitemplates/scale` | 2026-12-08 |
+| thunar / remmina / bowel | GTK3 | 已验证（stub 实测 `2 / 0.5000`） | wrapper `GDK_SCALE` + `GDK_DPI_SCALE` | `scale.env` → `scale-gtk.sh` | 2026-12-08 |
+| dingtalk | Chromium 壳 | IGNORES（旧 wrapper 无 168 分支 → 1.0） | wrapper `--force-device-scale-factor` | `ELECTRON_DSF`（168→1.75） | 2026-12-08 |
+| **bilibili** | Electron 45 | **IGNORES**：96/192 下窗口均 1180x730；原 `~/.config/bilibili-flags.conf` 未被任何代码读取（启动器日志 `flagPath: ~/.config/bilibili/bilibili-flags.conf`） | flags 文件 `--force-device-scale-factor`（启动器会打印 `append flag:`） | `ELECTRON_DSF`（168→1.75，192→2.00） | 2026-12-08 |
+| **wemeet** | Qt5（205 个 Qt 库）+ 自带 CEF；bwrap 沙箱 | **headless 不可观测**（bwrap `--tmpfs ~/.config`，且需登录态）；机制判 **FOLLOWS**：启动器已 `export QT_AUTO_SCREEN_SCALE_FACTOR=1`，Qt5 的 DPI 优先级含 `Xft.dpi` | **无**（加 `QT_SCALE_FACTOR` 会双缩放；放 `~/.config` 的 flags 进不去沙箱） | — | 2026-12-08 |
+| wechat | Qt5 私有运行时（`libmm*`/`libowl`） | 未测 | 待定 | | |
+| qqmusic | Electron（`/opt/qqmusic`） | 未测 | 待定（预计 wrapper） | | |
+| code / clash-verge / responsively | Electron / Tauri(WebKitGTK) | 未测 | 倾向不加 | | |
+
+**探针自身已知限制**（防止后人被误导）：
+- Xvfb 没有 XSETTINGS 管理器，且 `xrdb -merge` 在该 Xvfb 上没能落地（`xrdb -query` 为空）⇒ "跟随模式"在嵌套
+  X 里对 GTK/Chromium 不可靠，只能当"几何是否随 DPI 变"的粗筛。
+- 真正有判别力的是**机制/杠杆响应**：bilibili 看启动器自己的 `flagPath` / `append flag:` 日志；wemeet 用
+  `QT_AUTO_SCREEN_SCALE_FACTOR=0` 做对照。
+- bwrap 类应用（wemeet）在 `~/.config` 放任何 flags 都无效（被挂成空 tmpfs），只能靠环境变量或它的
+  `~/.local/share/<app>` 状态目录。
