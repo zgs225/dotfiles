@@ -12,7 +12,6 @@
 #      stub app and asserts the factor it actually hands over:
 #        thunar  @168 GDK_SCALE=2 GDK_DPI_SCALE=0.5000   (old int((d+48)/96))
 #        thunar  @96  bare exec, no GDK vars
-#        bowel   @168 GDK_SCALE=2, GDK_DPI_SCALE unset (chrome-only by design)
 #        remmina @168 GDK_SCALE=2 GDK_DPI_SCALE=0.5000
 #        dingtalk@168 --force-device-scale-factor=1.75   (old unmanaged: 1.00)
 #      plus: no wrapper reads xrdb outside comments, and the 21 pre-existing
@@ -24,13 +23,9 @@
 # path                          — same path in old and new tree
 # oldpath<TAB>newpath           — renamed (converted to a .tmpl)
 
-# --- A: byte-identical at 168 -------------------------------------------------
-dot_local/share/applications/bowel.desktop	dot_local/share/applications/bowel.desktop.tmpl
-
 # --- B: behavioural gate only (see verify-scale-behavior.sh --phase 3) --------
 # dot_xprofile
 # dot_local/bin/executable_thunar
-# dot_local/bin/executable_bowel
 # dot_config/display/post-switch.d/executable_20-rofi-dpi
 
 # --- C: excluded, no baseline / intentional change ---------------------------

@@ -2,7 +2,7 @@
 # ---------------------------------------------------------------------------
 # scale-gtk.sh — the ONE place a per-app GTK factor is resolved.
 #
-# Sourced by ~/.local/bin/{thunar,remmina,bowel}.  After sourcing, callers have
+# Sourced by ~/.local/bin/{thunar,remmina}.  After sourcing, callers have
 #   $SCALE_GDK_SCALE       integer window factor       (168 -> 2)
 #   $SCALE_GDK_DPI_SCALE   1/factor, keeps text at its Xft.dpi size (0.5000)
 #

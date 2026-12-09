@@ -37,7 +37,7 @@ usage() {
 usage: verify-scale-behavior.sh --phase N
   --phase 1   screenrecord popup font (old tier table vs baked eww value)
               + lock ring geometry at 168
-  --phase 3   wrappers (thunar/bowel/remmina/dingtalk) end-to-end + rofi vars
+  --phase 3   wrappers (thunar/remmina/dingtalk) end-to-end + rofi vars
 EOF
 }
 
@@ -190,10 +190,6 @@ phase3() {
   check_eq "thunar @168 GDK_SCALE (old int((d+48)/96))" "STUB GDK_SCALE=2 GDK_DPI_SCALE=0.5000 ARGS=" "$out"
   out="$(run_wrapper "$REPO/dot_local/bin/executable_thunar" 96)"
   check_eq "thunar @96 stays unscaled (bare exec, no GDK vars)" "STUB GDK_SCALE=unset GDK_DPI_SCALE=unset ARGS=" "$out"
-
-  # --- bowel: chrome factor only, GDK_DPI_SCALE deliberately unset
-  out="$(run_wrapper "$REPO/dot_local/bin/executable_bowel" 168)"
-  check_eq "bowel @168 GDK_SCALE (chrome only)" "STUB GDK_SCALE=2 GDK_DPI_SCALE=unset ARGS=" "$out"
 
   # --- remmina: same contract as thunar (untracked file, so behaviour-only gate)
   if [ -f "$REPO/dot_local/bin/executable_remmina" ]; then

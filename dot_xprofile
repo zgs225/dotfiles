@@ -44,7 +44,7 @@ export PATH="$HOME/.local/share/mise/shims:$PATH"
 # fallbacks.  It deliberately does NOT export GDK_SCALE / GDK_DPI_SCALE /
 # QT_SCALE_FACTOR: GTK4 on X11 has no GDK_DPI_SCALE, so a session-wide
 # GDK_SCALE double-scales its text.  Those numbers are consumed inside each
-# per-app wrapper (~/.local/bin/{thunar,remmina,bowel,dingtalk}).
+# per-app wrapper (~/.local/bin/{thunar,remmina,dingtalk}).
 # Xft.dpi stays displayctl's job — never set it here.
 # Must run BEFORE import-environment below so the lazy vars reach the user
 # manager (eww/dunst/idle-lock are started from there).
