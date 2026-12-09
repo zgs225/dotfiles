@@ -1,0 +1,14 @@
+[Unit]
+Description=Poll for a wedged MT7922 Bluetooth radio (usb 3-10)
+
+[Timer]
+# 60 s is plenty: a wedge persists until a power drain, so there is nothing to
+# race. OnBootSec skips the boot window; the script also has its own 300 s
+# uptime guard (BT_SYSFS_CLASS/BOOT_GRACE in ~/.local/bin/bt-wedge-watch.sh).
+OnBootSec=5min
+OnUnitActiveSec=60s
+AccuracySec=10s
+Unit=bt-wedge-watch.service
+
+[Install]
+WantedBy=timers.target

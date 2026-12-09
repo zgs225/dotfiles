@@ -1,0 +1,9 @@
+[Unit]
+Description=Detect the built-in MT7922 Bluetooth radio falling off the USB bus
+Documentation=file:///home/yuez/Workspace/Misc/eos-bootstrap/docs/runbook.md
+# Runs as the session user: it only reads sysfs/journal, writes to
+# ~/.local/state/bt-wedge/ and sends a desktop notification.
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/bt-wedge-watch.sh

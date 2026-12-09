@@ -1,0 +1,12 @@
+{{ if and .isLinux .useI3 -}}
+#!/bin/sh
+# bt-wedge-watch.service hash: {{ include "dot_config/systemd/user/bt-wedge-watch.service" | sha256sum }}
+# bt-wedge-watch.timer hash: {{ include "dot_config/systemd/user/bt-wedge-watch.timer" | sha256sum }}
+# Detects the MT7922 BT radio falling off the USB bus; see
+# eos-bootstrap docs/runbook.md "Bluetooth disappears".
+
+set -e
+
+systemctl --user daemon-reload
+systemctl --user enable --now bt-wedge-watch.timer
+{{ end -}}
