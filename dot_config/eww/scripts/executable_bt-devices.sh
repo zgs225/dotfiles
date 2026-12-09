@@ -8,7 +8,22 @@
 
 esc() { printf '%s' "$1" | sed -e 's/"/\\"/g'; }
 
-if ! bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
+# bluetoothctl BLOCKS indefinitely when no controller exists (measured
+# 2026-12-09: `bluetoothctl show` still hanging after 3 s with no output), so
+# every call below goes through a bounded wrapper — an unbounded one freezes
+# the 2 s defpoll and with it the bar.
+bctl() { timeout 3 bluetoothctl "$@" 2>/dev/null; }
+
+# No hci device at all = the MediaTek radio fell off the USB bus (see
+# eos-bootstrap docs/runbook.md "Bluetooth disappears"). Reporting that as
+# "蓝牙已关闭" hides the only actionable fact (power drain needed), and without
+# this branch the check below would be a 3 s hang on every poll.
+if ! compgen -G '/sys/class/bluetooth/hci*' >/dev/null; then
+    echo "(box :class \"bt-list\" :orientation \"v\" (label :class \"bt-hint\" :xalign 0 :text \"蓝牙适配器未出现（USB 层卡死，需断电泄放）\"))"
+    exit 0
+fi
+
+if ! bctl show | grep -q "Powered: yes"; then
     echo "(box :class \"bt-list\" :orientation \"v\" (label :class \"bt-hint\" :xalign 0 :text \"蓝牙已关闭\"))"
     exit 0
 fi
@@ -29,7 +44,7 @@ while read -r _ mac name; do
     # Skip unnamed devices — BlueZ substitutes the MAC as name, pure noise.
     [ -z "$name" ] || [ "$name" = "$(printf '%s' "$mac" | tr ':' '-')" ] && continue
 
-    info=$(bluetoothctl info "$mac" 2>/dev/null)
+    info=$(bctl info "$mac")
     connected=0; paired=0; trusted=0
     echo "$info" | grep -q "Connected: yes" && connected=1
     # Bonded covers LE-only devices where BlueZ reports Bonded without Paired.
@@ -94,7 +109,7 @@ while read -r _ mac name; do
     else
         other_rows="${other_rows}${row}"
     fi
-done < <(bluetoothctl devices 2>/dev/null)
+done < <(bctl devices)
 
 rows=""
 if [ -n "$paired_rows" ]; then
@@ -105,7 +120,7 @@ if [ -n "$other_rows" ]; then
 fi
 
 if [ -z "$rows" ]; then
-    if bluetoothctl show 2>/dev/null | grep -q "Discovering: yes"; then
+    if bctl show | grep -q "Discovering: yes"; then
         rows="(label :class \"bt-hint\" :xalign 0 :text \"扫描中…\")"
     else
         rows="(label :class \"bt-hint\" :xalign 0 :text \"未发现设备\")"

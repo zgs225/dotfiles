@@ -16,6 +16,15 @@ bt-scan.sh on/off) is preserved verbatim inside the collector.
 
 All three legacy scripts are *kept* for onclick optimistic updates
 (toggle-bt.sh, toggle-airplane.sh, toggle-bt-discoverable.sh, bt-action.sh).
+
+bt_adapter_missing distinguishes "the user turned Bluetooth off" from "the
+MediaTek radio fell off the USB bus". The latter is a hardware/firmware wedge
+that only a full power drain clears (eos-bootstrap docs/runbook.md "Bluetooth
+disappears"); both render as `Powered: no` to BlueZ, so without the sysfs check
+the UI claims "蓝牙已关闭" for days while nothing is actually off. Detection uses
+/sys/class/bluetooth/hci* — the same condition bluetooth.service's own
+ConditionPathIsDirectory uses — and never bluetoothctl, which blocks
+indefinitely when no controller exists.
 """
 from __future__ import annotations
 
@@ -23,7 +32,7 @@ import asyncio
 import re
 
 from framework import PollCollector, collector
-from util import run, shell
+from util import run, shell, sysfs_glob
 
 _ICON_MAP = {
     "audio-headphones": "󰋋", "audio-headset": "󰋎", "audio-card": "󰓃",
@@ -72,10 +81,24 @@ def _parse_info(text: str) -> dict:
 @collector
 class Bluetooth(PollCollector):
     name = "bluetooth"
-    topics = ("bt_on", "bt_discoverable", "bt_devices")
+    topics = ("bt_on", "bt_discoverable", "bt_devices", "bt_adapter_missing")
     interval = 2.0
 
     async def collect(self):
+        # No hci device at all: the radio is gone from the USB bus, not switched
+        # off. Checked first so bluetoothctl is never invoked in that state.
+        if not sysfs_glob("/sys/class/bluetooth/hci*"):
+            return {
+                "bt_on": "0",
+                "bt_discoverable": "0",
+                "bt_adapter_missing": "1",
+                "bt_devices": (
+                    '(box :class "bt-list" :orientation "v" '
+                    '(label :class "bt-hint" :xalign 0 '
+                    ':text "蓝牙适配器未出现（USB 层卡死，需断电泄放）"))'
+                ),
+            }
+
         show_raw = await run(["bluetoothctl", "show"], timeout=3.0)
         powered, discoverable = _parse_show(show_raw)
 
@@ -83,6 +106,7 @@ class Bluetooth(PollCollector):
             return {
                 "bt_on": "0",
                 "bt_discoverable": "0",
+                "bt_adapter_missing": "0",
                 "bt_devices": '(box :class "bt-list" :orientation "v" (label :class "bt-hint" :xalign 0 :text "蓝牙已关闭"))',
             }
 
@@ -148,6 +172,7 @@ class Bluetooth(PollCollector):
         return {
             "bt_on": "1",
             "bt_discoverable": "1" if discoverable else "0",
+            "bt_adapter_missing": "0",
             "bt_devices": f'(box :class "bt-list" :orientation "v" :spacing 2 {rows})',
         }
 
