@@ -23,8 +23,9 @@ once per second — the topic only moves when the session does, and `deflisten`
 stays silent in between. The countdown is rendered by the rofi menu from
 `keepawake status --json`.
 
-``lid_ok`` probes ``/usr/local/sbin/lid-watchdog`` for the keepawake patch and
-is cached for 60s — deploy the patch and the UI follows within a minute.
+``lid_ok`` probes ``/usr/local/sbin/lid-watchdog`` for the forced-suspend
+command line (``--check-inhibitors=no``) and is cached for 60s — deploy the
+change and the UI follows within a minute.
 """
 from __future__ import annotations
 
@@ -98,7 +99,12 @@ _lid_cache: tuple[str, float] = ("0", 0.0)
 
 
 def lid_ok() -> str:
-    """1 iff the (future) lid-watchdog patch honours keepawake; cached 60s."""
+    """1 iff the deployed lid-watchdog forces suspend past inhibitor locks.
+
+    Since 2026-12-10 that path runs `systemctl suspend --check-inhibitors=no`,
+    so this switch's `sleep` lock can no longer wedge a lid close (it once
+    could: 997 denials over 3h04m with the machine awake behind a closed lid).
+    """
     global _lid_cache
     value, stamp = _lid_cache
     now = time.time()
@@ -106,7 +112,7 @@ def lid_ok() -> str:
         return value
     try:
         with open(LID_WATCHDOG, "rb") as f:
-            value = "1" if b"keepawake" in f.read() else "0"
+            value = "1" if b"--check-inhibitors=no" in f.read() else "0"
     except OSError:
         value = "0"
     _lid_cache = (value, now)

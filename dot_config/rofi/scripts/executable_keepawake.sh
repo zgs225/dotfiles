@@ -14,7 +14,8 @@
 #
 # 状态来源：`keepawake status --json`（contract §2）。jq 不可用时退化成
 # grep/sed 解析同一行 JSON —— 菜单必须能开，只是少了 ✓ 判断以外的一切便利。
-# 合盖（lid）按用户决定不实现，状态行固定提示「合盖仍会挂起」。
+# 合盖由 root 服务 lid-watchdog 强制挂起（`--check-inhibitors=no`，不查常亮锁），
+# 所以状态行固定提示「合盖仍会挂起」——这句从 2026-12-10 起才是事实。
 
 ENGINE="$HOME/.config/eww/scripts/keepawake"
 

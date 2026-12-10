@@ -357,10 +357,17 @@ def detail_str(st: dict) -> str:
 
 
 def lid_ok() -> str:
-    """1 iff the lid-watchdog patch (which honours keepawake) is deployed."""
+    """1 iff the deployed lid-watchdog forces suspend past inhibitor locks.
+
+    Since 2026-12-10 the lid path runs `systemctl suspend
+    --check-inhibitors=no`, so this switch's `sleep` lock can no longer wedge
+    a lid close. It once did — 997 denials over 3h04m with the machine fully
+    awake behind a closed lid, ~50% of the battery (see keepawake.md). The
+    probe is therefore the deployed command line, not a marker string.
+    """
     try:
         with open("/usr/local/sbin/lid-watchdog", "rb") as f:
-            return "1" if b"keepawake" in f.read() else "0"
+            return "1" if b"--check-inhibitors=no" in f.read() else "0"
     except OSError:
         return "0"
 
