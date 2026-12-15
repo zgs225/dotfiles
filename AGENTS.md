@@ -72,6 +72,14 @@ systemctl start pct-fstrim.service   # 宿主已有每周定时器（Sun 03:30�
 # bar 图标左键切换、右键 rofi 菜单；$mod+Shift+p 打开菜单
 # 合盖仍会挂起（L4 未实现）；机制/契约/决策记录 → .agents/docs/keepawake.md
 
+# 输入法（fcitx5 + Rime/万象）——由 systemd 托管，不要再用 fcitx5 -d
+~/.local/bin/ime-fix                 # 急救：关英文态/切回 rime/重载（--hard 才重启 fcitx5）
+~/.local/bin/ime-watch.sh            # 手动跑一轮巡检（timer 每 60s 自动跑）
+systemctl --user restart fcitx5      # 崩溃会自动拉起；日志在 journald
+journalctl --user -u fcitx5         # 或 -u ime-watch；事件流水 ~/.local/state/ime-watch/events.log
+# $mod+Shift+i 急救、$mod+Shift+Ctrl+i 强重启；~/.local/bin 不在 PATH，用全路径
+# 假死判定/自愈机制/踩过的坑 → .agents/docs/input-method.md
+
 # Synology NAS
 ssh dsm
 sudo /usr/syno/bin/synopkg status <PkgName>

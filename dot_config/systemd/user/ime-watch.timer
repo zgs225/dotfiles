@@ -1,0 +1,13 @@
+[Unit]
+Description=Poll the fcitx5/Rime engine for silent 假死 (60 s)
+
+[Timer]
+# 60 s：假死的等待成本是"打不了字"，而探测只是三次 DBus 调用，代价几乎为零。
+# OnBootSec 跳过启动窗口（fcitx5.service 的 ExecStartPre 还在等 X）。
+OnBootSec=3min
+OnUnitActiveSec=60s
+AccuracySec=10s
+Unit=ime-watch.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# ime-fix — 输入法急救。逐级升级，能不动进程就不动进程。
+#
+#   ime-fix          轻量：切回 rime + 关掉 Rime 内部英文态 + 重载配置。
+#                    GTK/Qt/XIM 客户端连接都不会断（WPS/Java 这类老 XIM 客户端
+#                    一旦断了通常要重开应用）。
+#   ime-fix --hard   以上不够时强制 systemctl --user restart fcitx5。
+#
+# 为什么要单独一个命令：2026-12-11 查出来的假死（fcitx5 认为在 rime 上、
+# 实际按键不进引擎）没有任何界面提示，只能靠人发现 + 手动重启。这个脚本把
+# 已知的三层原因各打一遍，并打印每步之后引擎的真实状态。
+#
+# i3 绑定: $mod+Shift+i → ime-fix        $mod+Shift+Ctrl+i → ime-fix --hard
+set -uo pipefail
+
+HARD=0
+case "${1:-}" in --hard | -H | hard) HARD=1 ;; esac
+
+say() { printf '%s\n' "$*"; }
+ds() { timeout 3 dbus-send --session --print-reply --dest=org.fcitx.Fcitx5 "$@" 2>/dev/null; }
+rime_ascii() { ds /rime org.fcitx.Fcitx.Rime1.IsAsciiMode | sed -n 's/.*boolean \(true\|false\).*/\1/p' | head -1; }
+rime_schema() { ds /rime org.fcitx.Fcitx.Rime1.GetCurrentSchema | sed -n 's/.*string "\([^"]*\)".*/\1/p' | head -1; }
+
+report() {
+    local im name
+    im=$(fcitx5-remote -n 2>/dev/null || echo '?')
+    pgrep -x fcitx5 >/dev/null && name='运行中' || name='未运行'
+    say "    fcitx5=${name}  当前输入法=${im}  Rime英文态=$(rime_ascii || true)  方案=$(rime_schema || true)"
+}
+
+restart() {
+    say "  → systemctl --user restart fcitx5"
+    systemctl --user restart fcitx5
+    sleep 2
+    # 重启后 fcitx5 回到 ActiveByDefault=False 的英文直通态，必须显式拉回中文
+    fcitx5-remote -o >/dev/null 2>&1 || true
+    fcitx5-remote -s rime >/dev/null 2>&1 || true
+}
+
+say "[ime-fix] 修复前:"
+report
+
+if pgrep -x fcitx5 >/dev/null && [ -n "$(rime_ascii)" ]; then
+    # --- 引擎还在答话：先做不打扰的修复 -----------------------------------
+    if [ "$(rime_ascii)" = true ]; then
+        say "  → Rime 处于英文态（万象把中英切换放在引擎内部，fcitx5 看不到），切回中文"
+        ds /rime org.fcitx.Fcitx.Rime1.SetAsciiMode boolean:false >/dev/null
+    fi
+    # 显示层状态：active(2) 才是"输入法开着"，0/1 都是英文直通
+    if [ "$(fcitx5-remote 2>/dev/null)" != 2 ]; then
+        say "  → 激活输入法 (fcitx5-remote -o)"
+        fcitx5-remote -o >/dev/null 2>&1
+    fi
+    if [ "$(fcitx5-remote -n 2>/dev/null)" != rime ]; then
+        say "  → 切回 rime (fcitx5-remote -s rime)"
+        fcitx5-remote -s rime >/dev/null 2>&1
+    fi
+    if [ -z "$(rime_schema)" ]; then
+        say "  → 当前方案为空，触发重新部署"
+        touch "$HOME/.local/share/fcitx5/rime/wanxiang.custom.yaml" 2>/dev/null || true
+        fcitx5-remote -r >/dev/null 2>&1
+        sleep 3
+    fi
+else
+    say "  → fcitx5 未运行或引擎无响应，直接重启"
+    restart
+fi
+
+# --hard，或者轻量修完仍然缺方案/引擎仍不答话 → 重启
+if [ "$HARD" = 1 ] || [ -z "$(rime_ascii)" ] || [ -z "$(rime_schema)" ]; then
+    restart
+fi
+
+say "[ime-fix] 修复后:"
+report
+
+if [ -n "$(rime_ascii)" ] && [ "$(rime_ascii)" = false ] && [ -n "$(rime_schema)" ]; then
+    say "    → 引擎层看起来正常。若仍打不出中文（无候选窗），跑: ime-fix --hard"
+    notify-send -a ime-fix "输入法已处理" "rime/$(rime_schema) 中文态；仍无候选就用 ime-fix --hard" >/dev/null 2>&1 || true
+else
+    notify-send -a ime-fix -u critical "输入法仍未恢复" "看 journalctl --user -u fcitx5" >/dev/null 2>&1 || true
+    say "    → 仍未恢复，看 journalctl --user -u fcitx5"
+    exit 1
+fi

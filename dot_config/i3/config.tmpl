@@ -198,13 +198,19 @@ exec --no-startup-id dunst
 # 剪贴板历史：greenclip 由 systemd user 单元管理（Restart=always），
 # 不在这里 exec —— 双实例会抢同一条 X selection，且 exec 只在会话启动时跑一次。
 # 见 ~/.config/systemd/user/greenclip.service
-# Input method: fcitx5 with Rime/万象 (微软双拼).
-# --disable: pinyin/cloudpinyin (built-in engine, superseded by Rime) and
-# wayland (this session is X11; the module only logs "Failed to open wayland
-# connection"). fcitx5 keeps addon enable state in a HiddenOption its ini
-# parser cannot read back, so the flags are the only persistent way. Keep
-# fcitx4frontend loaded — WPS Office and wemeetapp speak the fcitx4 DBus API.
-exec --no-startup-id fcitx5 -d --disable=pinyin,cloudpinyin,wayland
+# Input method: fcitx5 with Rime/万象 (微软双拼) — 由 systemd user 单元
+# fcitx5.service 托管，不在此 exec（历史：`-d` 起来后日志进 /dev/null，2026-12-11
+# 那次假死无法回溯；且进程死了没人拉起）。启动参数见该单元：
+#   --disable=pinyin,cloudpinyin  内置拼音引擎已被 Rime 取代
+#   --disable=wayland             X11 会话，否则只刷 wayland 连接失败
+#   （保留 fcitx4frontend：WPS / wemeetapp 走 fcitx4 DBus API）
+# 日志: journalctl --user -u fcitx5    自愈: journalctl --user -u ime-watch
+# 这里只做兜底启动（单元已 enable，两者幂等）。
+exec --no-startup-id systemctl --user start fcitx5.service
+# 输入法急救（见 ~/.local/bin/ime-fix）：$mod+Shift+i 轻量修复（切回 rime /
+# 退出 Rime 英文态 / 重载配置，不惊动任何客户端）；$mod+Shift+Ctrl+i 强制重启。
+bindsym $mod+Shift+i exec --no-startup-id ~/.local/bin/ime-fix
+bindsym $mod+Shift+Control+i exec --no-startup-id ~/.local/bin/ime-fix --hard
 exec --no-startup-id nm-applet
 # polkit authentication agent — GUI prompt for polkit checks (Bitwarden
 # "Unlock with system authentication", pkexec, etc.). Package: polkit-gnome.

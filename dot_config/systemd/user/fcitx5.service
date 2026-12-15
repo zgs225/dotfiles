@@ -1,0 +1,34 @@
+[Unit]
+Description=Fcitx5 input method (Rime/万象) for the X11 session
+Documentation=file:%h/.local/bin/ime-watch.sh
+# 为什么由 systemd 管而不是 i3 `exec fcitx5 -d`（2026-12-11 变更）：
+#   1) `-d` 守护化后 stdout/stderr 进 /dev/null —— 2026-12-11 那次「输入法看着
+#      激活、按键不进引擎」假死，rime 的报错一个字都没留下，无法回溯病因。
+#      现在日志进 journald：`journalctl --user -u fcitx5`。
+#   2) 长驻两天后引擎状态漂移，进程死掉也没人拉起。Restart=always 兜住崩溃。
+#   3) 修好后 `systemctl --user restart fcitx5` 一条命令，脚本/定时器也能调。
+# 本机 graphical-session-pre.target 是 inactive（After= 对它无效），所以 X 由
+# ExecStartPre 自己等。
+StartLimitIntervalSec=0
+
+[Service]
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%h/.Xauthority
+# X 起得比 login 慢：最多等 90 s，失败就靠 Restart=always 继续重试
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 90); do xset q >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1'
+# --disable=pinyin,cloudpinyin,wayland: pinyin/cloudpinyin 已被 Rime 取代；
+# 本会话是 X11，wayland 模块只会刷 "Failed to open wayland connection"。
+# fcitx5 把 addon 开关存在 ini 的 HiddenOption 里、自己读不回来，所以只能靠
+# 启动参数——这也是必须集中在一处启动的原因。
+# --verbose default=4: info 级（5=debug，查 rime 问题时手动加 rime=5）。
+# --replace: /usr/share/dbus-1/services/org.fcitx.Fcitx5.service 允许客户端
+#   dbus-activate 一个**不带上述参数**的裸 fcitx5，会抢走 DBus 名字让我们这个
+#   单元起不来；--replace 让本单元始终是唯一权威实例。
+ExecStart=/usr/bin/fcitx5 -D --replace --verbose default=4 --disable=pinyin,cloudpinyin,wayland
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

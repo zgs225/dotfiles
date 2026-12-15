@@ -1,0 +1,13 @@
+[Unit]
+Description=Probe the fcitx5/Rime engine over DBus and heal a silent 假死
+Documentation=file:%h/.local/bin/ime-watch.sh
+# Notification needs the X session; the unit has no session env of its own.
+After=fcitx5.service
+
+[Service]
+Type=oneshot
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%h/.Xauthority
+ExecStart=%h/.local/bin/ime-watch.sh
+StandardOutput=journal
+StandardError=journal
