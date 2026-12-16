@@ -26,7 +26,7 @@ i3 exec ──(兜底 systemctl --user start)──┐
             ime-watch.timer (60 s) ─┴─→ ime-watch.sh  探测→判定→自愈（restart）
                                               │ 写 ~/.local/state/ime-watch/{state,events.log,...}
                                               ▼
-                                        通知只在"跃变"时发（dunst）
+                                  通知只在异常/自愈失败时发（dunst），恢复静默
 
   $mod+Shift+i     ──→ ime-fix          （轻量：不惊动客户端）
   $mod+Shift+Ctrl+i──→ ime-fix --hard   （强重启 fcitx5）
