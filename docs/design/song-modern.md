@@ -142,7 +142,7 @@
 | full | 999 | **仅**开关、滑块轨道/滑块、胶囊 chip；禁止到处用胶囊 |
 
 > floating bar shell 圆角已调整为 **12**（原 16）；其内部圆角按嵌套递减：
-> lead 左角 11 / workspace track 10 / hover 8 / tray 8 / seal 6。popup / 窗口圆角（14）不变。
+> lead 左角 11 / 模块 hover 8 / tray 8 / workspace seal 6（无独立轨道圆角，含 active 朱砂印）。popup / 窗口圆角（14）不变。
 > 旧的 3–5px 碎圆角体系作废（seal 印章可按 xs=6 保留方正感，属例外审美元素）。
 
 ---
@@ -221,16 +221,18 @@
 ### 9.1 Floating bar
 
 - **结构**（左 → 右）：
-  - 左端：**与 bar 融为一体的 App 引首区 + 单一浅槽工作区轨道**：
+  - 左端：**与 bar 融为一体的 App 引首区 + 满高融合工作区段**：
     - **app-grid 引首区（`.bar-lead`）**：占满 bar 内部高度（`46px = barShellH - 2`）、宽 `44px`，
       紧贴 bar 内侧的左/上/下边缘，左侧圆角 `11px`（outer radius 12 - 1），背景透明；
       hover 时整段铺 `fg_primary@0.06` 淡底 + 图标提亮，lead 图标 `32px`。**不再是独立的圆角 chip**。
     - **通高 1px 发丝分隔线**（`.bar-left-divider`，`fg_primary@0.07`）紧接引首区右缘，
       明确功能区划分但不留空隙（不变）。
-    - **workspace 浅槽轨道（`.bar-track`）**：`margin-left: 8px`，圆角 10，高 36，背景 `rgba($fg-primary, 0.04)` +
-      `inset 0 0 0 1px $hairline-subtle`，padding `3px`；内为篆体天干组：`30×30`、**无独立框**，
-      篆体（Chong Xi Small Seal）`20px`，间距 `4px`，仅当前项是朱砂实底小印（圆角 6、乳白字、top inset 高光），
-      occupied 用天青，idle 用 `rgba($fg-primary, 0.70)`，urgent 用 warn pulse；hover 补淡底/淡环。
+    - **满高融合工作区段（`.bar-track`）**：紧接 lead 分隔线，**无浅槽、无独立圆角**，透明底、无边框/阴影、
+      padding 0、margin 0，高度占满 bar 内高 `46px`（`barShellH - 2`）；内为篆体天干组：单元 `44×46`
+      （宽同 lead `barLeadW`）、**无独立框**，篆体（Chong Xi Small Seal）`30px`，间距 `4px`，
+      仅当前项是朱砂实底印章（圆角 xs=6、乳白字、top inset 高光），occupied 用天青，
+      idle 用 `rgba($fg-primary, 0.70)`，urgent 用 warn pulse；hover 整格铺 `fg_primary@0.06` 淡底/淡环，
+      active 悬停时保持朱砂实底（仅叠加淡环与 top 高光）。
     - 四枚独立 keycap 方框已废除，避免“键盘键帽堆叠 + 朱砂块过重”。
   - 右端：systray（托盘）+ 极简状态簇（网络/电量/更新/常亮/控制中心等按现有语义）- clock（落款）- bell（通知）。
     - 模块按钮：`40×40` hit target，padding `0 6px`，hover 圆角 8；模块图标 font-size `30px`。
@@ -252,8 +254,9 @@
 - **颜色层级**：休息态 bar 前景 `rgba($fg-primary, 0.74)`（图标与文字同此色）；hover `fg_primary`；active/当前 `accent`；
   当前 workspace 印章唯一用 `seal #c8452c`；低电/告警用 `warn` 或 `error`（按严重度）；
   更新/未读角标 = 8px `warn` 圆点（badge），不放大成红点。
-- **workspace seal**：篆体印章保留；active 为朱砂实底，occupied / idle / urgent 均**不再画独立方框**
-  （无 box-shadow 轮廓），只用字色与 hover 区分；同一浅槽内 4px 间距排列，active 不缩放。
+- **workspace seal**：篆体印章保留；active 为朱砂实底（圆角 xs=6），occupied / idle / urgent 均**不再画独立方框**
+  （无 box-shadow 轮廓），只用字色与 hover 区分；紧接 lead 分隔线、满高融合排列（单元 `44×46`、
+  字号 `30px`、间距 `4px`），hover 整格淡底且 active 保持朱砂实底，active 不缩放。
 
 ### 9.2 Popups（eww）
 

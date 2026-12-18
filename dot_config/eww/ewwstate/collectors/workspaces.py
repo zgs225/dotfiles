@@ -70,7 +70,7 @@ def _build_yuck(workspaces: list[dict]) -> str:
         )
 
     return ('(box :class "ws-list" :halign "center" :valign "center" '
-            ':vexpand false :spacing 2 ' + "".join(seals) + ")")
+            ':vexpand false :spacing 4 ' + "".join(seals) + ")")
 
 
 def _find_socket() -> Optional[str]:
