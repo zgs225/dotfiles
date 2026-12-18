@@ -1,0 +1,162 @@
+/**
+ * shell — shared Song Modern glass card for every active rofi mode.
+ * Imported after palette.rasi (tokens/vars) and /tmp/rofi-dpi.rasi (sizing).
+ * Modes override only width, layout children, listview lines and placeholders.
+ */
+
+* {
+    font: @rofi-font;
+}
+
+window {
+    location:         center;
+    width:            @rofi-window-width;
+    padding:          @space-20;
+    border:           @rofi-border;
+    border-color:     @glass-border;
+    border-radius:    @radius-xl;
+    background-color: @glass-bg;
+}
+
+mainbox {
+    border:    0;
+    padding:   0;
+    spacing:   @space-12;
+    children:  [inputbar, message, listview];
+}
+
+inputbar {
+    background-color: @glass-inputbar;
+    border:           @rofi-border;
+    border-color:     @glass-accent;
+    border-radius:    @radius-md;
+    padding:          @rofi-inputbar-padding;
+    spacing:          @space-8;
+    margin:           0;
+    children:         [prompt, entry];
+}
+
+prompt {
+    expand:     false;
+    padding:    0;
+    text-color: @accent-col;
+}
+
+entry {
+    padding:                0;
+    placeholder:            "搜索…";
+    placeholder-color:      @fg-col3;
+    text-color:             @fg-col;
+    cursor-color:           @accent-bright-col;
+    cursor-width:           2px;
+    hide-cursor-on-empty:   false;
+}
+
+message {
+    background-color: @glass-card;
+    border:           @rofi-border;
+    border-color:     @glass-card-border;
+    border-radius:    @radius-sm;
+    padding:          @rofi-msg-padding;
+    margin:           0;
+}
+
+textbox {
+    background-color: transparent;
+    border:           0;
+    padding:          0;
+    text-color:       @fg-col2;
+}
+
+listview {
+    lines:          10;
+    columns:        1;
+    fixed-columns:  true;
+    fixed-height:   false;
+    scrollbar:      false;
+    spacing:        @rofi-el-spacing;
+    padding:        @rofi-lv-padding;
+    border:         0;
+}
+
+element {
+    padding:          @rofi-el-padding;
+    spacing:          @space-8;
+    orientation:      horizontal;
+    border:           @rofi-border;
+    border-color:     transparent;
+    border-radius:    @radius-md;
+    background-color: transparent;
+    cursor:           pointer;
+}
+
+/* Two-part state selectors are mandatory in rofi 2.x or the default theme wins. */
+element normal.normal, element alternate.normal {
+    background-color: @glass-card;
+    text-color:       @fg-col2;
+    border:           @rofi-border;
+    border-color:     @glass-card-border;
+}
+
+element normal.active, element alternate.active {
+    background-color: @glass-card-hover;
+    text-color:       @fg-col;
+    border:           @rofi-border;
+    border-color:     @glass-border;
+}
+
+element selected.normal, element selected.active {
+    background-color: @glass-selected;
+    text-color:       @fg-col;
+    border:           @rofi-border;
+    border-color:     @glass-accent;
+}
+
+element normal.urgent, element alternate.urgent {
+    background-color: @glass-card;
+    text-color:       @error-col;
+    border:           @rofi-border;
+    border-color:     @error-col;
+}
+
+element selected.urgent {
+    background-color: @glass-urgent;
+    text-color:       @fg-col;
+    border:           @rofi-border;
+    border-color:     @error-col;
+}
+
+element-icon {
+    size:              @rofi-icon-size;
+    horizontal-align:  0.5;
+    vertical-align:    0.5;
+    cursor:            pointer;
+}
+
+element-text {
+    horizontal-align:  0.0;
+    vertical-align:    0.5;
+    text-color:        inherit;
+    highlight:         bold;
+}
+
+icon-search {
+    expand:         false;
+    filename:       "search";
+    size:           0.9em;
+    vertical-align: 0.5;
+    text-color:     @accent-col;
+}
+
+icon-search, prompt, entry, element-icon, element-text, textbox-prompt-colon {
+    vertical-align: 0.5;
+}
+
+textbox-prompt-colon {
+    text-color: @fg-col3;
+}
+
+scrollbar {
+    cursor:       pointer;
+    handle-width: 0px;
+}

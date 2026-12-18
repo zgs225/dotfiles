@@ -84,25 +84,25 @@ tmux_conf_24b_colour=auto
 tmux_conf_theme=enabled
 
 # default theme
-# -- tmux colours: auto-generated begin (sync from config/wezterm/colors/palette.lua) --
-tmux_conf_theme_colour_1="default"
-tmux_conf_theme_colour_2="#414868"
-tmux_conf_theme_colour_3="#a9b1d6"
-tmux_conf_theme_colour_4="#7aa2f7"
-tmux_conf_theme_colour_5="#e0af68"
-tmux_conf_theme_colour_6="#c0caf5"
-tmux_conf_theme_colour_7="#c0caf5"
-tmux_conf_theme_colour_8="#1a1b26"
-tmux_conf_theme_colour_9="#e0af68"
-tmux_conf_theme_colour_10="#bb9af7"
-tmux_conf_theme_colour_11="#9ece6a"
-tmux_conf_theme_colour_12="#a9b1d6"
-tmux_conf_theme_colour_13="#c0caf5"
-tmux_conf_theme_colour_14="#1a1b26"
-tmux_conf_theme_colour_15="default"
-tmux_conf_theme_colour_16="#f7768e"
-tmux_conf_theme_colour_17="#c0caf5"
-# -- tmux colours: auto-generated end --
+# -- tmux colours: Song Modern tokens (single source: .chezmoi.yaml.tmpl data.colors) --
+tmux_conf_theme_colour_1="{{ .colors.bg_elevated }}"
+tmux_conf_theme_colour_2="{{ .colors.ink_strong }}"
+tmux_conf_theme_colour_3="{{ .colors.fg_secondary }}"
+tmux_conf_theme_colour_4="{{ .colors.accent }}"
+tmux_conf_theme_colour_5="{{ .colors.warn }}"
+tmux_conf_theme_colour_6="{{ .colors.fg_primary }}"
+tmux_conf_theme_colour_7="{{ .colors.fg_primary }}"
+tmux_conf_theme_colour_8="{{ .colors.bg_base }}"
+tmux_conf_theme_colour_9="{{ .colors.warn }}"
+tmux_conf_theme_colour_10="{{ .colors.accent_bright }}"
+tmux_conf_theme_colour_11="{{ .colors.success }}"
+tmux_conf_theme_colour_12="{{ .colors.fg_secondary }}"
+tmux_conf_theme_colour_13="{{ .colors.fg_primary }}"
+tmux_conf_theme_colour_14="{{ .colors.bg_base }}"
+tmux_conf_theme_colour_15="{{ .colors.bg_base }}"
+tmux_conf_theme_colour_16="{{ .colors.seal }}"
+tmux_conf_theme_colour_17="{{ .colors.fg_primary }}"
+# -- tmux colours: end --
 
 # default theme (ansi)
 #tmux_conf_theme_colour_1="colour0"
@@ -133,7 +133,7 @@ tmux_conf_theme_window_bg="default"
 tmux_conf_theme_highlight_focused_pane=false
 
 # focused pane colours:
-tmux_conf_theme_focused_pane_bg="$tmux_conf_theme_colour_2"
+tmux_conf_theme_focused_pane_bg="{{ .colors.bg_base }}"
 
 # pane border style, possible values are:
 #   - thin (default)
@@ -144,7 +144,7 @@ tmux_conf_theme_pane_border_style=thin
 tmux_conf_theme_pane_border="$tmux_conf_theme_colour_2"
 tmux_conf_theme_pane_active_border="$tmux_conf_theme_colour_4"
 %if #{>=:#{version},3.2}
-tmux_conf_theme_pane_active_border="#{?pane_in_mode,$tmux_conf_theme_colour_9,#{?synchronize-panes,$tmux_conf_theme_colour_16,$tmux_conf_theme_colour_4}}"
+tmux_conf_theme_pane_active_border="#{?pane_in_mode,$tmux_conf_theme_colour_9,#{?synchronize-panes,{{ .colors.error }},$tmux_conf_theme_colour_4}}"
 %endif
 
 # pane indicator colours (when you hit <prefix> + q)
@@ -160,12 +160,12 @@ tmux_conf_theme_message_bg="$tmux_conf_theme_colour_8"
 tmux_conf_theme_message_attr="none"
 
 # status line command style (<prefix> : Escape)
-tmux_conf_theme_message_command_fg="$tmux_conf_theme_colour_6"
+tmux_conf_theme_message_command_fg="$tmux_conf_theme_colour_4"
 tmux_conf_theme_message_command_bg="$tmux_conf_theme_colour_8"
 tmux_conf_theme_message_command_attr="none"
 
 # window modes style
-tmux_conf_theme_mode_fg="$tmux_conf_theme_colour_1"
+tmux_conf_theme_mode_fg="{{ .colors.ink_text }}"
 tmux_conf_theme_mode_bg="$tmux_conf_theme_colour_5"
 tmux_conf_theme_mode_attr="bold"
 
@@ -196,7 +196,7 @@ tmux_conf_theme_terminal_title="#S"
 #     - #{hostname_full_ssh}
 #     - #{username}
 #     - #{username_ssh}
-tmux_conf_theme_window_status_fg="$tmux_conf_theme_colour_3"
+tmux_conf_theme_window_status_fg="{{ .colors.fg_muted }}"
 tmux_conf_theme_window_status_bg="$tmux_conf_theme_colour_1"
 tmux_conf_theme_window_status_attr="none"
 tmux_conf_theme_window_status_format="#I #W#{?#{||:#{window_bell_flag},#{window_zoomed_flag}}, ,}#{?window_bell_flag,!,}#{?window_zoomed_flag,Z,}"
@@ -221,14 +221,14 @@ tmux_conf_theme_window_status_current_format="#I #W#{?#{||:#{window_bell_flag},#
 #tmux_conf_theme_window_status_current_format="#I #W#{?#{||:#{window_bell_flag},#{window_zoomed_flag}}, ,}#{?window_bell_flag,🔔,}#{?window_zoomed_flag,🔍,}"
 
 # window activity status style
-tmux_conf_theme_window_status_activity_fg="default"
-tmux_conf_theme_window_status_activity_bg="default"
-tmux_conf_theme_window_status_activity_attr="underscore"
+tmux_conf_theme_window_status_activity_fg="$tmux_conf_theme_colour_5"
+tmux_conf_theme_window_status_activity_bg="$tmux_conf_theme_colour_1"
+tmux_conf_theme_window_status_activity_attr="none"
 
 # window bell status style
 tmux_conf_theme_window_status_bell_fg="$tmux_conf_theme_colour_5"
-tmux_conf_theme_window_status_bell_bg="default"
-tmux_conf_theme_window_status_bell_attr="blink,bold"
+tmux_conf_theme_window_status_bell_bg="$tmux_conf_theme_colour_1"
+tmux_conf_theme_window_status_bell_attr="bold"
 
 # window last status style
 tmux_conf_theme_window_status_last_fg="$tmux_conf_theme_colour_3"
@@ -275,13 +275,13 @@ tmux_conf_theme_right_separator_sub="|"
 # Layout note: the box-drawing bar │ is placed as its OWN main-section
 # (isolated by the half-width '|' field separator) so gpakosz colours it
 # independently via its fg slot, while mainsep stays empty -> no powerline
-# artefacts at the ends. All section backgrounds are 'default' (transparent),
-# so the statusline floats over the wezterm backdrop with only thin dividers.
+# artefacts at the ends. Section backgrounds share the elevated status band
+# (bg_elevated) so the bar stays one quiet strip over the backdrop.
 tmux_conf_theme_status_left=" ❐ #S |│| ↑#{?uptime_y, #{uptime_y}y,}#{?uptime_d, #{uptime_d}d,}#{?uptime_h, #{uptime_h}h,}#{?uptime_m, #{uptime_m}m,} "
 
 # status left style  (sections: [#S] [│] [uptime])
-tmux_conf_theme_status_left_fg="$tmux_conf_theme_colour_4,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_6"
-tmux_conf_theme_status_left_bg="default,default,default"
+tmux_conf_theme_status_left_fg="$tmux_conf_theme_colour_4,{{ .colors.fg_muted }},$tmux_conf_theme_colour_3"
+tmux_conf_theme_status_left_bg="$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1"
 tmux_conf_theme_status_left_attr="bold,none,none"
 
 {{ if .hasBattery -}}
@@ -295,14 +295,14 @@ tmux_conf_theme_status_right=" #{?client_prefix,󰌌 ,}#{?mouse,󰍽 ,}#{?sessio
 # dim-date / bright-time contrast is now carried by inline styles instead of
 # by separate sections, so it survives the merge.
 tmux_conf_theme_status_right_fg="$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_4"
-tmux_conf_theme_status_right_bg="default,default,default,default,default"
+tmux_conf_theme_status_right_bg="$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1"
 tmux_conf_theme_status_right_attr="none,none,none,none,bold"
 {{ else -}}
 tmux_conf_theme_status_right=" #{?client_prefix,󰌌 ,}#{?mouse,󰍽 ,}#{?session_many_attached,󰀎 ,}#{?pane_synchronized,󰍺 ,}#{@sysmon} |│| #[fg=$tmux_conf_theme_colour_3]%-m月%-d日 #[fg=$tmux_conf_theme_colour_6]%H:%M |│| #{user}#{?#{==:#{uid},0},#,}@#{host_short} "
 
 # status right style (sections: [indicators+sysmon] [│] [date + time] [│] [user@host])
 tmux_conf_theme_status_right_fg="$tmux_conf_theme_colour_6,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_3,$tmux_conf_theme_colour_4"
-tmux_conf_theme_status_right_bg="default,default,default,default,default"
+tmux_conf_theme_status_right_bg="$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1,$tmux_conf_theme_colour_1"
 tmux_conf_theme_status_right_attr="none,none,none,none,bold"
 {{ end -}}
 
@@ -459,14 +459,14 @@ set -g @sysmon_interval_attached 10
 set -g @sysmon_interval_detached 60
 
 # usage colour ramp -- normal / warn / hot, shared by CPU%, MEM% and the battery
-# glyph. Cut points are percentages (CPU/MEM: >=70 amber, >=90 cinnabar+bold;
-# battery rides the same colours inverted: <=20% amber, <=10% cinnabar).
-# Colours expand from the palette-synced theme slots, so recolouring
-# config/wezterm/colors/palette.lua reaches the daemon without editing it.
+# glyph. Cut points are percentages (CPU/MEM: >=70 warn, >=90 error+bold;
+# battery rides the same colours inverted: <=20% warn, <=10% error).
+# Colours expand from the Song Modern theme slots, so recolouring
+# .chezmoi.yaml.tmpl data.colors reaches the daemon without editing it.
 # The daemon adds a +-3 point hysteresis on the CPU/MEM levels so a value
 # hovering on a cut point does not repaint the line on every tick.
 set -g @sysmon_fg "$tmux_conf_theme_colour_6"
-set -g @sysmon_ramp_fg "$tmux_conf_theme_colour_5,$tmux_conf_theme_colour_16"
+set -g @sysmon_ramp_fg "$tmux_conf_theme_colour_5,{{ .colors.error }}"
 set -g @sysmon_ramp_pct "70,90"
 
 # client hooks keep the daemon's mode file in sync -- event-driven, no polling

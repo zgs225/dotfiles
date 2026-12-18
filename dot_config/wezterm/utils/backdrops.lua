@@ -2,6 +2,15 @@ local wezterm = require('wezterm')
 local platform = require('utils.platform')()
 local colors = require('colors.custom')
 
+-- Curated backdrops only: restrained ink/guofeng scenes that sit quietly
+-- under the bg_base overlay. Bright anime / high-saturation / blue-purple
+-- images stay on disk (never deleted) but are not offered by the random
+-- selector. Keep in sync with dot_config/wezterm/backdrops/.
+local CURATED_BACKDROPS = {
+   ['【哲风壁纸】万家灯火-古风-国风.jpg'] = true,
+   ['【哲风壁纸】东方神话-中国神话.jpeg'] = true,
+}
+
 -- Seeding random numbers before generating for use
 -- Known issue with lua math library
 -- see: https://stackoverflow.com/questions/20154991/generating-uniform-random-numbers-in-lua
@@ -39,7 +48,22 @@ end
 ---   This throws a coroutine error if the function is invoked in outside of `wezterm.lua` in the -
 ---   initial load of the Terminal config.
 function BackDrops:set_files()
-   self.files = wezterm.read_dir(wezterm.config_dir .. PATH_SEP .. 'backdrops')
+   local dir = wezterm.config_dir .. PATH_SEP .. 'backdrops'
+   local files = {}
+   for _, path in ipairs(wezterm.read_dir(dir)) do
+      local name = path:match('([^' .. PATH_SEP .. ']+)$') or path
+      if CURATED_BACKDROPS[name] then
+         files[#files + 1] = path
+      end
+   end
+   table.sort(files)
+   -- If a host lacks the curated files, fall back to whatever exists rather
+   -- than leaving the background empty.
+   if #files == 0 then
+      files = wezterm.read_dir(dir)
+      table.sort(files)
+   end
+   self.files = files
    wezterm.GLOBAL.background = self.files[1]
    return self
 end
@@ -59,7 +83,7 @@ function BackDrops:_set_opt(window)
             source = { Color = colors.background },
             height = '100%',
             width = '100%',
-            opacity = 0.75,
+            opacity = 0.82, -- keep in sync with config/appearance.lua
          },
       },
    }
@@ -113,7 +137,6 @@ function BackDrops:cycle_back(window)
       self.current_idx = self.current_idx - 1
    end
    wezterm.GLOBAL.background = self.files[self.current_idx]
-   self:_sync_palette()
    self:_set_opt(window)
 end
 

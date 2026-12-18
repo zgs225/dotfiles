@@ -2,118 +2,169 @@
 
 /* ============================================================ BAR ============================================================ */
 .eww-bar { background-color: transparent; }
-.bar-inner {
-  background-color: rgba($bg-base, 0.90);
-  border: none;
-  border-top: 1px solid rgba($accent, 0.35);
-  border-bottom: 1px solid rgba($accent, 0.35);
-  border-radius: 0;
-  margin: 0;
-  min-height: {{ $eww.barHeight }}px;
-  padding: 0 12px;
+.bar-root {
+  background-color: transparent;
+  padding: {{ $eww.barInset }}px {{ $eww.edgeGap }}px;
+}
+.bar-shell {
+  @include glass-bar;
+  border-radius: $radius-xl;
+  /* 1px border on each side is added outside min-height: 44px outer shell */
+  min-height: {{ add $eww.barShellH -2 }}px;
+  /* left cap is flush with the bar inner edge; keep only the right inset */
+  padding: 0 10px 0 0;
 }
 
-/* Module buttons - the ONLY two icon ranks in the status cluster:
-   resting crab-shell (fg_secondary), hover moon-white (fg_primary).
-   State is encoded by glyph + badge dot, never by icon color
-   (bar-refactor.md 3.6). Sole exception: .bat-low (no badge on battery). */
+/* Module buttons - resting fg_secondary, hover fg_primary on a faint wash */
 .module-btn {
   color: $fg-secondary;
-  padding: 0 6px;
+  padding: 0 4px;
   min-width: {{ $eww.cellPad }}px;
   min-height: {{ $eww.cellPad }}px;
-  border-radius: $radius;
-  transition: all 120ms ease;
+  border-radius: 10px;
+  @include transition-fast;
 }
-.module-btn:hover { color: $fg-primary; background-color: rgba($surface1, 0.30); }
-.module-icon { font-family: "Symbols Nerd Font"; font-size: {{ $eww.iconSize }}px; }
-/* Leading seal (yinshou zhang): celadon hairline frame, same 32px square as ws-seal */
-.app-grid {
+.module-btn:hover {
   color: $fg-primary;
-  border: 1px solid rgba($accent, 0.35);
-  border-radius: 3px;
-  padding: 2px 5px;
-  min-width: {{ mulf $eww.fontSize 1.70 | int }}px;
-  min-height: {{ mulf $eww.fontSize 1.70 | int }}px;
+  background-color: rgba($fg-primary, 0.06);
 }
-.app-grid:hover {
+.module-icon {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ $eww.iconSize }}px;
+}
+
+/* Leftmost app-grid lead cap: flush with the bar inner left/top/bottom edges,
+   sharing the bar's inner radius, so it reads as part of the shell instead of
+   an inset chip. Hover fills the whole cap segment. */
+.bar-left {
+  min-height: {{ add $eww.barShellH -2 }}px;
+}
+.bar-lead {
+  color: $fg-secondary;
+  padding: 0;
+  min-width: {{ add $eww.cellPad 2 }}px;
+  min-height: {{ add $eww.barShellH -2 }}px;
+  border-radius: {{ add $eww.radiusXl -1 }}px 0 0 {{ add $eww.radiusXl -1 }}px;
+  background-color: transparent;
+  @include transition-fast;
+}
+.bar-lead .module-icon { font-size: {{ mulf $eww.iconSize 0.80 | int }}px; }
+.bar-lead:hover {
   color: $fg-primary;
-  border-color: $accent;
-  background-color: rgba($accent, 0.12);
+  background-color: rgba($fg-primary, 0.06);
+}
+.bar-left-divider {
+  min-width: 1px;
+  min-height: {{ add $eww.barShellH -2 }}px;
+  background-color: rgba($fg-primary, 0.07);
+}
+
+/* Workspace rail: app-grid is now the bar's left cap; the quiet track wraps
+   only the seal-script workspace stems. */
+.bar-track {
+  background-color: rgba($fg-primary, 0.04);
+  border: none;
+  box-shadow: inset 0 0 0 1px $hairline-subtle;
+  border-radius: 12px;
+  padding: 3px 4px 3px 3px;
+  margin: 0 0 0 8px;
 }
 
 /* Group separator - interpunct, faint like a ruled line on rice paper */
-.bar-sep { color: rgba($fg-secondary, 0.32); font-size: {{ mulf $eww.fontSize 1.00 | int }}px; padding: 0 2px; }
+.bar-sep {
+  color: rgba($fg-secondary, 0.32);
+  font-size: {{ $eww.fontSize }}px;
+  padding: 0 2px;
+}
 
-/* System tray - color enclave corralled in an ink box (S7); pad follows DPI tier */
+/* System tray - color enclave corralled in an ink box */
 .bar-tray {
-  background-color: rgba($surface2, 0.40);
-  border-radius: 3px;
+  background-color: rgba($ink, 0.55);
+  border: 1px solid $hairline-subtle;
+  border-radius: $radius-sm;
   padding: {{ $eww.trayPad }}px;
 }
 
-/* Workspaces - cinnabar seals on Heavenly Stems */
+/* Workspaces - seal-script stems, no boxes; cinnabar seal ONLY on the focused
+   workspace. Optical size bumped so thin seal strokes stay readable. */
 .workspaces-container {
-  padding: 1px 3px;
-  min-height: {{ $eww.pillH }}px;
+  padding: 0;
+  min-height: 28px;
 }
 .ws-seal {
   font-family: "Chong Xi Small Seal", "LXGW WenKai", "Noto Sans CJK SC";
-  /* seal-script glyphs are slim; +0.20 optical compensation keeps the 1.00 type slot */
-  font-size: {{ mulf $eww.fontSize 1.20 | int }}px;
-  border-radius: 3px;
-  padding: 2px 5px;
-  min-width: {{ mulf $eww.fontSize 1.70 | int }}px;
-  min-height: {{ mulf $eww.fontSize 1.70 | int }}px;
-  transition: all 180ms ease;
+  font-size: {{ mulf $eww.fontSize 1.30 | int }}px;
+  border-radius: 8px;
+  padding: 0;
+  min-width: 28px;
+  min-height: 28px;
+  border: none;
+  box-shadow: none;
+  color: rgba($fg-primary, 0.62);
+  @include transition-fast;
 }
 .ws-seal.active {
   background-color: $seal;
-  border: 1px solid $seal;
   color: $fg-primary;
-  font-weight: bold;
+  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.18);
 }
-.ws-seal.occupied { border: 1px solid $accent; color: $accent; }
-.ws-seal.idle     { border: 1px solid rgba($fg-secondary, 0.40); color: $fg-secondary; }
+.ws-seal.occupied { color: $accent; }
+.ws-seal.idle { color: rgba($fg-primary, 0.62); }
 .ws-seal.urgent {
-  border: 1px solid $warn;
   color: $warn;
   animation: urgent-pulse 1s ease infinite alternate;
 }
+.ws-seal-wrap:hover .ws-seal {
+  color: $fg-primary;
+  background-color: rgba($fg-primary, 0.06);
+}
+.ws-seal-wrap:hover .ws-seal.active {
+  box-shadow:
+    inset 0 0 0 1px rgba($fg-primary, 0.22),
+    inset 0 1px 0 rgba($fg-primary, 0.18);
+}
+.ws-seal-wrap:hover .ws-seal.urgent {
+  color: $warn;
+  background-color: rgba($warn, 0.10);
+}
 @keyframes urgent-pulse { from { opacity: 1; } to { opacity: 0.4; } }
 
-/* Battery - pct inherits module color (dims/lifts with the button);
-   only low charge overrides to error ochre */
-.battery-pct { font-size: {{ mulf $eww.fontSize 1.00 | int }}px; }
+/* Battery - pct inherits module color; only low charge overrides to error */
+.battery-pct { font-size: {{ $eww.fontSize }}px; }
 .bat-low { color: $error; }
 
 /* Time - colophon in Song serif, the only display face in the bar */
 .time-main {
   font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
   /* GTK under-measures letter-spaced labels by ~gaps*spacing; reserve width or the colophon ellipsizes */
-  min-width: {{ mulf $eww.fontSize 7.5 | int }}px;
-  color: $text;
+  min-width: {{ mulf $eww.clockFontSize 8 | int }}px;
+  color: $fg-primary;
   font-weight: bold;
-  font-size: {{ mulf $eww.fontSize 1.14 | int }}px;
-  transition: color 120ms ease;
+  font-size: {{ $eww.clockFontSize }}px;
+  transition: color 140ms ease;
 }
-.time-btn:hover .time-main { color: lighten($text, 5%); }
+.time-btn:hover .time-main { color: $accent-bright; }
 
-/* Screen recording indicator - script-driven (screenrecord.sh), shown only
-   while capturing. Click to stop (__ui_stop). Badge language per S8.8:
-   gamboge square dot, radius-sm; elapsed time in crab-shell. */
-.rec-indicator { padding: 0 6px; border-radius: $radius-sm; transition: background-color 140ms; }
-.rec-indicator:hover { background-color: rgba($surface2, 0.45); }
+/* Screen recording indicator - script-driven, shown only while capturing */
+.rec-indicator {
+  padding: 0 6px;
+  border-radius: $radius-sm;
+  transition: background-color 140ms ease;
+}
+.rec-indicator:hover { background-color: rgba($fg-primary, 0.06); }
 .rec-dot {
   background-color: $warn;
-  border-radius: $radius-sm;
+  border-radius: $radius-full;
   min-width: 8px;
   min-height: 8px;
 }
-.rec-time { color: $fg-secondary; font-size: {{ mulf $eww.fontSize 1.00 | int }}px; }
+.rec-time {
+  color: $fg-secondary;
+  font-size: {{ $eww.fontSize }}px;
+}
 
-/* Notification bell */
+/* Notification bell + 8px warn dot */
 .notif-icon-wrap {
   min-width: {{ $eww.iconSize }}px;
   min-height: {{ $eww.iconSize }}px;
@@ -124,7 +175,7 @@
 }
 .notif-badge {
   background-color: $warn;
-  border-radius: $radius-sm;
+  border-radius: $radius-full;
   min-width: 8px;
   min-height: 8px;
   margin: 0 -1px 0 0;

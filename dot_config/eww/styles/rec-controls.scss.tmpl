@@ -1,70 +1,91 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ RECORD CONTROLS ============================================================ */
-/* L4 temporary layer (0.60) like OSD; floating CleanShot-style control bar
-   for screenrecord.sh, placed outside the captured region. The warn-gamboge
-   live dot mirrors the bar recording badge (cinnabar stays reserved for the
-   current-workspace seal, so the record glyph reuses warn, not seal). */
-/* Selection frame: 2px tianqing strips outside the region, same visual
-   language as the i3 focused-window border (kuangling). Solid enough to
-   read on any wallpaper; alpha from the L1 band. */
+/* Selection frame: 2px celadon strips outside the region. */
 .rec-frame-strip {
   background-color: rgba($accent, 0.90);
 }
 
 .rec-controls-card {
-  @include glass-shell(0.60, 0.35);
-  border-radius: $radius;
+  @include glass-shell(0.88);
+  border-radius: $radius-lg;
   padding: 8px 12px;
 }
-.rec-btn { padding: 5px 12px; border-radius: $radius; transition: all 140ms; }
-.rec-btn-label { font-size: {{ mulf $eww.popupFontSize 0.88 | int }}px; font-weight: bold; }
+.rec-btn {
+  padding: 6px 12px;
+  border-radius: $radius-sm;
+  border: 1px solid $hairline-subtle;
+  @include transition-fast;
+}
+.rec-btn-label {
+  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  font-weight: bold;
+}
 
 /* ARMED state: start = primary action (accent), meta = dim, cancel = discard */
-.rec-start { background-color: rgba($accent, 0.80); }
-.rec-start:hover { background-color: rgba($accent, 1.0); }
-.rec-start .rec-btn-label { color: $bg-base; }
+.rec-start {
+  background-color: $accent;
+  border-color: $accent;
+}
+.rec-start:hover {
+  background-color: $accent-bright;
+  border-color: $accent-bright;
+}
+.rec-start .rec-btn-label { color: $ink-text; }
 .rec-start-dot {
-  background-color: $bg-base;
-  border-radius: $radius-sm;
+  background-color: $ink-text;
+  border-radius: $radius-full;
   min-width: 8px;
   min-height: 8px;
 }
 .rec-meta {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.80 | int }}px;
+  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
 }
-.rec-audio { background-color: rgba($surface2, 0.50); }
-.rec-audio:hover { background-color: rgba($surface2, 0.75); }
-.rec-audio .rec-btn-label { color: $subtext0; }
+.rec-audio,
+.rec-format,
+.rec-cancel {
+  background-color: rgba($ink, 0.55);
+}
+.rec-audio:hover,
+.rec-format:hover,
+.rec-stop:hover {
+  background-color: rgba($ink-strong, 0.75);
+}
+.rec-cancel:hover {
+  background-color: rgba($error, 0.22);
+  border-color: rgba($error, 0.45);
+}
+.rec-audio .rec-btn-label,
+.rec-format .rec-btn-label,
+.rec-cancel .rec-btn-label,
+.rec-stop .rec-btn-label {
+  color: $fg-secondary;
+}
+.rec-audio:hover .rec-btn-label,
+.rec-format:hover .rec-btn-label,
+.rec-stop:hover .rec-btn-label { color: $fg-primary; }
 .rec-audio.on .rec-btn-label { color: $accent; }
-/* format toggle: neutral like audio; label turns accent when GIF selected */
-.rec-format { background-color: rgba($surface2, 0.50); }
-.rec-format:hover { background-color: rgba($surface2, 0.75); }
-.rec-format .rec-btn-label { color: $subtext0; }
 .rec-format.gif .rec-btn-label { color: $accent; }
-.rec-cancel { background-color: rgba($surface2, 0.50); }
-.rec-cancel:hover { background-color: rgba($error, 0.60); }
-.rec-cancel .rec-btn-label { color: $subtext0; }
-.rec-cancel:hover .rec-btn-label { color: $fg-primary; }
+.rec-cancel:hover .rec-btn-label { color: $error; }
 
 /* RECORDING state: live dot + mono elapsed + neutral stop */
 .rec-live-dot {
   background-color: $warn;
-  border-radius: $radius-sm;
+  border-radius: $radius-full;
   min-width: 8px;
   min-height: 8px;
 }
 .rec-elapsed {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.88 | int }}px;
+  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
 }
-.rec-stop { background-color: rgba($surface2, 0.50); }
-.rec-stop:hover { background-color: rgba($surface2, 0.75); }
-.rec-stop .rec-btn-label { color: $fg-primary; }
+.rec-stop {
+  background-color: rgba($ink, 0.55);
+}
 .rec-stop-square {
   background-color: $warn;
-  border-radius: $radius-sm;
+  border-radius: $radius-xs;
   min-width: 8px;
   min-height: 8px;
 }

@@ -1,41 +1,68 @@
-/* Song-dynasty semantic tokens (juansha liuli) - canonical */
-$bg-base:      {{ .colors.bg_base }};
-$bg-elevated:  {{ .colors.bg_elevated }};
-$ink:          {{ .colors.ink }};
-$fg-primary:   {{ .colors.fg_primary }};
-$fg-secondary: {{ .colors.fg_secondary }};
-$accent:       {{ .colors.accent }};
-$seal:         {{ .colors.seal }};
-$warn:         {{ .colors.warn }};
-$error:        {{ .colors.error }};
+{{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
+/* Song Modern (Ink & Celadon) semantic tokens - canonical source: .chezmoi.yaml.tmpl */
+$bg-base:       {{ .colors.bg_base }};
+$bg-elevated:   {{ .colors.bg_elevated }};
+$ink:           {{ .colors.ink }};
+$ink-strong:    {{ .colors.ink_strong }};
+$fg-primary:    {{ .colors.fg_primary }};
+$fg-secondary:  {{ .colors.fg_secondary }};
+$fg-muted:      {{ .colors.fg_muted }};
+$accent:        {{ .colors.accent }};
+$accent-bright: {{ .colors.accent_bright }};
+$seal:          {{ .colors.seal }};
+$warn:          {{ .colors.warn }};
+$error:         {{ .colors.error }};
+$success:       {{ .colors.success }};
+$ochre:         {{ .colors.ochre }};
+$ink-text:      {{ .colors.ink_text }};
+$ink-text-dim:  {{ .colors.ink_text_dim }};
 
-$radius:       5px;
-$radius-sm:    3px;
+/* Radii - scaled via .chezmoitemplates/eww-sizes */
+$radius-xs:   {{ $eww.radiusXs }}px;
+$radius-sm:   {{ $eww.radiusSm }}px;
+$radius-md:   {{ $eww.radiusMd }}px;
+$radius-lg:   {{ $eww.radiusLg }}px;
+$radius-xl:   {{ $eww.radiusXl }}px;
+$radius-full: {{ $eww.radiusFull }}px;
+
+/* Glass alpha ladder + hairlines (spec section 3/4) */
+$glass-bar:        0.82;
+$glass-popup:      0.86;
+$glass-card:       0.55;
+$glass-emph:       0.72;
+$glass-scrim:      0.55;
+$hairline-subtle:  rgba($fg-primary, 0.06);
+$hairline-default: rgba($fg-primary, 0.10);
+$hairline-card:    rgba($fg-primary, 0.07);
+$hairline-focus:   rgba($accent, 0.55);
 
 /* Legacy aliases - mapped onto Song tokens, do not use in new code */
 $rosewater: $fg-primary;
-$flamingo:  #d5d0c4;
-$pink:      #c9b8b3;
+$flamingo:  $fg-secondary;
+$pink:      $fg-secondary;
 $mauve:     $accent;
 $red:       $error;
-$maroon:    #8a4526;
-$peach:     #c98a4a;
+$maroon:    $error;
+$peach:     $ochre;
 $yellow:    $warn;
-$green:     #8a9a6b;
-$teal:      #8ab8b0;
+$green:     $success;
+$teal:      $accent;
 $sky:       $accent;
-$sapphire:  #7fa8a0;
+$sapphire:  $accent;
 $blue:      $accent;
 $lavender:  $accent;
 $text:      $fg-primary;
-$subtext1:  #cfccc2;
+$subtext1:  $fg-secondary;
 $subtext0:  $fg-secondary;
 $overlay2:  $fg-secondary;
-$overlay1:  #85857d;
-$overlay0:  #6f6f68;
-$surface2:  #464652;
-$surface1:  #3a3a44;
+$overlay1:  $fg-muted;
+$overlay0:  $fg-muted;
+$surface2:  $ink-strong;
+$surface1:  $ink;
 $surface0:  $ink;
 $base:      $bg-base;
 $mantle:    $bg-elevated;
-$crust:     #15151a;
+$crust:     $bg-base;
+
+/* Legacy radius alias - prefer the explicit $radius-* tokens */
+$radius:    $radius-md;

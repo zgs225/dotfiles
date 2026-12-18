@@ -1,8 +1,10 @@
 # 终端收编 · 书房入境
 
+> 状态：**部分实施**（2026-12-17）：WezTerm 调色板/backdrop/tab bar、tmux 状态栏、nvim `song-modern` 主题已落地到 Song Modern tokens；`pgcli` / `mycli` / `opencode` / `bat` / `p10k` 仍待迁移。
+> 当前令牌与终端规则以 [`song-modern.md`](song-modern.md) 为准。
+>
 > 上游：`song-liquid-glass.md` §2.1（令牌）§7 末（暂未统一登记）§9.6（妥协登记）。
 > 本文件只立**设计目标与裁定**——收编后终端域的目标态、色彩纪律、验证判据。实施方案与步骤不在本文件。
-> 状态：目标已定（2026-07-22），未实施。
 
 ---
 

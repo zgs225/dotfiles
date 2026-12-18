@@ -16,7 +16,7 @@
         (label :text "运行时长: ${sysinfo.uptime}" :class "profile-uptime" :xalign 0)))
 
     ;; Metrics
-    (box :class "metrics" :orientation "v" :spacing 14
+    (box :class "metrics" :orientation "v" :spacing 12
       (box :class "metric" :orientation "h" :spacing 12 :valign "center" :space-evenly false
         (label :text "󰻠" :class "metric-icon icon-cpu")
         (box :orientation "v" :spacing 4 :hexpand true
@@ -49,7 +49,7 @@
     (box :class "separator-line")
 
     ;; Actions
-    (box :class "profile-actions" :orientation "v" :spacing 2
+    (box :class "profile-actions" :orientation "v" :spacing 4
       (button :class "action-row"
         :onclick "~/.config/eww/scripts/power.sh lock && ~/.config/eww/scripts/open-popup.sh profile-card"
         (box :orientation "h" :spacing 12 :valign "center" :space-evenly false

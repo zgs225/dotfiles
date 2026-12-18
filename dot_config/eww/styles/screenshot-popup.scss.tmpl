@@ -2,30 +2,53 @@
 
 /* ============================================================ SCREENSHOT POPUP ============================================================ */
 .screenshot-card {
-  @include glass-shell(0.65, 0.35);
-  border-radius: $radius;
-  padding: 18px;
+  @include glass-shell($glass-popup);
+  border-radius: $radius-lg;
+  padding: 20px 24px;
 }
 .screenshot-thumb {
-  border-radius: $radius-sm;
+  border-radius: $radius-md;
   margin-bottom: 14px;
 }
-.screenshot-actions { padding-top: 2px; }
-.screenshot-btn { padding: 8px 22px; border-radius: $radius; transition: all 140ms; }
-.screenshot-btn-label { font-size: {{ mulf $eww.popupFontSize 0.88 | int }}px; font-weight: bold; }
+.screenshot-actions { padding-top: 4px; }
+.screenshot-btn {
+  padding: 8px 20px;
+  border-radius: $radius-sm;
+  border: 1px solid $hairline-subtle;
+  @include transition-fast;
+}
+.screenshot-btn-label {
+  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-weight: bold;
+}
 
-.screenshot-annotate { background-color: rgba($accent, 0.80); }
-.screenshot-annotate:hover { background-color: rgba($accent, 1.0); }
-.screenshot-annotate .screenshot-btn-label { color: $bg-base; }
+.screenshot-annotate {
+  background-color: $accent;
+  border-color: $accent;
+}
+.screenshot-annotate:hover {
+  background-color: $accent-bright;
+  border-color: $accent-bright;
+}
+.screenshot-annotate .screenshot-btn-label { color: $ink-text; }
 
-.screenshot-copy { background-color: rgba($surface2, 0.50); }
-.screenshot-copy:hover { background-color: rgba($surface2, 0.75); }
-.screenshot-copy .screenshot-btn-label { color: $subtext0; }
+.screenshot-copy,
+.screenshot-open {
+  background-color: rgba($ink, 0.55);
+}
+.screenshot-copy:hover,
+.screenshot-open:hover {
+  background-color: rgba($ink-strong, 0.75);
+}
+.screenshot-copy .screenshot-btn-label,
+.screenshot-open .screenshot-btn-label { color: $fg-primary; }
 
-.screenshot-open { background-color: rgba($surface2, 0.50); }
-.screenshot-open:hover { background-color: rgba($surface2, 0.75); }
-.screenshot-open .screenshot-btn-label { color: $subtext0; }
-
-.screenshot-delete { background-color: rgba($error, 0.35); }
-.screenshot-delete:hover { background-color: rgba($error, 0.60); }
-.screenshot-delete .screenshot-btn-label { color: $fg-primary; }
+.screenshot-delete {
+  background-color: rgba($error, 0.14);
+  border-color: rgba($error, 0.35);
+}
+.screenshot-delete:hover {
+  background-color: rgba($error, 0.26);
+  border-color: rgba($error, 0.55);
+}
+.screenshot-delete .screenshot-btn-label { color: $error; }

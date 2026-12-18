@@ -32,11 +32,41 @@ require("lazy").setup({
   { import = "plugins" },
 }, lazy_config)
 
--- load theme
-dofile(vim.g.base46_cache .. "syntax")
-dofile(vim.g.base46_cache .. "defaults")
-dofile(vim.g.base46_cache .. "statusline")
-dofile(vim.g.base46_cache .. "tbline")
+-- load theme: base46 caches are compiled Lua, so rebuild them when the
+-- chadrc theme changes or its lua/themes/<name>.lua source is newer than the
+-- cache (e.g. after a chezmoi apply on another machine). Otherwise just load
+-- the compiled cache as before.
+local function load_base46_theme()
+  local cache = vim.g.base46_cache
+  local theme = require("chadrc").base46.theme
+  local marker = cache .. ".theme"
+  local cached_theme = ""
+  local marker_file = io.open(marker, "r")
+  if marker_file then
+    cached_theme = marker_file:read("*a") or ""
+    marker_file:close()
+  end
+  local built = vim.uv.fs_stat(cache .. "defaults")
+  local src = vim.uv.fs_stat(vim.fn.stdpath "config" .. "/lua/themes/" .. theme .. ".lua")
+  local stale = cached_theme ~= theme
+    or not built
+    or (src and built and src.mtime.sec > built.mtime.sec)
+  if stale then
+    require("base46").load_all_highlights()
+    local out = io.open(marker, "w")
+    if out then
+      out:write(theme)
+      out:close()
+    end
+  else
+    dofile(cache .. "syntax")
+    dofile(cache .. "defaults")
+    dofile(cache .. "statusline")
+    dofile(cache .. "tbline")
+  end
+end
+
+load_base46_theme()
 
 require "nvchad.autocmds"
 

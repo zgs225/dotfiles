@@ -1,39 +1,89 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ PROFILE CARD ============================================================ */
-.profile-header { padding: 0 0 14px 0; }
+.profile-header { padding: 0 0 16px 0; }
 .profile-avatar {
-  min-width: {{ mulf $eww.popupFontSize 3.2 | int }}px; min-height: {{ mulf $eww.popupFontSize 3.2 | int }}px;
-  border-radius: $radius;
-  background-color: rgba($accent, 0.20);
+  min-width: {{ mulf $eww.popupFontSize 3.0 | int }}px;
+  min-height: {{ mulf $eww.popupFontSize 3.0 | int }}px;
+  border-radius: $radius-md;
+  background-color: rgba($accent, 0.10);
   border: 1px solid rgba($accent, 0.35);
 }
-.profile-avatar-icon { color: $accent; font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 1.35 | int }}px; }
-.profile-host { color: $text; font-size: {{ mulf $eww.popupFontSize 1.00 | int }}px; font-weight: bold; }
-.profile-uptime { color: $subtext0; font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px; }
+.profile-avatar-icon {
+  color: $accent;
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 1.35 | int }}px;
+}
+.profile-host {
+  color: $fg-primary;
+  font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  font-size: {{ $eww.popupFontSize }}px;
+  font-weight: bold;
+}
+.profile-uptime {
+  color: $fg-muted;
+  font-size: {{ mulf $eww.popupFontSize 0.68 | int }}px;
+}
 
-.metric-icon { font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 0.96 | int }}px; }
-.icon-cpu  { color: $blue; }
-.icon-mem  { color: $mauve; }
-.icon-disk { color: $sapphire; }
-.icon-temp { color: $peach; }
-.metric-name { color: $subtext1; font-size: {{ mulf $eww.popupFontSize 0.84 | int }}px; }
-.metric-val  { color: $subtext0; font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px; }
+.metrics { }
+.metric {
+  @include glass-card;
+  border-radius: $radius-md;
+  padding: 10px 14px;
+  @include transition-fast;
+}
+.metric:hover { background-color: rgba($ink-strong, 0.55); }
+.metric-icon {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 0.96 | int }}px;
+  color: $fg-secondary;
+  @include transition-fast;
+}
+.metric:hover .metric-icon { color: $fg-primary; }
+.metric-name {
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.popupFontSize 0.76 | int }}px;
+}
+.metric-val {
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px;
+}
 
 .metric-bar trough {
-  background-color: rgba($ink, 0.64); border-radius: 4px;
-  min-height: 8px; margin: 0;
+  background-color: rgba($ink, 0.55);
+  border-radius: $radius-full;
+  min-height: 6px;
+  margin: 0;
 }
-.metric-bar trough highlight { border-radius: 4px; }
-.metric-bar slider { background-color: transparent; min-width: 0; min-height: 0; margin: 0; padding: 0; border: none; box-shadow: none; }
-.metric-bar.cpu  trough highlight { background-color: $blue; }
-.metric-bar.mem  trough highlight { background-color: $mauve; }
-.metric-bar.disk trough highlight { background-color: $sapphire; }
-.metric-bar.temp trough highlight { background-color: $peach; }
+.metric-bar trough highlight {
+  border-radius: $radius-full;
+  background-color: $accent;
+}
+.metric-bar slider {
+  background-color: transparent;
+  min-width: 0; min-height: 0;
+  margin: 0; padding: 0;
+  border: none; box-shadow: none;
+}
 
-.action-row { padding: 11px 12px; border-radius: $radius; border-left: 2px solid transparent; transition: all 120ms; }
-.action-row:hover { background-color: rgba($surface1, 0.40); border-left-color: $accent; }
-.action-icon  { font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px; color: $subtext0; }
-.action-label { color: $subtext1; font-size: {{ mulf $eww.popupFontSize 0.86 | int }}px; }
-.action-row.danger .action-icon, .action-row.danger .action-label { color: $red; }
-.action-row.danger:hover { background-color: rgba($red, 0.14); }
+.action-row {
+  padding: 10px 14px;
+  border-radius: $radius-md;
+  @include transition-fast;
+}
+.action-row:hover { background-color: rgba($ink-strong, 0.55); }
+.action-icon {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px;
+  color: $fg-secondary;
+  @include transition-fast;
+}
+.action-row:hover .action-icon { color: $accent; }
+.action-label {
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+}
+.action-row.danger .action-icon,
+.action-row.danger .action-label { color: $error; }
+.action-row.danger:hover { background-color: rgba($error, 0.14); }
+.action-row.danger:hover .action-icon { color: $error; }

@@ -2,11 +2,14 @@
    below the bar in popup-scrim.yuck, so no oversized min-size is needed.
    A multi-screen-sized ARGB window forces picom to re-composite the whole
    stack on every open/close (visible as a desktop stutter).
+   Scrim fill uses the spec alpha (bg_base 0.55); no blur or shadow.
    NOTE: keep every eww SCSS file pure ASCII (no CJK, no em-dashes). grass
    preserves loud comments and prepends "@charset UTF-8" when the output
    contains non-ASCII, which GTK3 rejects, killing ALL eww styles. */
 .eww-popup-scrim,
-.popup-scrim-hitbox,
-.popup-scrim-fill {
+.popup-scrim-hitbox {
   background-color: transparent;
+}
+.popup-scrim-fill {
+  background-color: rgba($bg-base, $glass-scrim);
 }

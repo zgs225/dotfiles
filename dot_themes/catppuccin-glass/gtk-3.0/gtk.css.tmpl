@@ -1,205 +1,427 @@
-/* GTK3 glassmorphism theme — matches eww popup style.
- * Managed by chezmoi; colors come from .chezmoi.yaml.tmpl data block.
+/* Song Modern — 墨青极简 2.0 (Ink & Celadon) GTK3 theme.
+ * Managed by chezmoi; every colour comes from .chezmoi.yaml.tmpl data.colors.
+ * Visual spec: docs/design/song-modern.md (§2 tokens, §3 glass, §4 hairlines,
+ * §5 radii, §9.7 GTK/Kvantum/fcitx5).
  *
- * NOTE: this must live in a THEME (loaded at GTK_STYLE_PROVIDER_PRIORITY_THEME),
+ * NOTE: this must live in a THEME (GTK_STYLE_PROVIDER_PRIORITY_THEME),
  * not in ~/.config/gtk-3.0/gtk.css (USER priority). USER-priority rules beat
  * everything an application sets — including all of eww's own SCSS, since eww
- * loads its CSS at APPLICATION priority — so any rule here would leak into
- * eww widgets (rounded light backgrounds on bar buttons, wifi list rows, ...).
- * At theme priority, eww's SCSS always wins and regular GTK3 apps still get
- * the glass look.
+ * loads its CSS at APPLICATION priority — so any rule there would leak into
+ * eww widgets. At theme priority, eww's SCSS always wins and regular GTK3 apps
+ * still get this look.
+ *
+ * Directory/theme name stays `catppuccin-glass` for lightdm + install-script
+ * compatibility; the contents are fully Song Modern.
  */
 
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
 
-@define-color base {{ .colors.bg_base }};
-@define-color mantle {{ .colors.bg_elevated }};
-@define-color crust #15151a;
-@define-color surface0 {{ .colors.ink }};
-@define-color surface1 #3a3a44;
-@define-color surface2 #464652;
-@define-color text {{ .colors.fg_primary }};
-@define-color subtext1 #cfccc2;
-@define-color subtext0 {{ .colors.fg_secondary }};
-@define-color overlay0 #6f6f68;
-@define-color overlay1 #85857d;
-@define-color lavender {{ .colors.accent }};
-@define-color blue {{ .colors.accent }};
-@define-color seal {{ .colors.error }};
+/* ── Song Modern token palette (single source: data.colors) ── */
+@define-color bg_base {{ .colors.bg_base }};
+@define-color bg_elevated {{ .colors.bg_elevated }};
+@define-color ink {{ .colors.ink }};
+@define-color ink_strong {{ .colors.ink_strong }};
+@define-color fg_primary {{ .colors.fg_primary }};
+@define-color fg_secondary {{ .colors.fg_secondary }};
+@define-color fg_muted {{ .colors.fg_muted }};
+@define-color accent {{ .colors.accent }};
+@define-color accent_bright {{ .colors.accent_bright }};
+@define-color seal {{ .colors.seal }};
+@define-color warn {{ .colors.warn }};
+@define-color error {{ .colors.error }};
+@define-color success {{ .colors.success }};
+@define-color ochre {{ .colors.ochre }};
+@define-color ink_text {{ .colors.ink_text }};
+@define-color ink_text_dim {{ .colors.ink_text_dim }};
 
-/* ── Menus and context menus (system tray, right-click, etc.) ──
- * Song standard S4.5: L4 glass 0.60 + 5px radius + tianqing hairline;
- * item hover = S4.3 jie-yin (2px left accent bar).
+/* Adwaita semantic colour slots, remapped so unstyled stock widgets follow
+ * the ink/celadon palette instead of falling back to Adwaita blue. */
+@define-color theme_bg_color {{ .colors.bg_base }};
+@define-color theme_fg_color {{ .colors.fg_primary }};
+@define-color theme_base_color {{ .colors.bg_base }};
+@define-color theme_text_color {{ .colors.fg_primary }};
+@define-color theme_selected_bg_color {{ .colors.accent }};
+@define-color theme_selected_fg_color {{ .colors.ink_text }};
+@define-color theme_unfocused_bg_color {{ .colors.bg_base }};
+@define-color theme_unfocused_fg_color {{ .colors.fg_secondary }};
+@define-color theme_unfocused_base_color {{ .colors.bg_base }};
+@define-color theme_unfocused_text_color {{ .colors.fg_primary }};
+@define-color theme_unfocused_selected_bg_color {{ .colors.accent }};
+@define-color theme_unfocused_selected_fg_color {{ .colors.ink_text }};
+@define-color insensitive_bg_color {{ .colors.bg_elevated }};
+@define-color insensitive_fg_color {{ .colors.fg_muted }};
+@define-color insensitive_base_color {{ .colors.ink }};
+@define-color borders {{ .colors.ink_strong }};
+@define-color unfocused_borders {{ .colors.ink }};
+@define-color warning_color {{ .colors.warn }};
+@define-color error_color {{ .colors.error }};
+@define-color success_color {{ .colors.success }};
+@define-color link_color {{ .colors.accent }};
+@define-color link_visited_color {{ .colors.accent_bright }};
+
+/* Menus and context menus (system tray, right-click, etc.) ──
+ * Transient glass: 0.86 ink shell, 1px neutral hairline, inset top highlight.
+ * Outer shadows are owned by picom only — never add a drop shadow here.
  * Font sizes and paddings are in pt: GTK converts pt through Xft.dpi, so
- * displayctl's DPI tiers (96/144/192) keep the physical size constant —
- * no per-tier baking needed, unlike eww geometry.
- * Electron/Tauri tray menus (aTrust, DingTalk, clash-verge) are GtkMenu
- * and inherit everything below. */
+ * displayctl's DPI tiers keep the physical size constant. */
 menu,
+.menu,
 .context-menu,
-.menu {
-  background-color: alpha(@base, 0.60);
-  border: 1px solid alpha(@lavender, 0.35);
-  border-radius: 5px;
+.csd menu,
+.csd .menu,
+.csd .context-menu {
+  background-color: alpha(@bg_base, 0.86);
+  background-image: none;
+  border: 1px solid alpha(@fg_primary, 0.10);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 alpha(@fg_primary, 0.06);
   padding: 6pt;
-  color: @text;
+  color: @fg_primary;
   font-size: 11.5pt;
 }
 
+menu menuitem,
+.menu menuitem,
+.context-menu menuitem,
 menuitem,
 .menuitem {
-  color: @subtext1;
-  padding: 5pt 10pt;
-  border-radius: 3px;
-  border-left: 2px solid transparent;
+  color: @fg_secondary;
+  background-color: transparent;
+  background-image: none;
+  padding: 5pt 8pt;
+  border-radius: 8px;
+  border: 1px solid transparent;
 }
 
+menu menuitem:hover,
+menu menuitem:selected,
+.menu menuitem:hover,
+.menu menuitem:selected,
+.context-menu menuitem:hover,
+.context-menu menuitem:selected,
 menuitem:hover,
 menuitem:selected,
 .menuitem:hover,
 .menuitem:selected {
-  color: @text;
-  background-color: alpha(@surface1, 0.40);
-  border-left-color: @lavender;
+  color: @fg_primary;
+  background-color: alpha(@accent, 0.10);
+  background-image: none;
+  border-color: alpha(@accent, 0.55);
 }
 
+menu menuitem:disabled,
+.menu menuitem:disabled,
+.context-menu menuitem:disabled,
 menuitem:disabled,
 .menuitem:disabled {
-  color: alpha(@overlay0, 0.60);
+  color: @fg_muted;
 }
 
 menu separator,
-.menu separator {
-  background-color: alpha(@lavender, 0.15);
+.menu separator,
+.context-menu separator {
+  background-color: alpha(@fg_primary, 0.06);
   min-height: 1px;
-  margin: 4pt 4pt;
+  margin: 4pt 6pt;
 }
 
 menu > arrow {
-  color: @subtext0;
+  color: @fg_secondary;
+  min-width: 16px;
+  min-height: 16px;
 }
 
-/* ── Popovers (newer GTK3 apps replace menus with popovers) ──
- * Popover = L2 functional panel 0.65 (S2.2). */
-popover {
-  background-color: alpha(@base, 0.65);
-  border: 1px solid alpha(@lavender, 0.35);
-  border-radius: 5px;
+/* ── Popovers (newer GTK3 apps replace menus with popovers) ── */
+popover,
+popover.background,
+.csd popover.background {
+  background-color: alpha(@bg_base, 0.86);
+  background-image: none;
+  border: 1px solid alpha(@fg_primary, 0.10);
+  border-color: alpha(@fg_primary, 0.10);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 alpha(@fg_primary, 0.06);
   padding: 6pt;
-  color: @text;
+  color: @fg_primary;
   font-size: 11.5pt;
 }
 
+popover.background:backdrop {
+  background-color: alpha(@bg_base, 0.86);
+}
+
 popover modelbutton {
-  color: @subtext1;
-  padding: 5pt 10pt;
-  border-radius: 3px;
-  border-left: 2px solid transparent;
+  color: @fg_secondary;
+  background-color: transparent;
+  background-image: none;
+  padding: 5pt 8pt;
+  border-radius: 8px;
+  border: 1px solid transparent;
 }
 
 popover modelbutton:hover,
 popover modelbutton:selected {
-  color: @text;
-  background-color: alpha(@surface1, 0.40);
-  border-left-color: @lavender;
+  color: @fg_primary;
+  background-color: alpha(@accent, 0.10);
+  background-image: none;
+  border-color: alpha(@accent, 0.55);
 }
 
 popover separator {
-  background-color: alpha(@lavender, 0.15);
+  background-color: alpha(@fg_primary, 0.06);
   min-height: 1px;
-  margin: 4pt 4pt;
+  margin: 4pt 6pt;
 }
 
-/* ── Tooltips ── */
-tooltip {
-  background-color: alpha(@base, 0.92);
-  border: 1px solid alpha(@lavender, 0.25);
-  border-radius: 5px;
+/* ── Tooltips: dark elevated, neutral hairline ── */
+tooltip,
+tooltip.background {
+  background-color: alpha(@bg_elevated, 0.97);
+  background-image: none;
+  border: 1px solid alpha(@fg_primary, 0.10);
+  border-radius: 8px;
+  box-shadow: none;
   padding: 4pt 7pt;
-  color: @text;
+  color: @fg_primary;
   font-size: 10pt;
 }
 
-/* ============================================================ MAIN APPLICATION WINDOWS ============================================================ */
-/*
- * These rules apply to GTK3 system applications (file managers, settings, etc.)
- * to give them the same glassmorphism look as eww popups. They may need
- * per-app tweaks if a specific application renders badly.
- */
+tooltip * {
+  color: @fg_primary;
+  background-color: transparent;
+}
 
+/* ============================================================
+ * Application windows, headerbars, dialogs — flat ink surfaces
+ * ============================================================ */
 window,
-dialog {
-  background-color: alpha(@base, 0.80);
-  color: @text;
+dialog,
+.background {
+  background-color: @bg_base;
+  color: @fg_primary;
+}
+
+.background:backdrop,
+window:backdrop,
+dialog:backdrop {
+  background-color: @bg_base;
+  color: @fg_secondary;
+}
+
+window.csd,
+dialog.csd {
+  border: 1px solid alpha(@fg_primary, 0.10);
+  border-radius: 14px;
+}
+
+headerbar,
+.titlebar {
+  background-color: @bg_elevated;
+  background-image: none;
+  color: @fg_primary;
+  border-bottom: 1px solid alpha(@fg_primary, 0.10);
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 36px;
+  padding: 4px 8px;
+}
+
+headerbar:backdrop,
+.titlebar:backdrop {
+  background-color: @bg_elevated;
+  background-image: none;
+  color: @fg_secondary;
+}
+
+headerbar .title,
+headerbar title {
+  color: @fg_primary;
+  font-weight: 600;
+}
+
+headerbar .subtitle,
+headerbar subtitle {
+  color: @fg_secondary;
+  font-size: smaller;
+}
+
+headerbar button {
+  min-height: 24px;
+  padding: 4px 8px;
 }
 
 /* Treeview / list views (file lists, settings lists) */
 treeview,
 treeview.view,
-.view {
-  background-color: alpha(@surface0, 0.55);
-  color: @text;
+.view,
+list,
+listbox {
+  background-color: @bg_base;
+  color: @fg_primary;
+}
+
+list:backdrop,
+listbox:backdrop,
+.view:backdrop {
+  background-color: @bg_base;
+  color: @fg_primary;
+}
+
+list row,
+listbox row {
+  background-color: transparent;
+  background-image: none;
+  border-radius: 10px;
+  padding: 6px 8px;
+}
+
+list row:hover,
+listbox row:hover {
+  background-color: @ink;
+}
+
+treeview.view:hover,
+.view:hover {
+  background-color: @ink;
 }
 
 treeview:selected,
 treeview.view:selected,
-.view:selected {
-  background-color: alpha(@lavender, 0.45);
-  color: @text;
+.view:selected,
+row:selected,
+list row:selected,
+listbox row:selected {
+  background-color: alpha(@accent, 0.14);
+  color: @fg_primary;
 }
 
 treeview:selected:focus,
 treeview.view:selected:focus,
 .view:selected:focus {
-  background-color: alpha(@lavender, 0.55);
-  color: @text;
+  background-color: alpha(@accent, 0.18);
+  color: @fg_primary;
 }
 
 /* Sidebar / places pane */
 .sidebar,
 .sidebar .view,
 .sidebar treeview {
-  background-color: alpha(@surface0, 0.55);
-  color: @text;
+  background-color: @bg_elevated;
+  color: @fg_primary;
+  border-right: 1px solid alpha(@fg_primary, 0.06);
+}
+
+.sidebar row,
+.sidebar list row {
+  border-radius: 10px;
+  padding: 6px 8px;
+}
+
+.sidebar row:hover {
+  background-color: @ink;
+}
+
+.sidebar row:selected {
+  background-color: alpha(@accent, 0.12);
+  color: @fg_primary;
 }
 
 /* Notebook / tabs */
 notebook {
-  background-color: alpha(@surface0, 0.50);
+  background-color: @bg_base;
 }
 
-notebook header {
-  background-color: alpha(@surface0, 0.45);
+notebook > header {
+  background-color: @bg_elevated;
+  border-bottom: 1px solid alpha(@fg_primary, 0.10);
 }
 
-notebook tab {
-  background-color: alpha(@surface1, 0.30);
-  color: @subtext1;
+notebook > header tab {
+  background-color: transparent;
+  color: @fg_secondary;
+  border: none;
+  border-radius: 8px 8px 0 0;
+  box-shadow: none;
   padding: 6px 12px;
 }
 
-notebook tab:checked {
-  background-color: alpha(@lavender, 0.35);
-  color: @text;
+notebook > header tab:hover {
+  color: @fg_primary;
+  background-color: alpha(@ink, 0.80);
+}
+
+notebook > header tab:checked {
+  background-color: alpha(@accent, 0.10);
+  color: @fg_primary;
+  box-shadow: inset 0 -2px 0 @accent;
+}
+
+notebook > header.top > tabs > tab:hover {
+  box-shadow: inset 0 -2px 0 alpha(@fg_primary, 0.10);
+}
+notebook > header.top > tabs > tab:checked {
+  box-shadow: inset 0 -2px 0 @accent;
+}
+notebook > header.bottom > tabs > tab:hover {
+  box-shadow: inset 0 2px 0 alpha(@fg_primary, 0.10);
+}
+notebook > header.bottom > tabs > tab:checked {
+  box-shadow: inset 0 2px 0 @accent;
+}
+notebook > header.left > tabs > tab:hover {
+  box-shadow: inset -2px 0 0 alpha(@fg_primary, 0.10);
+}
+notebook > header.left > tabs > tab:checked {
+  box-shadow: inset -2px 0 0 @accent;
+}
+notebook > header.right > tabs > tab:hover {
+  box-shadow: inset 2px 0 0 alpha(@fg_primary, 0.10);
+}
+notebook > header.right > tabs > tab:checked {
+  box-shadow: inset 2px 0 0 @accent;
+}
+
+notebook > header tab:backdrop,
+notebook > header tab:backdrop:checked {
+  color: @fg_secondary;
 }
 
 /* Toolbars and menubars */
 toolbar,
 menubar {
-  background-color: alpha(@surface0, 0.55);
-  color: @text;
+  background-color: @bg_elevated;
+  background-image: none;
+  color: @fg_primary;
+  border-bottom: 1px solid alpha(@fg_primary, 0.06);
+  padding: 2px;
+}
+
+menubar > menuitem {
+  color: @fg_secondary;
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+menubar > menuitem:hover {
+  color: @fg_primary;
+  background-color: @ink;
+  box-shadow: none;
+}
+
+menubar > menuitem:disabled {
+  color: @fg_muted;
+  box-shadow: none;
 }
 
 /* ── Thunar: location bar density ──
  * Two things stack up in that one row: Thunar hard-codes its toolbar images to
- * GTK_ICON_SIZE_LARGE_TOOLBAR (thunar-window.c:6742; the "small icons" pref only
- * drops to 16px), so the GDK_SCALE=2 wrapper asks for 48px assets, and Adwaita's
- * entry/button min-height (32 CSS px) is doubled to 64px as well - that tallest
- * child is what actually dictates the bar height. Both are trimmed here, scoped
- * to Thunar's own window style class ("thunar", thunar-window.c:1019), so every
- * other GTK3 app keeps the roomier buttons and eww is untouched (theme priority).
- * px on purpose: the wrapper's GDK_DPI_SCALE=0.5 halves the pt conversion, so pt
- * numbers here would not mean what they do elsewhere in this file. */
+ * GTK_ICON_SIZE_LARGE_TOOLBAR, so the GDK_SCALE=2 wrapper asks for 48px assets,
+ * and Adwaita's entry/button min-height (32 CSS px) is doubled to 64px as well
+ * - that tallest child is what actually dictates the bar height. Both are
+ * trimmed here, scoped to Thunar's own window style class ("thunar"), so every
+ * other GTK3 app keeps the roomier buttons and eww is untouched (theme
+ * priority). px on purpose: the wrapper's GDK_DPI_SCALE=0.5 halves the pt
+ * conversion, so pt numbers here would not mean what they do elsewhere. */
 window.thunar toolbar {
   padding: 0;
   min-height: 0;
@@ -215,35 +437,386 @@ window.thunar toolbar entry {
   padding: 2px 6px;
 }
 
-/* Entries / inputs */
-entry {
-  background-color: alpha(@surface0, 0.55);
-  color: @text;
-  border: 1px solid alpha(@text, 0.12);
+/* Entries / inputs — flat ink field, accent only on focus */
+entry,
+spinbutton,
+searchentry {
+  background-color: @ink;
+  background-image: none;
+  color: @fg_primary;
+  border: 1px solid alpha(@fg_primary, 0.10);
   border-radius: 8px;
+  box-shadow: none;
   padding: 6px 10px;
+  min-height: 24px;
 }
 
-entry:focus {
-  border-color: alpha(@lavender, 0.60);
+entry:hover,
+spinbutton:hover {
+  border-color: alpha(@fg_primary, 0.16);
 }
 
-/* Buttons */
+entry:focus,
+spinbutton:focus,
+treeview:focus {
+  background-image: none;
+  border-color: alpha(@accent, 0.55);
+  box-shadow: inset 0 0 0 1px alpha(@accent, 0.15);
+}
+
+entry:disabled,
+spinbutton:disabled {
+  background-color: @bg_elevated;
+  color: @fg_muted;
+}
+
+entry:backdrop,
+spinbutton:backdrop {
+  background-color: @ink;
+  border-color: alpha(@fg_primary, 0.10);
+  color: @fg_primary;
+  box-shadow: none;
+}
+
+entry:backdrop:disabled,
+spinbutton:backdrop:disabled {
+  background-color: @bg_elevated;
+  color: @fg_muted;
+}
+
+entry selection,
+textview selection,
+label selection,
+selection {
+  background-color: alpha(@accent, 0.28);
+  color: @fg_primary;
+}
+
+entry placeholder,
+entry .placeholder {
+  color: @fg_muted;
+}
+
+/* Buttons — 8px radii, ink fill, subtle hairline */
 button {
-  background-color: alpha(@surface1, 0.40);
-  color: @text;
-  border: 1px solid alpha(@text, 0.12);
+  background-color: @ink;
+  background-image: none;
+  color: @fg_primary;
+  border: 1px solid alpha(@fg_primary, 0.10);
   border-radius: 8px;
+  box-shadow: none;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
   padding: 6px 12px;
+  min-height: 24px;
 }
 
 button:hover {
-  background-color: alpha(@surface1, 0.60);
+  background-color: @ink_strong;
+  background-image: none;
+  border-color: alpha(@fg_primary, 0.16);
 }
 
 button:active,
 button:checked {
-  background-color: alpha(@lavender, 0.40);
+  background-color: alpha(@accent, 0.14);
+  background-image: none;
+  border-color: alpha(@accent, 0.55);
+  color: @fg_primary;
+}
+
+button:focus {
+  background-image: none;
+  border-color: alpha(@accent, 0.55);
+  box-shadow: inset 0 0 0 1px alpha(@accent, 0.20);
+}
+
+button:disabled {
+  background-color: @bg_elevated;
+  background-image: none;
+  border-color: alpha(@fg_primary, 0.06);
+  color: @fg_muted;
+}
+
+button:backdrop {
+  background-color: @ink;
+  background-image: none;
+  border-color: alpha(@fg_primary, 0.10);
+  color: @fg_secondary;
+  box-shadow: none;
+}
+
+button:backdrop:active,
+button:backdrop:checked {
+  background-color: alpha(@accent, 0.14);
+  background-image: none;
+  border-color: alpha(@accent, 0.55);
+  color: @fg_primary;
+}
+
+button:backdrop:disabled {
+  background-color: @bg_elevated;
+  background-image: none;
+  border-color: alpha(@fg_primary, 0.06);
+  color: @fg_muted;
+}
+
+button.flat,
+button.flat:hover,
+button.flat:active,
+button.flat:checked {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+button.flat:hover {
+  background-color: @ink;
+}
+
+button.suggested-action {
+  background-color: @ink_strong;
+  background-image: none;
+  border-color: alpha(@accent, 0.55);
+  color: @fg_primary;
+  text-shadow: none;
+}
+
+button.suggested-action:hover {
+  background-color: alpha(@accent, 0.14);
+  background-image: none;
+  border-color: alpha(@accent, 0.70);
+  color: @fg_primary;
+  text-shadow: none;
+}
+
+button.suggested-action:active,
+button.suggested-action:checked {
+  background-color: alpha(@accent, 0.20);
+  background-image: none;
+  border-color: alpha(@accent, 0.70);
+  color: @fg_primary;
+}
+
+button.suggested-action:backdrop {
+  background-color: @ink_strong;
+  background-image: none;
+  border-color: alpha(@accent, 0.55);
+  color: @fg_primary;
+}
+
+button.destructive-action {
+  background-color: alpha(@error, 0.14);
+  background-image: none;
+  border-color: alpha(@error, 0.55);
+  color: @fg_primary;
+  text-shadow: none;
+}
+
+button.destructive-action:hover {
+  background-color: alpha(@error, 0.24);
+  background-image: none;
+  border-color: alpha(@error, 0.70);
+  color: @fg_primary;
+  text-shadow: none;
+}
+
+button.destructive-action:active,
+button.destructive-action:checked {
+  background-color: alpha(@error, 0.30);
+  background-image: none;
+  border-color: alpha(@error, 0.70);
+  color: @fg_primary;
+}
+
+button.destructive-action:backdrop {
+  background-color: alpha(@error, 0.14);
+  background-image: none;
+  border-color: alpha(@error, 0.55);
+  color: @fg_primary;
+}
+
+/* Switch — full-pill track, accent when on */
+switch {
+  background-color: @ink;
+  background-image: none;
+  border: 1px solid alpha(@fg_primary, 0.12);
+  border-radius: 999px;
+  box-shadow: none;
+  padding: 2px;
+  min-width: 44px;
+  min-height: 24px;
+}
+
+switch:checked {
+  background-color: @accent;
+  background-image: none;
+  border-color: @accent;
+}
+
+switch:disabled {
+  background-color: @bg_elevated;
+  background-image: none;
+  border-color: alpha(@fg_primary, 0.06);
+}
+
+switch:backdrop {
+  background-color: @ink;
+  background-image: none;
+  border-color: alpha(@fg_primary, 0.12);
+}
+
+switch:backdrop:checked {
+  background-color: @accent;
+  background-image: none;
+  border-color: @accent;
+}
+
+switch:backdrop:disabled {
+  background-color: @bg_elevated;
+  background-image: none;
+  border-color: alpha(@fg_primary, 0.06);
+}
+
+switch slider {
+  background-color: @fg_primary;
+  background-image: none;
+  border: none;
+  border-radius: 999px;
+  box-shadow: none;
+  min-width: 20px;
+  min-height: 20px;
+}
+
+switch:hover slider {
+  background-color: @fg_primary;
+  background-image: none;
+}
+
+switch:checked slider,
+switch:checked:hover slider {
+  background-color: @ink_text;
+  background-image: none;
+}
+
+switch:backdrop slider,
+switch:disabled slider,
+switch:backdrop:disabled slider {
+  background-color: @fg_primary;
+  background-image: none;
+  box-shadow: none;
+}
+
+switch:backdrop:checked slider {
+  background-color: @ink_text;
+  background-image: none;
+}
+
+/* Check / radio */
+check,
+radio {
+  background-color: @ink;
+  background-image: none;
+  border: 1px solid alpha(@fg_primary, 0.18);
+  border-radius: 6px;
+  box-shadow: none;
+  color: @fg_primary;
+  min-width: 16px;
+  min-height: 16px;
+}
+
+radio {
+  border-radius: 999px;
+}
+
+check:hover,
+radio:hover {
+  background-color: @ink_strong;
+  background-image: none;
+  border-color: alpha(@fg_primary, 0.24);
+}
+
+check:checked,
+radio:checked {
+  background-color: @accent;
+  background-image: none;
+  border-color: @accent;
+  color: @ink_text;
+}
+
+check:checked:hover,
+radio:checked:hover {
+  background-color: @accent_bright;
+  background-image: none;
+  border-color: @accent_bright;
+  color: @ink_text;
+}
+
+check:indeterminate,
+radio:indeterminate {
+  background-color: @accent;
+  background-image: none;
+  border-color: @accent;
+  color: @ink_text;
+}
+
+check:disabled,
+radio:disabled,
+check:backdrop,
+radio:backdrop,
+check:backdrop:disabled,
+radio:backdrop:disabled {
+  background-color: @bg_elevated;
+  background-image: none;
+  border-color: alpha(@fg_primary, 0.06);
+  color: @fg_muted;
+  box-shadow: none;
+}
+
+check:checked:backdrop,
+radio:checked:backdrop,
+check:checked:disabled,
+radio:checked:disabled {
+  background-color: alpha(@accent, 0.55);
+  background-image: none;
+  border-color: alpha(@accent, 0.55);
+  color: @ink_text;
+}
+
+check:backdrop,
+radio:backdrop {
+  transition: 200ms ease-out;
+}
+
+/* Scrollbars — slim pill handles, no trough noise */
+scrollbar {
+  background-color: transparent;
+  border: none;
+}
+
+scrollbar slider {
+  background-color: alpha(@fg_primary, 0.18);
+  border: none;
+  border-radius: 999px;
+  min-width: 6px;
+  min-height: 6px;
+}
+
+scrollbar slider:hover {
+  background-color: alpha(@fg_primary, 0.32);
+}
+
+scrollbar slider:active {
+  background-color: alpha(@accent, 0.55);
+}
+
+scrollbar slider:backdrop {
+  background-color: alpha(@fg_primary, 0.12);
+}
+
+scrollbar slider:disabled {
+  background-color: transparent;
 }
 
 /* Scrolled windows / viewports */
@@ -251,9 +824,34 @@ scrolledwindow {
   background-color: transparent;
 }
 
+viewport {
+  background-color: transparent;
+}
+
 /* General separators */
 separator {
-  background-color: alpha(@text, 0.08);
+  background-color: alpha(@fg_primary, 0.06);
+  min-height: 1px;
+  min-width: 1px;
+}
+
+frame > border {
+  border: 1px solid alpha(@fg_primary, 0.10);
+  border-radius: 12px;
+}
+
+/* Progress */
+progressbar trough {
+  background-color: @ink;
+  border: none;
+  border-radius: 999px;
+  min-height: 6px;
+}
+
+progressbar progress {
+  background-color: @accent;
+  border: none;
+  border-radius: 999px;
 }
 
 /* ── LightDM GTK Greeter — 门籍签 (login ticket) v2 ─────────────────
@@ -271,7 +869,7 @@ separator {
  *                                          password_entry carry the
  *                                          runtime NAME "prompt_entry" —
  *                                          the glade ids never match CSS
- *     #greeter_infobar > #message_label    the 赭石 error stone-bar
+ *     #greeter_infobar > #message_label    the 陶红 error stone-bar
  *     #buttonbox_frame > box2 > #cancel_button + #login_button
  *   #power_window                          shutdown/restart confirm
  *
@@ -301,23 +899,23 @@ separator {
 #panel_window menubar > menuitem {
   background: none;
   background-image: none;
-  color: alpha(@subtext0, 0.66);
+  color: alpha(@fg_secondary, 0.66);
   font-size: 13px;
   padding: 6px 10px;
 }
 #panel_window menubar > menuitem:hover {
-  background-color: alpha(@surface1, 0.30);
-  color: @text;
+  background-color: alpha(@ink_strong, 0.30);
+  color: @fg_primary;
 }
 
-/* the ticket body — L2 silk 0.65 + tianqing hairline + a breath of top light */
+/* the ticket body — popup glass 0.86 + neutral hairline + a breath of top light */
 #login_window,
 #power_window {
-  border: 1px solid alpha(@lavender, 0.35);
-  border-radius: 5px;
-  background-color: alpha(@base, 0.65);
+  border: 1px solid alpha(@fg_primary, 0.10);
+  border-radius: 14px;
+  background-color: alpha(@bg_base, 0.86);
   box-shadow: none;
-  color: @text;
+  color: @fg_primary;
 }
 
 /* top light sheen — ISOLATED rule: GTK3 drops the rest of a rule block
@@ -325,12 +923,12 @@ separator {
  * box-shadow reset that kills Adwaita's .keycap inset slab (S8.10) */
 #login_window,
 #power_window {
-  background-image: linear-gradient(to bottom, alpha(@text, 0.05), transparent 28px);
+  background-image: linear-gradient(to bottom, alpha(@fg_primary, 0.06), transparent 28px);
 }
 
 /* 乌丝栏 — left ruling, spans the whole ticket height */
 #login_window #login_box {
-  border-left: 2px solid alpha(@lavender, 0.40);
+  border-left: 2px solid alpha(@accent, 0.55);
 }
 
 /* kill the GtkFrame groove (gotcha 4) */
@@ -364,15 +962,15 @@ separator {
   box-shadow: none;
   border-radius: 0;
   padding: 0 0 2px 0;
-  color: @text;
+  color: @fg_primary;
   font-size: 20px;
   font-weight: bold;
 }
 #login_window #user_combobox arrow {
-  color: alpha(@lavender, 0.80);
+  color: alpha(@accent, 0.80);
 }
 
-/* 口令 fill-line — a single tianqing underline, no box.
+/* 口令 fill-line — a single celadon underline, no box.
  * outer width 300 = min-width 296 + 2px+2px side padding; the plaque is
  * 298 + 1px+1px border = 300, so both rows prop the ticket and align */
 #login_window #prompt_entry {
@@ -380,44 +978,44 @@ separator {
   background: none;
   background-image: none;
   border: none;
-  border-bottom: 2px solid alpha(@lavender, 0.50);
+  border-bottom: 2px solid alpha(@accent, 0.50);
   border-radius: 0;
   box-shadow: none;
-  color: @text;
-  caret-color: @lavender;
+  color: @fg_primary;
+  caret-color: @accent;
   padding: 8px 2px;
   font-size: 18px;
 }
 
 #login_window #prompt_entry:focus {
-  border-bottom-color: alpha(@lavender, 0.92);
+  border-bottom-color: alpha(@accent_bright, 0.92);
   box-shadow: none;
 }
 #login_window #prompt_entry selection {
-  background-color: alpha(@lavender, 0.35);
-  color: @text;
+  background-color: alpha(@accent, 0.35);
+  color: @fg_primary;
 }
 
 /* avatar, if ever shown — square seal frame, not a circle */
 #login_window #user_image_border {
-  border: 1px solid alpha(@lavender, 0.35);
-  border-radius: 3px;
+  border: 1px solid alpha(@accent, 0.55);
+  border-radius: 6px;
   background: none;
   box-shadow: none;
   padding: 0;
 }
 
-/* error stone-bar — the only element that tints on auth failure */
+/* error stone-bar — the only element that tints on auth failure (陶红 error) */
 #login_window #greeter_infobar {
   border: none;
-  border-radius: 3px;
-  background-color: alpha(@seal, 0.14);
+  border-radius: 8px;
+  background-color: alpha(@error, 0.14);
   background-image: none;
   box-shadow: none;
   margin: 8px 24px 0 24px;
 }
 #login_window #greeter_infobar label {
-  color: @seal;
+  color: @error;
   font-size: 13px;
 }
 
@@ -446,33 +1044,33 @@ separator {
 /* block plaque — min-width props the ticket; entry (hexpand) stretches
  * to the same 24-inset row, so the plaque and the fill-line align */
 #login_window #login_button {
-  background-color: alpha(@lavender, 0.12);
+  background-color: alpha(@accent, 0.12);
   background-image: none;
-  border: 1px solid alpha(@lavender, 0.45);
-  border-radius: 4px;
+  border: 1px solid alpha(@accent, 0.55);
+  border-radius: 8px;
   box-shadow: none;
-  color: @text;
+  color: @fg_primary;
   font-size: 16px;
   font-weight: bold;
   padding: 10px 0;
   min-width: 298px;
 }
 #login_window #login_button:hover {
-  background-color: alpha(@lavender, 0.24);
-  border-color: alpha(@lavender, 0.70);
-  color: @text;
+  background-color: alpha(@accent, 0.20);
+  border-color: alpha(@accent_bright, 0.70);
+  color: @fg_primary;
 }
 #login_window #login_button:active {
-  background-color: alpha(@lavender, 0.32);
-  border-color: alpha(@lavender, 0.85);
+  background-color: alpha(@accent, 0.28);
+  border-color: alpha(@accent_bright, 0.85);
 }
 #login_window #login_button:focus,
 #login_window #login_button.default {
-  background-color: alpha(@lavender, 0.16);
+  background-color: alpha(@accent, 0.16);
   background-image: none;
-  border-color: alpha(@lavender, 0.55);
+  border-color: alpha(@accent, 0.70);
   box-shadow: none;
-  color: @text;
+  color: @fg_primary;
 }
 
 /* power dialog mirrors the ticket */
@@ -483,20 +1081,27 @@ separator {
   padding: 6px 28px 20px 24px;
 }
 #power_window #power_ok_button {
-  background-color: alpha(@seal, 0.12);
-  border: 1px solid alpha(@seal, 0.45);
-  border-radius: 4px;
+  background-color: alpha(@error, 0.14);
+  background-image: none;
+  border: 1px solid alpha(@error, 0.55);
+  border-radius: 8px;
   box-shadow: none;
-  color: @text;
+  color: @fg_primary;
   padding: 8px 24px;
+}
+#power_window #power_ok_button:hover {
+  background-color: alpha(@error, 0.24);
+  border-color: alpha(@error, 0.70);
 }
 #power_window #power_cancel_button {
   background: none;
+  background-image: none;
   border: none;
   box-shadow: none;
-  color: alpha(@subtext0, 0.85);
+  color: alpha(@fg_secondary, 0.85);
+  padding: 8px 16px;
 }
 #power_window #power_cancel_button:hover {
   background: none;
-  color: @text;
+  color: @fg_primary;
 }

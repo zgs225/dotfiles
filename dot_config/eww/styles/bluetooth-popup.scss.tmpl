@@ -1,23 +1,59 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ BLUETOOTH POPUP ============================================================ */
-.bt-device { padding: 10px 12px; border-radius: $radius; border-left: 2px solid transparent; transition: all 120ms; }
-.bt-device:hover { background-color: rgba($surface1, 0.40); border-left-color: $accent; }
-.bt-device.connected { background-color: rgba($surface1, 0.36); }
-.bt-dev-icon { font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px; color: $subtext0; }
-.bt-device.connected .bt-dev-icon { color: $blue; }
-.bt-dev-name { color: $text; font-size: {{ mulf $eww.popupFontSize 0.86 | int }}px; }
-.bt-device.stale .bt-dev-icon { color: $peach; }
+.bt-device {
+  padding: 10px 12px;
+  border-radius: $radius-md;
+  margin: 3px 0;
+  @include glass-card;
+  @include transition-fast;
+}
+.bt-device:hover { background-color: rgba($ink-strong, 0.55); }
+.bt-device.connected {
+  @include glass-accent;
+}
+.bt-dev-icon {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px;
+  color: $fg-secondary;
+  @include transition-fast;
+}
+.bt-device.connected .bt-dev-icon { color: $accent; }
+.bt-dev-name {
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+}
+.bt-device.stale .bt-dev-icon { color: $ochre; }
 
-.bt-act { padding: 6px; border-radius: $radius; transition: all 120ms; }
-.bt-act:hover { background-color: rgba($surface1, 0.52); }
-.bt-act-icon { font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 0.84 | int }}px; color: $subtext0; }
-.bt-act:hover .bt-act-icon { color: $text; }
-.bt-danger:hover .bt-act-icon { color: $red; }
+.bt-act {
+  padding: 6px;
+  border-radius: $radius-sm;
+  @include transition-fast;
+}
+.bt-act:hover { background-color: rgba($fg-primary, 0.06); }
+.bt-act-icon {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 0.84 | int }}px;
+  color: $fg-secondary;
+  @include transition-fast;
+}
+.bt-act:hover .bt-act-icon { color: $fg-primary; }
+.bt-danger:hover .bt-act-icon { color: $error; }
 
-.bt-battery { color: $green; font-size: {{ mulf $eww.popupFontSize 0.76 | int }}px; }
+.bt-battery {
+  color: $success;
+  font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px;
+}
 
-.bt-hint { color: $overlay0; font-size: {{ mulf $eww.popupFontSize 0.82 | int }}px; padding: 8px; }
-.bt-notice { color: $yellow; font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px; padding: 6px 8px 0 8px; }
+.bt-hint {
+  color: $fg-muted;
+  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  padding: 8px;
+}
+.bt-notice {
+  color: $warn;
+  font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px;
+  padding: 6px 8px 0 8px;
+}
 .bt-scroll-wrap { padding: 0; }
-.bt-discoverable-row.on .row-icon { color: $blue; }
+.bt-discoverable-row.on .row-icon { color: $accent; }

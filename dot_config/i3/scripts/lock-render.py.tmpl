@@ -30,9 +30,10 @@ QUERY_MON_RE = re.compile(
        the vertical-text `step` values are font-metric advances, not geometry, and
        the <=3px items (seal char gap, corner radius 3, -2 nudge) are hairlines. */}}{{- $s := includeTemplate "scale" . | fromJson }}
 
+BG_BASE = "{{ .colors.bg_base }}"
 FG_PRIMARY = "{{ .colors.fg_primary }}"
 FG_SECONDARY = "{{ .colors.fg_secondary }}"
-SEAL_COLOR = "{{ .colors.error }}"
+SEAL_COLOR = "{{ .colors.ochre }}"
 INK_TEXT = "{{ .colors.ink_text }}"
 INK_TEXT_DIM = "{{ .colors.ink_text_dim }}"
 SEAL_FONT = "Chong Xi Small Seal 22"
@@ -316,7 +317,7 @@ def build_base_canvas(src, mons, dst):
     monitor bounding box) or the uncovered area shows i3lock's gray background.
     """
     minx, miny, vw, vh = canvas_size(mons)
-    args = ["magick", "-size", f"{vw}x{vh}", "xc:#1a1a1e", "-depth", "8"]
+    args = ["magick", "-size", f"{vw}x{vh}", f"xc:{BG_BASE}", "-depth", "8"]
     for m in mons:
         args += [
             "(", str(src),
@@ -368,7 +369,7 @@ def ensure_base():
         else:
             _, _, vw, vh = canvas_size(mons)
             subprocess.run(
-                ["magick", "-size", f"{vw}x{vh}", "xc:#1a1a1e", str(tmp)],
+                ["magick", "-size", f"{vw}x{vh}", f"xc:{BG_BASE}", str(tmp)],
                 check=True, capture_output=True,
             )
         os.replace(tmp, base)

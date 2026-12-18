@@ -1,0 +1,86 @@
+-- Song Modern (墨青极简 / Ink & Celadon 2.0) — single source of truth.
+-- Rendered by chezmoi from .chezmoi.yaml.tmpl data.colors; consumed by
+-- WezTerm (colors/custom.lua, events/*, config/appearance.lua) and mirrored
+-- in dot_tmux.conf.local.tmpl / nvim's lua/themes/song-modern.lua.
+-- Do not hardcode palette values in other WezTerm files.
+
+local tokens = {
+   bg_base = '{{ .colors.bg_base }}',
+   bg_elevated = '{{ .colors.bg_elevated }}',
+   ink = '{{ .colors.ink }}',
+   ink_strong = '{{ .colors.ink_strong }}',
+   fg_primary = '{{ .colors.fg_primary }}',
+   fg_secondary = '{{ .colors.fg_secondary }}',
+   fg_muted = '{{ .colors.fg_muted }}',
+   accent = '{{ .colors.accent }}',
+   accent_bright = '{{ .colors.accent_bright }}',
+   seal = '{{ .colors.seal }}',
+   warn = '{{ .colors.warn }}',
+   error = '{{ .colors.error }}',
+   success = '{{ .colors.success }}',
+   ochre = '{{ .colors.ochre }}',
+   ink_text = '{{ .colors.ink_text }}',
+   ink_text_dim = '{{ .colors.ink_text_dim }}',
+}
+
+-- Muted 16-color ANSI foundation (git / ls / less inherit this). Semantic
+-- anchors are tokens; the remaining hues are low-saturation companions kept
+-- in the ink/celadon family (no blue-purple accent, no neon).
+local palette = {
+   background = tokens.bg_base,
+   foreground = tokens.fg_primary,
+   cursor_bg = tokens.accent,
+   cursor_border = tokens.accent,
+   cursor_fg = tokens.bg_base, -- text under block cursor
+   selection_bg = tokens.ink_strong,
+   selection_fg = tokens.fg_primary,
+   split = tokens.ink,
+   visual_bell = tokens.warn,
+   scrollbar_thumb = tokens.ink_strong,
+   compose_cursor = tokens.accent_bright,
+
+   black = tokens.bg_elevated,
+   red = tokens.error,
+   green = tokens.success,
+   yellow = tokens.warn,
+   blue = '#86a9c4',
+   magenta = '#b59bc4',
+   cyan = tokens.accent,
+   white = '#c7c8c2',
+
+   bright_black = tokens.fg_muted,
+   bright_red = '#d97c65',
+   bright_green = '#a3cea3',
+   bright_yellow = '#e3b656',
+   bright_blue = '#9dbbd1',
+   bright_magenta = '#c8b2d4',
+   bright_cyan = tokens.accent_bright,
+   bright_white = tokens.fg_primary,
+}
+
+palette.ansi = {
+   palette.black,
+   palette.red,
+   palette.green,
+   palette.yellow,
+   palette.blue,
+   palette.magenta,
+   palette.cyan,
+   palette.white,
+}
+
+palette.brights = {
+   palette.bright_black,
+   palette.bright_red,
+   palette.bright_green,
+   palette.bright_yellow,
+   palette.bright_blue,
+   palette.bright_magenta,
+   palette.bright_cyan,
+   palette.bright_white,
+}
+
+return {
+   tokens = tokens,
+   palette = palette,
+}

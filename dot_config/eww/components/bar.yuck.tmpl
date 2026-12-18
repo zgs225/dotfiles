@@ -12,93 +12,94 @@
     :height "{{ $eww.barHeight }}px"
     :anchor "top left")
 
-  (centerbox :class "bar-inner" :orientation "h" :valign "fill" :vexpand true
+  (box :class "bar-root" :orientation "h" :halign "fill" :valign "fill" :space-evenly false
+    (centerbox :class "bar-shell" :orientation "h" :halign "fill" :valign "fill" :hexpand true :vexpand true
 
-    ;; ── Left: app grid + workspace seals ──
-    (box :class "bar-group" :halign "start" :valign "center" :space-evenly false :spacing 8
-      (button :class "module-btn app-grid" :valign "center"
-        :onclick "~/.config/eww/scripts/open-popup.sh profile-card"
-        (label :text "󰀻" :class "module-icon"))
-      (eventbox :class "workspaces-container"
-        :valign "center"
-        :onscroll "if [ {} = up ]; then i3-msg workspace prev; else i3-msg workspace next; fi"
-        (literal :content "${workspaces}")))
+      ;; ── Left: app-grid lead cap (flush with the bar) + one quiet workspace rail ──
+      (box :class "bar-left" :halign "start" :valign "fill" :space-evenly false :spacing 0
+        (button :class "module-btn bar-lead" :valign "fill"
+          :onclick "~/.config/eww/scripts/open-popup.sh profile-card"
+          (label :text "󰀻" :class "module-icon"))
+        (box :class "bar-left-divider" :valign "fill")
+        (box :class "bar-track" :valign "center" :space-evenly false :spacing 6
+          (eventbox :class "workspaces-container"
+            :valign "center"
+            :onscroll "if [ {} = up ]; then i3-msg workspace prev; else i3-msg workspace next; fi"
+            (literal :content "${workspaces}"))))
 
-    ;; ── Center: empty ──
-    (box)
+      ;; ── Center: empty ──
+      (box)
 
-    ;; ── Right: tray · wifi · battery · updates · cc · time · bell ──
-    (box :class "bar-group" :halign "end" :valign "center" :space-evenly false :spacing 8
+      ;; ── Right: tray · status cluster · clock · bell ──
+      (box :class "bar-group" :halign "end" :valign "center" :space-evenly false :spacing 4
 
-      (systray :class "bar-tray" :icon-size {{ $eww.iconSize }} :spacing {{ $eww.trayGap }} :valign "center")
+        (systray :class "bar-tray" :icon-size {{ $eww.iconSize }} :spacing {{ $eww.trayGap }} :valign "center")
 
-      (label :text "·" :class "bar-sep" :valign "center")
+        ;; recording indicator (screenrecord.sh driven, visible only while capturing)
+        (button :class "module-btn rec-indicator" :valign "center"
+          :visible "${screen_recording == 'true'}"
+          :onclick "~/.config/i3/scripts/screenrecord.sh __ui_stop"
+          (box :orientation "h" :spacing 6 :valign "center" :space-evenly false
+            (box :class "rec-dot" :valign "center")
+            (label :text "${screen_rec_elapsed}" :class "rec-time")))
 
-      ;; recording indicator (screenrecord.sh driven, visible only while capturing)
-      (button :class "module-btn rec-indicator" :valign "center"
-        :visible "${screen_recording == 'true'}"
-        :onclick "~/.config/i3/scripts/screenrecord.sh __ui_stop"
-        (box :orientation "h" :spacing 6 :valign "center" :space-evenly false
-          (box :class "rec-dot" :valign "center")
-          (label :text "${screen_rec_elapsed}" :class "rec-time")))
+        (button :class "module-btn net-btn" :valign "center"
+          :onclick "~/.config/eww/scripts/open-popup.sh network-popup"
+          (label :text "${network_status.icon}" :class "module-icon"))
 
-      (button :class "module-btn net-btn" :valign "center"
-        :onclick "~/.config/eww/scripts/open-popup.sh network-popup"
-        (label :text "${network_status.icon}" :class "module-icon"))
+        (button :class "module-btn battery-btn" :valign "center"
+          :onclick "~/.config/eww/scripts/open-popup.sh power-popup"
+          (box :orientation "h" :spacing 6 :valign "center" :space-evenly false
+            (label :text "${battery_icon}"
+              :class "module-icon${battery_charging ? '' : (battery_percent < 15 ? ' bat-low' : '')}")
+            (label :text "${battery_percent}%" :class "battery-pct")))
 
-      (button :class "module-btn battery-btn" :valign "center"
-        :onclick "~/.config/eww/scripts/open-popup.sh power-popup"
-        (box :orientation "h" :spacing 6 :valign "center" :space-evenly false
-          (label :text "${battery_icon}"
-            :class "module-icon${battery_charging ? '' : (battery_percent < 15 ? ' bat-low' : '')}")
-          (label :text "${battery_percent}%" :class "battery-pct")))
+        (button :class "module-btn" :valign "center"
+          :onclick "~/.config/eww/scripts/open-popup.sh updates-popup"
+          (box :class "update-icon-wrap" :halign "center" :valign "center"
+            (overlay
+              (label :text "󰚰" :class "module-icon update-icon")
+              (box
+                :class "update-badge"
+                :halign "end" :valign "start"
+                :visible "${updates.total > 0}"))))
 
-      (button :class "module-btn" :valign "center"
-        :onclick "~/.config/eww/scripts/open-popup.sh updates-popup"
-        (box :class "update-icon-wrap" :halign "center" :valign "center"
-          (overlay
-            (label :text "󰚰" :class "module-icon update-icon")
-            (box
-              :class "update-badge"
-              :halign "end" :valign "start"
-              :visible "${updates.total > 0}"))))
+        (button :class "module-btn storage-btn" :valign "center"
+          :visible "${storage_count > 0}"
+          :onclick "~/.config/eww/scripts/open-popup.sh storage-popup"
+          (box :class "storage-icon-wrap" :halign "center" :valign "center"
+            (overlay
+              (label :text "${storage_icon}" :class "module-icon storage-icon")
+              (box
+                :class "storage-badge"
+                :halign "end" :valign "start"
+                :visible "${storage_count > 1}"))))
 
-      (button :class "module-btn storage-btn" :valign "center"
-        :visible "${storage_count > 0}"
-        :onclick "~/.config/eww/scripts/open-popup.sh storage-popup"
-        (box :class "storage-icon-wrap" :halign "center" :valign "center"
-          (overlay
-            (label :text "${storage_icon}" :class "module-icon storage-icon")
-            (box
-              :class "storage-badge"
-              :halign "end" :valign "start"
-              :visible "${storage_count > 1}"))))
+        ;; keep-awake indicator（常亮，always visible）。字形即状态，不显示任何文字：
+        ;; zz = 关，实心杯 = 无限期，空心杯 = 定时（倒计时只在 rofi 菜单里看）。
+        (button :class "module-btn keepawake-btn" :valign "center"
+          :onclick "~/.config/eww/scripts/toggle-keepawake.sh toggle"
+          :onrightclick "~/.config/eww/scripts/toggle-keepawake.sh menu"
+          (label :text "${keepawake.icon}" :class "module-icon"))
 
-      ;; keep-awake indicator（常亮，always visible）。字形即状态，不显示任何文字：
-      ;; zz = 关，实心杯 = 无限期，空心杯 = 定时（倒计时只在 rofi 菜单里看）。
-      (button :class "module-btn keepawake-btn" :valign "center"
-        :onclick "~/.config/eww/scripts/toggle-keepawake.sh toggle"
-        :onrightclick "~/.config/eww/scripts/toggle-keepawake.sh menu"
-        (label :text "${keepawake.icon}" :class "module-icon"))
+        (button :class "module-btn" :valign "center"
+          :onclick "~/.config/eww/scripts/open-popup.sh control-center"
+          (label :text "" :class "module-icon"))
 
-      (button :class "module-btn" :valign "center"
-        :onclick "~/.config/eww/scripts/open-popup.sh control-center"
-        (label :text "" :class "module-icon"))
+        (label :text "·" :class "bar-sep" :valign "center")
 
-      (label :text "·" :class "bar-sep" :valign "center")
+        (button :class "module-btn time-btn" :valign "center"
+          :onclick "~/.config/eww/scripts/open-popup.sh calendar-popup"
+          (label :text "${clock_time}" :class "time-main"))
 
-      (button :class "module-btn time-btn" :valign "center"
-        :onclick "~/.config/eww/scripts/open-popup.sh calendar-popup"
-        (label :text "${clock_time}" :class "time-main"))
-
-      (button :class "module-btn notif-btn" :valign "center"
-        :onclick "~/.config/eww/scripts/open-popup.sh notification-popup"
-        :onrightclick "~/.config/eww/scripts/toggle-dnd.sh"
-        (box :class "notif-icon-wrap" :halign "center" :valign "center"
-          (overlay
-            (label :text "${dnd ? '󰂛' : '󰂚'}"
-              :class "notif-bell")
-            (box
-              :class "notif-badge"
-              :halign "end" :valign "start"
-              :visible "${notif_count > 0 && !dnd}")))))))
+        (button :class "module-btn notif-btn" :valign "center"
+          :onclick "~/.config/eww/scripts/open-popup.sh notification-popup"
+          :onrightclick "~/.config/eww/scripts/toggle-dnd.sh"
+          (box :class "notif-icon-wrap" :halign "center" :valign "center"
+            (overlay
+              (label :text "${dnd ? '󰂛' : '󰂚'}"
+                :class "notif-bell")
+              (box
+                :class "notif-badge"
+                :halign "end" :valign "start"
+                :visible "${notif_count > 0 && !dnd}"))))))))

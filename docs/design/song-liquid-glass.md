@@ -1,3 +1,5 @@
+> ⚠️ **2026-12-17 升级**：本设计系统已演进为 **Song Modern 2.0 · 墨青极简**；新的唯一权威依据是 [`song-modern.md`](song-modern.md)（新令牌、floating bar、popup/rofi/dunst/picom/GTK/terminal/lockscreen 规则）。本文件保留作为历史版本与立意参考，具体色值/尺寸/组件规则以 `song-modern.md` 为准。
+
 # 绢纱琉璃 · 宋式极简 — 桌面设计系统
 
 > 本文件是全局 UI 设计的唯一权威依据。所有新组件、新样式、新配色必须先对照本文件。

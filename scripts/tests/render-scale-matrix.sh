@@ -92,10 +92,10 @@ import json, sys, os
 
 golden = sys.argv[1]
 tiers = [int(t) for t in sys.argv[2:]]
-exp_bar  = [32, 37, 44, 51, 59, 66]
-exp_font = [13, 16, 19, 22, 25, 29]
-exp_pf   = [15, 17, 20, 23, 27, 30]
-exp_icon = [15, 19, 23, 27, 31, 35]
+exp_bar  = [34, 43, 51, 60, 69, 77]
+exp_font = [8, 10, 12, 14, 16, 18]
+exp_pf   = [10, 13, 15, 18, 21, 23]
+exp_icon = [13, 16, 20, 23, 26, 30]
 
 fails = []
 def check(ok, label, detail=""):
@@ -167,7 +167,7 @@ check([ewws[d]["popupFontSize"] for d in tiers] == exp_pf,
 check([ewws[d]["iconSize"] for d in tiers] == exp_icon,
       "eww: iconSize matches §5.2", " ".join(str(ewws[d]["iconSize"]) for d in tiers))
 base = sorted(ewws[tiers[0]].keys())
-check(len(base) == 43, "eww: 96 tier still has the 43 hand-tuned keys", str(len(base)))
+check(len(base) == 54, "eww: 168 canonical key set has 54 keys", str(len(base)))
 check(all(sorted(ewws[d].keys()) == base for d in tiers),
       "eww: key set identical on every tier")
 check(all(isinstance(v, int) for d in tiers for v in ewws[d].values()),

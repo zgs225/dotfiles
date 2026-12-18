@@ -4,12 +4,13 @@
 backend = "glx";
 vsync = true;
 
-# Shadows — shallow and close, "lying on silk" not "floating card"
+# Shadows — single unified outer shadow: 0 6px 16px rgba(#06090b, 0.42)
 shadow = true;
-shadow-radius = {{ int (addf (mulf 12 $s.rel) 0.5) }};
+shadow-radius = {{ int (addf (mulf 16 $s.rel) 0.5) }};
 shadow-offset-x = 0;
-shadow-offset-y = 4;
-shadow-opacity = 0.35;
+shadow-offset-y = {{ int (addf (mulf 6 $s.rel) 0.5) }};
+shadow-opacity = 0.42;
+shadow-color = "#06090b";
 shadow-clipping = true;
 shadow-exclude = [
     # fullscreen (video) windows: bypass the compositor look entirely
@@ -38,8 +39,8 @@ fade-exclude = [
 ];
 
 # Opacity — frosted glass layering
-inactive-opacity = 0.70;
-active-opacity = 0.85;
+inactive-opacity = 0.80;
+active-opacity = 0.92;
 frame-opacity = 0.80;
 inactive-opacity-override = false;
 
@@ -60,20 +61,21 @@ opacity-rule = [
 # Blur — dual_kawase, wallpaper becomes pure ink wash through glass
 blur-background = true;
 blur-method = "dual_kawase";
-blur-strength = 8;
+blur-strength = 6;
 blur-background-frame = false;
 blur-background-fixed = true;
 
 blur-background-exclude = [
     "name = 'Eww - popup-scrim'",
+    "name = 'Eww - bar'",
     "class_g = 'slop'",
     "window_type = 'desktop'",
     # fcitx5 候选窗必须吃到背景模糊，否则 0.65 的玻璃底压在锐利壁纸上会发脏
     "override_redirect = true && class_g != 'fcitx'",
 ];
 
-# Rounded corners — global 5px (Song restraint, no iOS bubbles)
-corner-radius = {{ int (addf (mulf 5 $s.rel) 0.5) }};
+# Rounded corners — global 14px (lg tier: popup / window / dunst shell)
+corner-radius = {{ int (addf (mulf 14 $s.rel) 0.5) }};
 detect-rounded-corners = true;
 
 rounded-corners-exclude = [

@@ -4,50 +4,48 @@
 .eww-osd { background-color: transparent; }
 
 .osd {
-  @include glass-shell(0.60, 0.35);
-  border-radius: $radius;
-  padding: 22px 28px;
-  min-width: {{ $eww.osdW }}px;
-  min-height: {{ $eww.osdH }}px;
+  @include glass-shell(0.88);
+  border-radius: $radius-lg;
+  padding: 20px 24px;
 }
 
 .osd-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 2.30 | int }}px;
+  font-size: {{ mulf $eww.popupIconSize 2.20 | int }}px;
 }
-.osd-icon-blue  { color: $blue; }
-.osd-icon-peach { color: $peach; }
-.osd-icon-yellow{ color: $yellow; }
-.osd-icon-red   { color: $red; }
-.osd-icon-green { color: $green; }
+.osd-icon-blue  { color: $accent; }
+.osd-icon-peach { color: $ochre; }
+.osd-icon-yellow { color: $warn; }
+.osd-icon-red   { color: $error; }
+.osd-icon-green { color: $success; }
 
 .osd-title {
-  color: $subtext0;
-  font-size: {{ mulf $eww.popupFontSize 0.84 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px;
   font-weight: bold;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.6px;
 }
 
 .osd-row { padding: 0; margin: 0; }
 
 .osd-percent {
-  color: $text;
-  font-size: {{ mulf $eww.popupFontSize 1.32 | int }}px;
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 1.28 | int }}px;
   font-weight: bold;
   min-width: 2.6em;
-  transition: all 120ms ease;
+  transition: all 140ms ease;
 }
 
 .osd-scale trough {
   background-color: rgba($ink, 0.55);
-  border-radius: 4px;
+  border-radius: $radius-full;
   min-width: 150px;
-  min-height: 10px;
+  min-height: 8px;
 }
 .osd-scale trough highlight {
   background-color: $accent;
-  border-radius: 4px;
-  transition: all 120ms ease;
+  border-radius: $radius-full;
+  transition: all 140ms ease;
 }
 .osd-scale slider {
   background-color: transparent;

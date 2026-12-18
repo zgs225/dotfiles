@@ -1,6 +1,6 @@
 [X-GNOME-Metatheme]
-Name=catppuccin-glass
+Name=Song Modern Glass
 Type=X-GNOME-Metatheme
-Comment=Glassmorphism dark theme — Song liquid glass
+Comment=Song Modern (Ink & Celadon) dark glass theme
 Encoding=UTF-8
 GtkTheme=catppuccin-glass

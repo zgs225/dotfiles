@@ -2,37 +2,66 @@
 
 /* ============================================================ BT PAIR DIALOG ============================================================ */
 .bt-pair-card {
-  @include glass-shell(0.65, 0.35);
-  border-radius: $radius;
-  padding: 36px 44px;
+  @include glass-shell($glass-popup);
+  border-radius: $radius-lg;
+  padding: 32px 40px;
 }
 .bt-pair-icon-wrap {
-  min-width: 56px; min-height: 56px;
-  border-radius: $radius;
-  background-color: rgba($accent, 0.14);
+  min-width: 56px;
+  min-height: 56px;
+  border-radius: $radius-md;
+  background-color: rgba($accent, 0.10);
+  border: 1px solid rgba($accent, 0.35);
   margin-bottom: 16px;
 }
-.bt-pair-icon { font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 1.3 | int }}px; color: $accent; }
-.bt-pair-device { color: $text; font-size: {{ mulf $eww.popupFontSize 1.0 | int }}px; font-weight: bold; margin-bottom: 14px; }
+.bt-pair-icon {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 1.3 | int }}px;
+  color: $accent;
+}
+.bt-pair-device {
+  color: $fg-primary;
+  font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  font-size: {{ $eww.popupFontSize }}px;
+  font-weight: bold;
+  margin-bottom: 14px;
+}
 .bt-pair-code {
-  color: $text;
-  font-size: {{ mulf $eww.popupFontSize 2.6 | int }}px;
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 2.2 | int }}px;
   font-weight: bold;
   letter-spacing: 8px;
   font-family: "JetBrainsMono Nerd Font";
   padding: 12px 24px;
-  border-radius: $radius;
-  background-color: rgba($surface1, 0.40);
-  border: 1px solid rgba($accent, 0.20);
+  border-radius: $radius-md;
+  background-color: rgba($ink, 0.55);
+  border: 1px solid $hairline-default;
   margin-bottom: 14px;
 }
-.bt-pair-hint { color: $overlay1; font-size: {{ mulf $eww.popupFontSize 0.82 | int }}px; margin-bottom: 8px; }
+.bt-pair-hint {
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  margin-bottom: 8px;
+}
 .bt-pair-actions { padding-top: 14px; }
-.bt-pair-btn { padding: 10px 28px; border-radius: $radius; transition: all 140ms; }
-.bt-pair-btn-label { font-size: {{ mulf $eww.popupFontSize 0.88 | int }}px; font-weight: bold; }
-.bt-pair-confirm { background-color: rgba($accent, 0.80); }
-.bt-pair-confirm:hover { background-color: rgba($accent, 1.0); }
-.bt-pair-confirm .bt-pair-btn-label { color: $bg-base; }
-.bt-pair-cancel { background-color: rgba($surface2, 0.50); }
-.bt-pair-cancel:hover { background-color: rgba($surface2, 0.75); }
-.bt-pair-cancel .bt-pair-btn-label { color: $subtext0; }
+.bt-pair-btn {
+  padding: 10px 26px;
+  border-radius: $radius-sm;
+  @include transition-fast;
+}
+.bt-pair-btn-label {
+  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-weight: bold;
+}
+.bt-pair-confirm {
+  background-color: $accent;
+  border: 1px solid $accent;
+}
+.bt-pair-confirm:hover { background-color: $accent-bright; border-color: $accent-bright; }
+.bt-pair-confirm .bt-pair-btn-label { color: $ink-text; }
+.bt-pair-cancel {
+  background-color: rgba($ink-strong, 0.65);
+  border: 1px solid $hairline-subtle;
+}
+.bt-pair-cancel:hover { background-color: rgba($ink-strong, 0.90); }
+.bt-pair-cancel .bt-pair-btn-label { color: $fg-primary; }

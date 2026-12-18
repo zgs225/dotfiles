@@ -1,0 +1,254 @@
+-- Song Modern (墨青极简 / Ink & Celadon 2.0) — NvChad/base46 theme.
+-- Rendered by chezmoi from .chezmoi.yaml.tmpl data.colors (same token source
+-- as WezTerm colors/theme.lua and tmux), so editor chrome and syntax match
+-- the desktop: ink base, moon-white text, celadon accent, muted semantics.
+-- Diagnostics: Error=error, Warn=warn, Info/Hint=accent.
+-- Derived shades are noted next to their token anchor; no third-party theme
+-- colours are referenced.
+
+local M = {}
+
+-- Token anchors (single source: .chezmoi.yaml.tmpl data.colors)
+local bg_base = '{{ .colors.bg_base }}'
+local bg_elevated = '{{ .colors.bg_elevated }}'
+local ink = '{{ .colors.ink }}'
+local ink_strong = '{{ .colors.ink_strong }}'
+local fg_primary = '{{ .colors.fg_primary }}'
+local fg_secondary = '{{ .colors.fg_secondary }}'
+local fg_muted = '{{ .colors.fg_muted }}'
+local accent = '{{ .colors.accent }}'
+local accent_bright = '{{ .colors.accent_bright }}'
+local warn = '{{ .colors.warn }}'
+local error = '{{ .colors.error }}'
+local success = '{{ .colors.success }}'
+local ink_text = '{{ .colors.ink_text }}'
+
+-- Muted companions for syntax/ANSI roles (mirror WezTerm ANSI palette).
+local blue = '#86a9c4'
+local blue_light = '#9dbbd1'
+local purple = '#b59bc4'
+local purple_dark = '#9b82ab'
+local sun = '#e3b656'
+local teal = '#7fb3aa'
+local green_light = '#a3cea3'
+local warm_light = '#d8a08a'
+
+M.base_30 = {
+  white = fg_primary,
+  darker_black = '#101316', -- bg_base ~5% darker (floats)
+  black = bg_base, -- editor bg
+  black2 = bg_elevated, -- cursorline / panels
+  one_bg = ink, -- menus / raised rows
+  one_bg2 = ink_strong, -- selection / references
+  one_bg3 = '#364147', -- ink_strong slightly lifted (derived)
+  grey = '#5f6a66', -- dim line numbers / scrollbar (between ink_strong and fg_muted)
+  grey_fg = fg_muted, -- comments
+  grey_fg2 = '#8c9691', -- derived between muted/secondary
+  light_grey = fg_secondary,
+  red = error,
+  baby_pink = warm_light, -- light error family
+  pink = error, -- no extra pink accent
+  line = ink_strong, -- window splits / guides
+  green = success,
+  vibrant_green = green_light,
+  nord_blue = blue_light,
+  blue = blue,
+  yellow = warn,
+  sun = sun,
+  purple = purple,
+  dark_purple = purple_dark,
+  teal = teal,
+  orange = warn, -- WARN semantics stay warn, not a second accent
+  cyan = accent,
+  statusline_bg = bg_elevated,
+  lightbg = ink,
+  pmenu_bg = accent, -- selected menu row: celadon fill + ink_text
+  folder_bg = accent,
+}
+
+M.base_16 = {
+  base00 = bg_base, -- Normal bg
+  base01 = bg_elevated, -- elevated bg
+  base02 = ink_strong, -- Visual selection
+  base03 = fg_muted, -- comments / invisibles
+  base04 = fg_secondary, -- secondary fg
+  base05 = fg_primary, -- default fg
+  base06 = '#f2f0ea', -- moon white lifted (derived)
+  base07 = '#faf8f3', -- lightest fg (derived)
+  base08 = error,
+  base09 = warn,
+  base0A = sun,
+  base0B = success,
+  base0C = accent_bright,
+  base0D = blue,
+  base0E = purple,
+  base0F = fg_secondary,
+}
+
+M.polish_hl = {
+  defaults = {
+    Comment = { fg = fg_muted, italic = true },
+    Cursor = { fg = bg_base, bg = accent },
+    CursorLine = { bg = bg_elevated },
+    CursorLineNr = { fg = accent, bold = true },
+    Pmenu = { fg = fg_primary, bg = ink },
+    PmenuSel = { fg = ink_text, bg = accent },
+    MatchParen = { fg = accent_bright, bg = ink_strong, bold = true },
+    Search = { fg = ink_text, bg = warn },
+    IncSearch = { fg = ink_text, bg = accent },
+    CurSearch = { fg = ink_text, bg = accent },
+    FloatBorder = { fg = ink_strong, bg = bg_elevated },
+    FloatTitle = { fg = fg_primary, bg = ink },
+    Title = { fg = accent, bold = true },
+    WinSeparator = { fg = ink_strong },
+    Folded = { fg = fg_secondary, bg = bg_elevated },
+    SignColumn = { fg = fg_muted, bg = 'NONE' },
+    -- Keep pi.nvim's thinking-level ramp inside the Song Modern palette
+    -- (pi.nvim defines these as `default = true`, so pre-seeding wins).
+    PiThinkingOff = { fg = fg_muted },
+    PiThinkingMinimal = { fg = blue },
+    PiThinkingLow = { fg = accent },
+    PiThinkingMedium = { fg = success },
+    PiThinkingHigh = { fg = warn, bold = true },
+    PiThinkingXhigh = { fg = sun, bold = true },
+    PiThinkingMax = { fg = error, bold = true },
+  },
+
+  lsp = {
+    DiagnosticError = { fg = error },
+    DiagnosticWarn = { fg = warn },
+    DiagnosticInfo = { fg = accent },
+    DiagnosticHint = { fg = accent },
+    DiagnosticOk = { fg = success },
+    LspInlayHint = { fg = fg_muted, bg = bg_elevated },
+    LspSignatureActiveParameter = { fg = ink_text, bg = accent, bold = true },
+  },
+
+  syntax = {
+    Comment = { fg = fg_muted, italic = true },
+    Constant = { fg = warn },
+    String = { fg = success },
+    Character = { fg = success },
+    Number = { fg = warn },
+    Float = { fg = warn },
+    Boolean = { fg = warn },
+    Identifier = { fg = fg_primary },
+    Function = { fg = blue },
+    Statement = { fg = purple },
+    Conditional = { fg = purple },
+    Repeat = { fg = purple },
+    Label = { fg = sun },
+    Operator = { fg = fg_secondary },
+    Keyword = { fg = purple },
+    Exception = { fg = error },
+    PreProc = { fg = accent },
+    Include = { fg = blue },
+    Define = { fg = purple },
+    Macro = { fg = warn },
+    Type = { fg = sun },
+    StorageClass = { fg = sun },
+    Structure = { fg = sun },
+    Typedef = { fg = sun },
+    Special = { fg = accent },
+    SpecialChar = { fg = accent_bright },
+    Tag = { fg = blue },
+    Delimiter = { fg = fg_secondary },
+    Todo = { fg = ink_text, bg = warn, bold = true },
+  },
+
+  treesitter = {
+    ['@variable'] = { fg = fg_primary },
+    ['@variable.builtin'] = { fg = purple },
+    ['@variable.parameter'] = { fg = fg_secondary, italic = true },
+    ['@variable.member'] = { fg = fg_secondary },
+    ['@constant'] = { fg = warn },
+    ['@constant.builtin'] = { fg = warn },
+    ['@constant.macro'] = { fg = sun },
+    ['@module'] = { fg = accent },
+    ['@string'] = { fg = success },
+    ['@string.regex'] = { fg = accent_bright },
+    ['@string.escape'] = { fg = accent_bright },
+    ['@character'] = { fg = success },
+    ['@number'] = { fg = warn },
+    ['@number.float'] = { fg = warn },
+    ['@boolean'] = { fg = warn },
+    ['@annotation'] = { fg = fg_muted },
+    ['@attribute'] = { fg = sun },
+    ['@keyword'] = { fg = purple },
+    ['@keyword.function'] = { fg = purple },
+    ['@keyword.return'] = { fg = purple },
+    ['@keyword.operator'] = { fg = purple },
+    ['@keyword.import'] = { fg = blue },
+    ['@keyword.conditional'] = { fg = purple },
+    ['@keyword.repeat'] = { fg = sun },
+    ['@keyword.storage'] = { fg = sun },
+    ['@keyword.directive'] = { fg = sun },
+    ['@function'] = { fg = blue },
+    ['@function.builtin'] = { fg = blue },
+    ['@function.call'] = { fg = blue },
+    ['@function.method'] = { fg = blue },
+    ['@function.method.call'] = { fg = blue },
+    ['@constructor'] = { fg = accent_bright },
+    ['@operator'] = { fg = fg_secondary },
+    ['@type'] = { fg = sun },
+    ['@type.builtin'] = { fg = warn },
+    ['@property'] = { fg = fg_secondary },
+    ['@punctuation.bracket'] = { fg = fg_secondary },
+    ['@punctuation.delimiter'] = { fg = fg_muted },
+    ['@comment'] = { fg = fg_muted, italic = true },
+    ['@comment.documentation'] = { fg = fg_muted, italic = true },
+    ['@comment.todo'] = { fg = ink_text, bg = warn, bold = true },
+    ['@comment.warning'] = { fg = ink_text, bg = warn },
+    ['@comment.note'] = { fg = ink_text, bg = accent },
+    ['@comment.danger'] = { fg = ink_text, bg = error },
+    ['@markup.heading'] = { fg = accent, bold = true },
+    ['@markup.link'] = { fg = blue },
+    ['@markup.link.url'] = { fg = blue, underline = true },
+    ['@markup.raw'] = { fg = success },
+    ['@diff.plus'] = { fg = success },
+    ['@diff.minus'] = { fg = error },
+    ['@diff.delta'] = { fg = warn },
+  },
+
+  statusline = {
+    St_NormalMode = { fg = ink_text, bg = accent, bold = true },
+    St_NormalModeSep = { fg = accent, bg = ink },
+    St_InsertMode = { fg = ink_text, bg = success, bold = true },
+    St_InsertModeSep = { fg = success, bg = ink },
+    St_VisualMode = { fg = ink_text, bg = sun, bold = true },
+    St_VisualModeSep = { fg = sun, bg = ink },
+    St_ReplaceMode = { fg = ink_text, bg = warn, bold = true },
+    St_ReplaceModeSep = { fg = warn, bg = ink },
+    St_lspError = { fg = error },
+    St_lspWarning = { fg = warn },
+    St_LspInfo = { fg = accent },
+    St_LspHints = { fg = accent },
+    St_file = { fg = fg_primary },
+    St_cwd_text = { fg = fg_primary },
+    St_cwd_sep = { fg = accent },
+    St_cwd_icon = { fg = ink_text, bg = accent },
+    St_pos_icon = { fg = ink_text, bg = success },
+    St_pos_text = { fg = success },
+    St_pos_sep = { fg = success },
+    St_gitIcons = { fg = fg_secondary },
+  },
+
+  tbline = {
+    TbTabOn = { fg = accent, bg = bg_base },
+    TbTabOff = { fg = fg_secondary, bg = bg_elevated },
+    TbBufOn = { fg = fg_primary, bg = bg_base },
+    TbBufOff = { fg = fg_muted, bg = bg_elevated },
+    TbBufOnModified = { fg = warn, bg = bg_base },
+    TbBufOffModified = { fg = warn, bg = bg_elevated },
+    TbTabCloseBtn = { fg = ink_text, bg = accent },
+    TBTabTitle = { fg = ink_text, bg = accent },
+  },
+}
+
+M.type = 'dark'
+
+-- Allow user overrides from chadrc.base46.changed_themes (harmless for a
+-- custom theme anyway).
+M = require('base46').override_theme(M, 'song-modern')
+
+return M

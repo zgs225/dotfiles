@@ -1,72 +1,154 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
-@mixin glass-shell($alpha: 0.65, $border: 0.35) {
+/* ============================================================ GLASS / HAIRLINE MIXINS ============================================================ */
+@mixin glass-shell($alpha: 0.86) {
   background-color: rgba($bg-base, $alpha);
-  border: 1px solid rgba($accent, $border);
-  box-shadow:
-    inset 0 1px 0 rgba($fg-primary, 0.08),
-    0 4px 12px rgba($crust, 0.35);
+  border: 1px solid $hairline-default;
+  box-shadow: inset 0 1px 0 $hairline-subtle;
 }
 
-@mixin glass-cell($alpha: 0.30) {
-  background-color: rgba($ink, $alpha);
-  border: 1px solid rgba($accent, 0.15);
-  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.05);
+@mixin glass-bar {
+  background-color: rgba($bg-base, $glass-bar);
+  border: 1px solid $hairline-default;
+  box-shadow: inset 0 1px 0 $hairline-subtle;
+}
+
+@mixin glass-card($alpha: 0.55) {
+  background-color: rgba($bg-elevated, $alpha);
+  border: 1px solid $hairline-card;
+  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.04);
+}
+
+@mixin glass-accent {
+  background-color: rgba($accent, 0.10);
+  border: 1px solid $hairline-focus;
+}
+
+@mixin hairline-top {
+  box-shadow: inset 0 1px 0 $hairline-subtle;
+}
+
+@mixin focus-ring {
+  box-shadow: inset 0 0 0 1px $hairline-focus;
+}
+
+@mixin transition-fast {
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+@mixin transition-switch {
+  transition: all 200ms ease;
 }
 
 /* ============================================================ POPUP BASE ============================================================ */
 .popup {
-  @include glass-shell(0.65, 0.35);
-  border-radius: $radius;
-  padding: 22px;
+  @include glass-shell($glass-popup);
+  border-radius: $radius-lg;
+  padding: {{ $eww.popupPad }}px;
   margin: 0;
 }
-.popup-header { padding: 0 0 18px 0; }
+.popup-header { padding: 0 0 16px 0; }
 .popup-title {
-  color: $accent;
+  color: $fg-primary;
   font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
-  font-size: {{ mulf $eww.popupFontSize 1.00 | int }}px;
+  font-size: {{ $eww.popupFontSize }}px;
   font-weight: bold;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
 }
 .section-label {
-  color: $accent; font-size: {{ mulf $eww.popupFontSize 0.76 | int }}px; font-weight: bold;
-  letter-spacing: 0.4px; padding: 14px 2px 8px 2px;
+  color: $fg-muted;
+  font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  font-size: {{ mulf $eww.popupFontSize 0.68 | int }}px;
+  font-weight: bold;
+  letter-spacing: 0.6px;
+  padding: 14px 2px 8px 2px;
 }
-.separator-line { background-color: rgba($text, 0.08); min-height: 1px; margin: 14px 0; }
+.separator-line {
+  background-color: $hairline-subtle;
+  min-height: 1px;
+  margin: 14px 0;
+}
 
-.back-btn { padding: 4px 8px 4px 0; }
-.back-icon { color: $subtext0; font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 1.00 | int }}px; }
-.back-btn:hover .back-icon { color: $text; }
+.back-btn {
+  padding: 4px;
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: $radius-sm;
+  @include transition-fast;
+}
+.back-btn:hover { background-color: rgba($ink-strong, 0.55); }
+.back-icon {
+  color: $fg-secondary;
+  font-family: "Symbols Nerd Font";
+  font-size: {{ $eww.popupIconSize }}px;
+  @include transition-fast;
+}
+.back-btn:hover .back-icon { color: $accent; }
 
-.header-icon-btn { padding: 4px 8px; border-radius: $radius; transition: all 120ms; }
-.header-icon-btn:hover { background-color: rgba($surface1, 0.50); }
-.header-icon { color: $subtext0; font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 0.90 | int }}px; }
+.header-icon-btn {
+  padding: 5px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: $radius-sm;
+  @include transition-fast;
+}
+.header-icon-btn:hover { background-color: rgba($ink-strong, 0.65); }
+.header-icon {
+  color: $fg-secondary;
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 0.90 | int }}px;
+  @include transition-fast;
+}
+.header-icon-btn:hover .header-icon { color: $accent; }
 
-/* Toggle switch */
+/* Toggle switch - pill track, smooth 200ms */
 .header-switch { padding: 0; }
 .switch {
-  min-width: 50px; min-height: 28px;
-  border-radius: $radius; background-color: rgba($surface2, 0.65);
-  padding: 3px; transition: all 200ms ease;
+  min-width: 48px;
+  min-height: 26px;
+  border-radius: $radius-full;
+  background-color: rgba($ink-strong, 0.75);
+  border: 1px solid $hairline-subtle;
+  padding: 3px;
+  @include transition-switch;
 }
 .switch-knob {
-  min-width: 22px; min-height: 22px;
-  border-radius: $radius-sm; background-color: $fg-primary;
-  transition: all 200ms ease;
+  min-width: 20px;
+  min-height: 20px;
+  border-radius: $radius-full;
+  background-color: $fg-secondary;
+  @include transition-switch;
 }
-.switch.on { background-color: $accent; }
-.switch.on .switch-knob { margin-left: 22px; background-color: $fg-primary; }
+.switch.on {
+  background-color: $accent;
+  border-color: $accent;
+}
+.switch.on .switch-knob {
+  margin-left: 22px;
+  background-color: $fg-primary;
+}
 
 .mini-switch {
-  min-width: 42px; min-height: 24px;
-  border-radius: $radius; background-color: rgba($surface2, 0.65);
-  padding: 3px; transition: all 200ms ease;
+  min-width: 40px;
+  min-height: 22px;
+  border-radius: $radius-full;
+  background-color: rgba($ink-strong, 0.75);
+  border: 1px solid $hairline-subtle;
+  padding: 3px;
+  @include transition-switch;
 }
 .mini-knob {
-  min-width: 18px; min-height: 18px;
-  border-radius: $radius-sm; background-color: $fg-primary;
-  transition: all 200ms ease;
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: $radius-full;
+  background-color: $fg-secondary;
+  @include transition-switch;
 }
-.mini-switch.on { background-color: $accent; }
-.mini-switch.on .mini-knob { margin-left: 18px; background-color: $fg-primary; }
+.mini-switch.on {
+  background-color: $accent;
+  border-color: $accent;
+}
+.mini-switch.on .mini-knob {
+  margin-left: 18px;
+  background-color: $fg-primary;
+}

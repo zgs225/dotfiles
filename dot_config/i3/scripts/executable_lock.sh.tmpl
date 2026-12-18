@@ -64,7 +64,7 @@ elif img=$(python3 "$RENDER_SCRIPT" --lock-image "$COMPOSE" 2>/dev/null) && [[ -
 else
     dunstctl set-paused false 2>/dev/null || true
     start_esc_blank
-    i3lock -n -c 1a1a1e &
+    i3lock -n -c {{ .colors.bg_base | trimPrefix "#" }} &
     lock_pid=$!
     trap 'kill "$lock_pid" 2>/dev/null || true' TERM INT
     wait "$lock_pid" || true

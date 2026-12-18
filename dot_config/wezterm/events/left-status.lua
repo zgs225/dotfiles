@@ -1,4 +1,5 @@
 local wezterm = require('wezterm')
+local tokens = require('colors.theme').tokens
 
 local nf = wezterm.nerdfonts
 local M = {}
@@ -8,11 +9,11 @@ local GLYPH_SEMI_CIRCLE_RIGHT = nf.ple_right_half_circle_thick --[[ '' ]]
 local GLYPH_KEY_TABLE = nf.md_table_key --[[ '󱏅' ]]
 local GLYPH_KEY = nf.md_key --[[ '󰌆' ]]
 
--- Leader/key-table indicator: warn (gamboge) bg + xuan text, per
--- terminal-unification.md §4 — attention semantics belong to warn.
+-- Leader/key-table indicator: warn chip with dark ink_text glyph, framed by
+-- a quiet bg_elevated half-circle. Tokens come from colors/theme.lua.
 local colors = {
-   glyph_semi_circle = { bg = 'rgba(0, 0, 0, 0.4)', fg = '#d8a23c' },
-   text = { bg = '#d8a23c', fg = '#1a1a1e' },
+   glyph_semi_circle = { bg = tokens.bg_elevated, fg = tokens.warn },
+   text = { bg = tokens.warn, fg = tokens.ink_text },
 }
 
 local __cells__ = {}

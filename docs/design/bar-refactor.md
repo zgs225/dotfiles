@@ -1,3 +1,5 @@
+> ⚠️ 2026-12-17：floating bar 方案已由 [`song-modern.md`](song-modern.md) 取代（shell 高 44 + inset 8、预留 60、圆角 16、glass 0.82、无 accent 双线杆）；本文件保留为上一版 bar 重构记录。
+
 # Bar 重构 · 立轴重裱
 
 > 本文件是 `song-liquid-glass.md` §4.1（Bar —— 装裱卷轴）的**细化与修订提案**。

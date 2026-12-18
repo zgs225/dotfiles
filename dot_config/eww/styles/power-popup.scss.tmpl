@@ -3,72 +3,118 @@
 
 .dgpu-badge {
   font-family: "Symbols Nerd Font";
-  color: $subtext0;
-  font-size: {{ mulf $eww.popupFontSize 0.82 | int }}px;
+  color: $fg-muted;
+  font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px;
 }
 
 .power-hero {
-  @include glass-cell(0.30);
-  border-radius: $radius;
-  padding: 16px;
+  @include glass-card;
+  border-radius: $radius-md;
+  padding: 14px;
 }
 .power-src-icon {
   font-family: "Symbols Nerd Font";
   font-size: {{ mulf $eww.popupIconSize 1.40 | int }}px;
   color: $accent;
 }
-.power-watts { color: $text; font-size: {{ mulf $eww.popupFontSize 1.55 | int }}px; font-weight: bold; }
-.power-src-label { color: $subtext0; font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px; }
+.power-watts {
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 1.45 | int }}px;
+  font-weight: bold;
+}
+.power-src-label {
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.popupFontSize 0.68 | int }}px;
+}
 
 .seg-btn {
-  @include glass-cell(0.30);
-  border-radius: $radius;
-  padding: 12px 4px;
-  transition: all 120ms;
+  @include glass-card;
+  border-radius: $radius-md;
+  padding: 10px 4px;
+  @include transition-fast;
 }
-.seg-btn:hover { background-color: rgba($surface1, 0.48); }
-.seg-btn.active { border-color: rgba($accent, 0.85); background-color: rgba($accent, 0.16); }
-.seg-icon { font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 1.00 | int }}px; color: $subtext0; }
-.seg-num { color: $subtext0; font-size: {{ mulf $eww.popupFontSize 1.00 | int }}px; font-weight: bold; }
-.seg-label { color: $subtext0; font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px; }
+.seg-btn:hover { background-color: rgba($ink-strong, 0.55); }
+.seg-btn.active {
+  @include glass-accent;
+}
+.seg-icon {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 1.00 | int }}px;
+  color: $fg-secondary;
+  @include transition-fast;
+}
+.seg-num {
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 0.94 | int }}px;
+  font-weight: bold;
+}
+.seg-label {
+  color: $fg-muted;
+  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+}
+.seg-btn:hover .seg-icon { color: $fg-primary; }
 .seg-btn.active .seg-icon,
 .seg-btn.active .seg-num { color: $accent; }
-.seg-btn.active .seg-label { color: $text; }
+.seg-btn.active .seg-label { color: $fg-primary; }
 
 .bat-card {
-  @include glass-cell(0.30);
-  border-radius: $radius;
+  @include glass-card;
+  border-radius: $radius-md;
   padding: 12px 14px;
 }
-.bat-icon { font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 1.10 | int }}px; color: $subtext1; }
-.bat-pct { color: $text; font-size: {{ mulf $eww.popupFontSize 1.05 | int }}px; font-weight: bold; }
-.bat-sub { color: $subtext0; font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px; }
-.bat-eta { color: $subtext0; font-size: {{ mulf $eww.popupFontSize 0.76 | int }}px; }
+.bat-icon {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 1.10 | int }}px;
+  color: $fg-secondary;
+}
+.bat-pct {
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 1.00 | int }}px;
+  font-weight: bold;
+}
+.bat-sub {
+  color: $fg-muted;
+  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+}
+.bat-eta {
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+}
 
 .fullcharge-btn {
-  @include glass-cell(0.30);
-  border-radius: $radius;
-  padding: 12px;
+  @include glass-card;
+  border-radius: $radius-sm;
+  padding: 10px;
   margin-top: 14px;
-  transition: all 120ms;
+  @include transition-fast;
 }
-.fullcharge-btn:hover { background-color: rgba($surface1, 0.48); }
-.fc-icon { font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px; color: $subtext0; }
-.fc-label { color: $subtext0; font-size: {{ mulf $eww.popupFontSize 0.80 | int }}px; }
+.fullcharge-btn:hover { background-color: rgba($ink-strong, 0.55); }
+.fc-icon {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px;
+  color: $fg-secondary;
+  @include transition-fast;
+}
+.fullcharge-btn:hover .fc-icon { color: $accent; }
+.fc-label {
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+}
+.fullcharge-btn:hover .fc-label { color: $fg-primary; }
 
 /* Fan policy section */
 .fan-status {
-  @include glass-cell(0.30);
-  border-radius: $radius;
+  @include glass-card;
+  border-radius: $radius-md;
   padding: 10px 14px;
   margin-top: 10px;
 }
 .fan-status-text {
-  color: $subtext0;
-  font-size: {{ mulf $eww.popupFontSize 0.76 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
 }
 .fan-status-temp {
-  color: $text;
-  font-size: {{ mulf $eww.popupFontSize 0.76 | int }}px;
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
   font-weight: bold;
 }

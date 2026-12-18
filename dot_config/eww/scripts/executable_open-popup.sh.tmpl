@@ -12,13 +12,8 @@
 #   silently discarded (32% under stress), leaving popups unclosable and
 #   popup_open desynced from reality.
 {{- $eww := includeTemplate "eww-sizes" . | fromJson }}
-{{- $dowMdFontSize := mulf $eww.fontSize 0.74 | int }}
-{{- $timeFontSize := mulf $eww.fontSize 1.14 | int }}
-{{- $dowMdCharW := mulf $dowMdFontSize 0.6 | int }}
-{{- $timeCharW := mulf $timeFontSize 0.6 | int }}
-{{- $timeColW := mul $dowMdCharW 6 }}
-{{- $timeMainW := mul $timeCharW 5 }}
-{{- $timeComponentWidth := add (add (add $timeColW $timeMainW) 10) 12 }}
+{{- /* Keep in sync with .time-main min-width in styles/bar.scss.tmpl. */ -}}
+{{- $timeComponentWidth := mulf $eww.clockFontSize 8 | int }}
 NEW="$1"
 
 # eww runs button :onclick commands with a 200ms timeout and SIGKILLs whatever
@@ -123,6 +118,7 @@ POPUPS="profile-card network-popup control-center audio-popup bluetooth-popup ca
 BAR_HEIGHT={{ $eww.barHeight }}
 POPUP_GAP={{ $eww.popupGap }}
 ICON_SIZE={{ $eww.iconSize }}
+CELL_PAD={{ $eww.cellPad }}
 RIGHT_GAP={{ $eww.edgeGap }}
 TIME_COMPONENT_WIDTH={{ $timeComponentWidth }}
 RECONCILED="none"
@@ -157,16 +153,19 @@ compute_popup_left() {
   local screen_w="$4"
   local icon_left=$((mouse_x - component_width / 2))
   local icon_right=$((mouse_x + component_width / 2))
+  local max_left=$((screen_w - RIGHT_GAP - popup_width))
+  local left
 
   if [ $((icon_left + popup_width + RIGHT_GAP)) -le "$screen_w" ]; then
-    echo "$icon_left"
+    left=$icon_left
   else
-    local left=$((icon_right - popup_width))
-    if [ "$left" -lt 0 ]; then
-      left=0
-    fi
-    echo "$left"
+    left=$((icon_right - popup_width))
   fi
+  # Keep the popup inside the same 16px page margin as the floating bar shell.
+  [ "$left" -lt "$RIGHT_GAP" ] && left=$RIGHT_GAP
+  [ "$left" -gt "$max_left" ] && left=$max_left
+  [ "$left" -lt 0 ] && left=0
+  echo "$left"
 }
 
 # Populate the array named by $1 with dynamic --arg arguments for right-side
@@ -184,56 +183,47 @@ get_popup_pos_args() {
 
   case "$popup" in
     network-popup)
-      local component_width=$((ICON_SIZE + 12))
-      x=$(compute_popup_left "$mouse_x" "$component_width" "{{ $eww.networkW }}" "$screen_w")
+      x=$(compute_popup_left "$mouse_x" "$CELL_PAD" "{{ $eww.networkW }}" "$screen_w")
       y=$((BAR_HEIGHT + POPUP_GAP))
       arr=(--arg pos_x="${x}px" --arg pos_y="${y}px")
       ;;
     notification-popup)
-      local component_width=$((ICON_SIZE + 12))
-      x=$(compute_popup_left "$mouse_x" "$component_width" "{{ $eww.notificationW }}" "$screen_w")
+      x=$(compute_popup_left "$mouse_x" "$CELL_PAD" "{{ $eww.notificationW }}" "$screen_w")
       y=$((BAR_HEIGHT + POPUP_GAP))
       arr=(--arg pos_x="${x}px" --arg pos_y="${y}px")
       ;;
     control-center)
-      local component_width=$((ICON_SIZE + 12))
-      x=$(compute_popup_left "$mouse_x" "$component_width" "{{ $eww.controlW }}" "$screen_w")
+      x=$(compute_popup_left "$mouse_x" "$CELL_PAD" "{{ $eww.controlW }}" "$screen_w")
       y=$((BAR_HEIGHT + POPUP_GAP))
       arr=(--arg pos_x="${x}px" --arg pos_y="${y}px")
       ;;
     power-popup)
-      local component_width=$((ICON_SIZE + 12))
-      x=$(compute_popup_left "$mouse_x" "$component_width" "{{ $eww.powerW }}" "$screen_w")
+      x=$(compute_popup_left "$mouse_x" "$CELL_PAD" "{{ $eww.powerW }}" "$screen_w")
       y=$((BAR_HEIGHT + POPUP_GAP))
       arr=(--arg pos_x="${x}px" --arg pos_y="${y}px")
       ;;
     audio-popup)
-      local component_width=$((ICON_SIZE + 12))
-      x=$(compute_popup_left "$mouse_x" "$component_width" "{{ $eww.audioW }}" "$screen_w")
+      x=$(compute_popup_left "$mouse_x" "$CELL_PAD" "{{ $eww.audioW }}" "$screen_w")
       y=$((BAR_HEIGHT + POPUP_GAP))
       arr=(--arg pos_x="${x}px" --arg pos_y="${y}px")
       ;;
     bluetooth-popup)
-      local component_width=$((ICON_SIZE + 12))
-      x=$(compute_popup_left "$mouse_x" "$component_width" "{{ $eww.btW }}" "$screen_w")
+      x=$(compute_popup_left "$mouse_x" "$CELL_PAD" "{{ $eww.btW }}" "$screen_w")
       y=$((BAR_HEIGHT + POPUP_GAP))
       arr=(--arg pos_x="${x}px" --arg pos_y="${y}px")
       ;;
     calendar-popup)
-      local component_width=$TIME_COMPONENT_WIDTH
-      x=$(compute_popup_left "$mouse_x" "$component_width" "{{ $eww.calendarW }}" "$screen_w")
+      x=$(compute_popup_left "$mouse_x" "$TIME_COMPONENT_WIDTH" "{{ $eww.calendarW }}" "$screen_w")
       y=$((BAR_HEIGHT + POPUP_GAP))
       arr=(--arg pos_x="${x}px" --arg pos_y="${y}px")
       ;;
     updates-popup)
-      local component_width=$((ICON_SIZE + 12))
-      x=$(compute_popup_left "$mouse_x" "$component_width" "{{ $eww.updateW }}" "$screen_w")
+      x=$(compute_popup_left "$mouse_x" "$CELL_PAD" "{{ $eww.updateW }}" "$screen_w")
       y=$((BAR_HEIGHT + POPUP_GAP))
       arr=(--arg pos_x="${x}px" --arg pos_y="${y}px")
       ;;
     storage-popup)
-      local component_width=$((ICON_SIZE + 12))
-      x=$(compute_popup_left "$mouse_x" "$component_width" "{{ $eww.storageW }}" "$screen_w")
+      x=$(compute_popup_left "$mouse_x" "$CELL_PAD" "{{ $eww.storageW }}" "$screen_w")
       y=$((BAR_HEIGHT + POPUP_GAP))
       arr=(--arg pos_x="${x}px" --arg pos_y="${y}px")
       ;;

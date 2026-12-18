@@ -1,45 +1,70 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ NOTIFICATIONS ============================================================ */
-/* L4 temporary layer: lighter silk than L2 popups */
-.notification-popup { background-color: rgba($bg-base, 0.60); }
 .notif-scroll-wrap { min-height: 300px; }
 .notif-scroll { padding: 2px; }
 .notif-item {
-  @include glass-cell(0.30);
-  padding: 12px 10px;
-  border-radius: $radius;
-  border-left: 2px solid transparent;
-  transition: all 120ms;
+  @include glass-card;
+  padding: 12px 14px;
+  border-radius: $radius-md;
+  margin: 2px 0;
+  @include transition-fast;
 }
-.notif-item:hover { background-color: rgba($surface1, 0.44); border-left-color: $accent; }
+.notif-item:hover { background-color: rgba($ink-strong, 0.55); }
 .notif-appicon {
-  min-width: {{ mulf $eww.popupFontSize 2.5 | int }}px; min-height: {{ mulf $eww.popupFontSize 2.5 | int }}px; border-radius: $radius-sm;
-  background-color: rgba($accent, 0.12);
+  min-width: {{ mulf $eww.popupFontSize 2.2 | int }}px;
+  min-height: {{ mulf $eww.popupFontSize 2.2 | int }}px;
+  border-radius: $radius-md;
+  background-color: rgba($accent, 0.10);
   border: 1px solid rgba($accent, 0.35);
 }
-.notif-appicon label { font-family: "Symbols Nerd Font"; font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px; color: $accent; }
+.notif-appicon label {
+  font-family: "Symbols Nerd Font";
+  font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px;
+  color: $accent;
+}
 /* Real themed app icon resolved from the GTK icon theme: no accent chip */
 .notif-appicon.icon-real { background-color: transparent; border: none; }
-.icon-slack    { background-color: rgba($mauve, 0.2); }
-.icon-slack label { color: $mauve; }
-.icon-telegram { background-color: rgba($sapphire, 0.2); }
-.icon-telegram label { color: $sapphire; }
-.icon-github   { background-color: rgba($surface2, 0.6); }
-.icon-github label { color: $text; }
-.icon-discord  { background-color: rgba($blue, 0.2); }
-.icon-discord label { color: $blue; }
-.icon-spotify  { background-color: rgba($green, 0.2); }
-.icon-spotify label { color: $green; }
-.notif-title { color: $text; font-size: {{ mulf $eww.popupFontSize 0.82 | int }}px; font-weight: bold; }
-.notif-time  { color: $overlay0; font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px; }
-.notif-body  { color: $subtext0; font-size: {{ mulf $eww.popupFontSize 0.76 | int }}px; }
-.notif-empty { color: $overlay0; font-size: {{ mulf $eww.popupFontSize 0.88 | int }}px; padding: 60px 0; }
+.icon-slack    { background-color: rgba($accent, 0.12); }
+.icon-slack label { color: $accent; }
+.icon-telegram { background-color: rgba($accent, 0.12); }
+.icon-telegram label { color: $accent; }
+.icon-github   { background-color: rgba($ink-strong, 0.65); }
+.icon-github label { color: $fg-primary; }
+.icon-discord  { background-color: rgba($accent, 0.12); }
+.icon-discord label { color: $accent; }
+.icon-spotify  { background-color: rgba($success, 0.12); }
+.icon-spotify label { color: $success; }
+.notif-title {
+  color: $fg-primary;
+  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  font-weight: bold;
+}
+.notif-time {
+  color: $fg-muted;
+  font-size: {{ mulf $eww.popupFontSize 0.64 | int }}px;
+}
+.notif-body {
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+}
+.notif-empty {
+  color: $fg-muted;
+  font-size: {{ mulf $eww.popupFontSize 0.80 | int }}px;
+  padding: 60px 0;
+}
 
 .notif-clear-all {
-  color: $subtext1; font-size: {{ mulf $eww.popupFontSize 0.82 | int }}px;
-  padding: 12px; margin: 12px 0 0 0;
-  border-radius: $radius; background-color: rgba($surface0, 0.42);
-  transition: all 120ms;
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  padding: 10px 12px;
+  margin: 12px 0 0 0;
+  border-radius: $radius-sm;
+  background-color: rgba($ink, 0.55);
+  border: 1px solid $hairline-subtle;
+  @include transition-fast;
 }
-.notif-clear-all:hover { background-color: rgba($surface1, 0.52); color: $text; }
+.notif-clear-all:hover {
+  background-color: rgba($ink-strong, 0.65);
+  color: $fg-primary;
+}

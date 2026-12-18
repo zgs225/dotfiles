@@ -13,19 +13,19 @@
       (label :text "音频设备" :class "popup-title" :hexpand true :xalign 0))
 
     (scroll :vscroll true :hscroll false :vexpand true :class "audio-scroll-wrap"
-      (box :class "audio-device-list" :orientation "v" :spacing 6
+      (box :class "audio-device-list" :orientation "v" :spacing 8 :valign "start" :vexpand false
         (label :text "输出设备" :class "audio-device-group-label" :xalign 0)
-        (box :orientation "v" :spacing 4
+        (box :orientation "v" :spacing 6 :valign "start" :vexpand false
           (for device in audio_sinks
-            (button :class "audio-device-item ${device.active ? 'active' : ''}"
+            (button :class "audio-device-item ${device.active ? 'active' : ''}" :valign "start" :vexpand false
               :onclick "~/.config/eww/scripts/audio-switch.sh '${device.type}' '${device.name}' '${device.card}'"
               (box :orientation "h" :spacing 8 :valign "center" :space-evenly false
                 (label :text "${device.active ? '󰄬' : '󰄰'}" :class "audio-device-check")
                 (label :text "${device.friendly}" :class "audio-device-name" :xalign 0 :limit-width 26)))))
         (label :text "输入设备" :class "audio-device-group-label" :xalign 0)
-        (box :orientation "v" :spacing 4
+        (box :orientation "v" :spacing 6 :valign "start" :vexpand false
           (for device in audio_sources
-            (button :class "audio-device-item ${device.active ? 'active' : ''}"
+            (button :class "audio-device-item ${device.active ? 'active' : ''}" :valign "start" :vexpand false
               :onclick "~/.config/eww/scripts/audio-switch.sh source '${device.name}'"
               (box :orientation "h" :spacing 8 :valign "center" :space-evenly false
                 (label :text "${device.active ? '󰄬' : '󰄰'}" :class "audio-device-check")

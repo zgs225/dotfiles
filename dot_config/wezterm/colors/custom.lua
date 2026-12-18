@@ -1,42 +1,53 @@
-local wezterm = require('wezterm')
-local palette_data = require('colors.palette')
-local palette = palette_data.palette
-local song = palette_data.song
+local theme = require('colors.theme')
+local palette = theme.palette
+local tokens = theme.tokens
 
 local M = {}
 
 M.background = palette.background
 M.palette = palette
-M.tmux_mapping = palette_data.tmux_mapping
+M.tokens = tokens
 
-function M.build_colors(scheme_name)
+---Build the WezTerm color table from Song Modern tokens.
+---@return table
+function M.build_colors()
    return {
+      foreground = palette.foreground,
       background = palette.background,
+      cursor_bg = palette.cursor_bg,
+      cursor_fg = palette.cursor_fg,
+      cursor_border = palette.cursor_border,
+      selection_bg = palette.selection_bg,
+      selection_fg = palette.selection_fg,
+      split = palette.split,
+      visual_bell = palette.visual_bell,
+      scrollbar_thumb = palette.scrollbar_thumb,
+      compose_cursor = palette.compose_cursor,
+      ansi = palette.ansi,
+      brights = palette.brights,
       tab_bar = {
-         -- Flat mounting band, tabs are text-only: the active tab is marked
-         -- by a sky-blue jie-yin underline (events/tab-title.lua), never a
-         -- fill block. Song-liquid-glass chrome tokens per
-         -- terminal-unification.md §4 — no blue-purple, no color blocks.
-         background = song.bg_base,
+         -- Flat mounting band: active tab is marked by a celadon jie-yin
+         -- glyph + text (events/tab-title.lua), never by a filled block.
+         background = tokens.bg_base,
          active_tab = {
-            bg_color = song.bg_base,
-            fg_color = song.accent,
+            bg_color = tokens.bg_base,
+            fg_color = tokens.accent,
          },
          inactive_tab = {
-            bg_color = song.bg_base,
-            fg_color = song.fg_secondary,
+            bg_color = tokens.bg_base,
+            fg_color = tokens.fg_muted,
          },
          inactive_tab_hover = {
-            bg_color = song.bg_base,
-            fg_color = song.fg_primary,
+            bg_color = tokens.bg_base,
+            fg_color = tokens.fg_primary,
          },
          new_tab = {
-            bg_color = song.bg_base,
-            fg_color = song.fg_secondary,
+            bg_color = tokens.bg_base,
+            fg_color = tokens.fg_muted,
          },
          new_tab_hover = {
-            bg_color = song.bg_base,
-            fg_color = song.fg_primary,
+            bg_color = tokens.bg_base,
+            fg_color = tokens.fg_primary,
          },
       },
    }

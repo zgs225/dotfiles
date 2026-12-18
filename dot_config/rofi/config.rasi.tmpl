@@ -11,4 +11,10 @@ configuration {
 
 @import "/tmp/rofi-dpi.rasi"
 @import "~/.config/rofi/themes/palette.rasi"
-@import "~/.config/rofi/launcher.rasi"
+@import "~/.config/rofi/themes/shell.rasi"
+
+/* Default theme (rofi -show window, dunst dmenu): launcher-width card
+   so the window switcher has room for titles, same card shell as launcher. */
+window {
+    width: @rofi-launcher-width;
+}

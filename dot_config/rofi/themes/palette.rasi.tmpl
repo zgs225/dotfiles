@@ -1,33 +1,57 @@
 /**
- * palette — Song-dynasty tokens (juansha liuli) for all rofi themes.
- * Hex variables are populated by chezmoi from .chezmoi.yaml.tmpl (data.colors);
- * the rgba glass literals below are hand-tuned to the same palette (alpha
- * layers cannot be produced from hex in rasi, keep them in sync manually).
- * glass-bg follows L2 (0.65): rofi is a transient summon layer, NOT the
- * resident L1 bar — ruled 2026-07-22, do not track L1's 0.90 here.
+ * palette — Song Modern (墨青极简 2.0) tokens for all rofi themes.
+ *
+ * Hex values are rendered by chezmoi from `.chezmoi.yaml.tmpl` (data.colors) —
+ * never hardcode a hex here. rasi cannot derive alpha from a hex token, so the
+ * glass-* rgba() literals below are hand-synced to the same tokens; every line
+ * names its source token + rgb + alpha. Keep them in sync with data.colors.
  */
 
 * {
-    bg-col:        {{ .colors.bg_base }};
-    bg-col-light:  {{ .colors.ink }};
-    bg-col-card:   #3a3a44;
-    fg-col:        {{ .colors.fg_primary }};
-    fg-col2:       #cfccc2;
-    fg-col3:       #6f6f68;
-    accent-col:    {{ .colors.accent }};
-    accent-col-2:  {{ .colors.accent }};
-    red:           {{ .colors.error }};
+    /* 16 canonical tokens from data.colors */
+    bg-col:             {{ .colors.bg_base }};
+    bg-elev-col:        {{ .colors.bg_elevated }};
+    ink-col:            {{ .colors.ink }};
+    ink-strong-col:     {{ .colors.ink_strong }};
+    fg-col:             {{ .colors.fg_primary }};
+    fg-col2:            {{ .colors.fg_secondary }};
+    fg-col3:            {{ .colors.fg_muted }};
+    accent-col:         {{ .colors.accent }};
+    accent-bright-col:  {{ .colors.accent_bright }};
+    seal-col:           {{ .colors.seal }};
+    warn-col:           {{ .colors.warn }};
+    error-col:          {{ .colors.error }};
+    success-col:        {{ .colors.success }};
+    ochre-col:          {{ .colors.ochre }};
+    ink-text-col:       {{ .colors.ink_text }};
+    ink-text-dim-col:   {{ .colors.ink_text_dim }};
 
-    glass-bg:           rgba( 26,  26,  30, 0.65 );
-    glass-inputbar:     rgba( 46,  46,  54, 0.55 );
-    glass-card:         rgba( 46,  46,  54, 0.40 );
-    glass-card-hover:   rgba( 58,  58,  68, 0.52 );
-    glass-card-active:  rgba( 58,  58,  68, 0.62 );
-    glass-selected:     rgba(158, 200, 192, 0.30 );
-    glass-selected-2:   rgba(158, 200, 192, 0.30 );
-    glass-border:       rgba(158, 200, 192, 0.35 );
-    glass-accent:       rgba(158, 200, 192, 0.50 );
-    glass-urgent:       rgba(160,  82,  45, 0.70 );
+    /* Glass surfaces — synced rgba() literals (alpha cannot come from hex) */
+    glass-bg:           rgba( 19,  22,  25, 0.88 ); /* bg_base #131619 @ 0.88 */
+    glass-inputbar:     rgba( 26,  31,  35, 0.55 ); /* bg_elevated #1a1f23 @ 0.55 */
+    glass-card:         rgba( 26,  31,  35, 0.55 ); /* bg_elevated #1a1f23 @ 0.55 */
+    glass-card-hover:   rgba( 46,  55,  61, 0.72 ); /* ink_strong #2e373d @ 0.72 */
+    glass-selected:     rgba(158, 200, 192, 0.12 ); /* accent #9ec8c0 @ 0.12 */
+    glass-selected-2:   rgba(158, 200, 192, 0.12 ); /* accent #9ec8c0 @ 0.12 */
+    glass-urgent:       rgba(204, 102,  80, 0.12 ); /* error #cc6650 @ 0.12 */
+    glass-urgent-border: rgba(204, 102, 80, 0.70 ); /* error #cc6650 @ 0.70 */
+
+    /* Hairlines */
+    glass-border:       rgba(234, 232, 225, 0.10 ); /* fg_primary #eae8e1 @ 0.10 */
+    glass-card-border:  rgba(234, 232, 225, 0.07 ); /* fg_primary #eae8e1 @ 0.07 */
+    glass-border-subtle: rgba(234, 232, 225, 0.06 ); /* fg_primary #eae8e1 @ 0.06 */
+    glass-accent:       rgba(158, 200, 192, 0.55 ); /* accent #9ec8c0 @ 0.55 (focus/selected) */
+
+    /* Semantic aliases for the DPI-generated radius/spacing ladder */
+    radius-xl:          @rofi-bdr-radius-lg;
+    radius-md:          @rofi-bdr-radius12;
+    radius-sm:          @rofi-bdr-radius8;
+    radius-xs:          @rofi-bdr-radius4;
+    space-4:            @rofi-pad-4;
+    space-8:            @rofi-pad-8;
+    space-12:           @rofi-pad-12;
+    space-16:           @rofi-pad-16;
+    space-20:           @rofi-pad-20;
 
     background-color:   transparent;
     text-color:         @fg-col;

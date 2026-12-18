@@ -1,9 +1,8 @@
 -- events/tab-title.lua
--- Jie-yin (boundary-line) tab bar: no fill, no shape — the active tab is
--- marked by a sky-blue left vertical bar + sky-blue text on the flat
--- mounting band, the most restrained variant. Inactive tabs stay silent
--- (crab-shell blue). Colors: song chrome tokens (colors/palette.lua);
--- backgrounds live in colors/custom.lua.
+-- Flattened minimal tab bar: no fill, no shape — the active tab is marked by
+-- a celadon jie-yin (▎) + celadon text on the bg_base mounting band.
+-- Inactive tabs are muted (fg_muted); hover lifts to fg_primary; unseen
+-- output is a warn dot. Tokens: colors/theme.lua (from data.colors).
 --
 -- Remote panes carry a single Nerd Font glyph in front of the host name
 -- (utils/remote-os.lua): the glyph answers "which system", its presence
@@ -13,20 +12,20 @@
 -- keeps meaning exactly one thing.
 
 local wezterm = require('wezterm')
-local song = require('colors.palette').song
+local tokens = require('colors.theme').tokens
 local remote = require('utils.remote-os')
 
 local M = {}
 
 local COLORS = {
-   active = song.accent,
-   hover = song.fg_primary,
-   dim = song.fg_secondary,
-   alert = song.warn,
+   active = tokens.accent,
+   hover = tokens.fg_primary,
+   dim = tokens.fg_muted,
+   alert = tokens.warn,
 }
 
 --- Push a text cell with only foreground color (no background override).
---- The tab bar's own bg_color (set in custom.lua) fills the background.
+--- The tab bar's own bg_color (bg_base, set in colors/custom.lua) fills it.
 local function _push(cells, fg, attr, text)
    cells[#cells + 1] = { Foreground = { Color = fg } }
    if attr then
@@ -89,9 +88,6 @@ function M.render(tab, hover, max_width)
    if title == '' then title = _process_name(_foreground_name(pane)) end
    title = _truncate(title, max_width, link and 2 or 0)
 
-   -- Choose fg + attribute by state: the jie-yin is a sky-blue left
-   -- vertical bar (design §4.3) — wezterm tab cells ignore Underline,
-   -- so the bar glyph carries the mark instead.
    local fg, attr
    if tab.is_active then
       fg = COLORS.active
@@ -113,16 +109,19 @@ function M.render(tab, hover, max_width)
       end
    end
 
-   -- Build cells: [bar] ` [glyph] title ` with optional alert dot.
-   -- The glyph carries no color of its own: it follows the tab's state, so
-   -- "remote" reads as shape (a glyph exists), never as hue.
+   -- Equal left padding keeps tabs from shifting when focus moves: the
+   -- active tab's ▎ occupies one of the two leading cells.
    if tab.is_active then
       _push(cells, COLORS.active, nil, '▎')
-   end
-   if link then
-      _push(cells, fg, attr, ' ' .. remote.glyph(link.os) .. ' ' .. title)
+      _push(cells, fg, attr, ' ')
    else
-      _push(cells, fg, attr, ' ' .. title)
+      _push(cells, fg, attr, '  ')
+   end
+
+   if link then
+      _push(cells, fg, attr, remote.glyph(link.os) .. ' ' .. title)
+   else
+      _push(cells, fg, attr, title)
    end
    if has_unseen then
       _push(cells, COLORS.alert, { Intensity = 'Bold' }, ' ●')

@@ -55,7 +55,9 @@ M.ui = {
 }
 
 M.base46 = {
-  theme = "tokyonight",
+  -- Song Modern custom theme (lua/themes/song-modern.lua, rendered from
+  -- .chezmoi.yaml.tmpl data.colors); replaces the previous third-party theme.
+  theme = "song-modern",
 
   transparency = true,
 

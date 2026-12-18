@@ -1,7 +1,9 @@
 # 主题系统 · 一套令牌，多套皮
 
-> 上游：`song-liquid-glass.md`（视觉唯一权威，§2.1 令牌 / §7 落地清单 / §9 妥协登记）、
-> `terminal-unification.md`（终端域目标态，未实施）。
+> ⚠️ 2026-12-17：令牌已升级为 16 个 Song Modern token（含 `ink_strong` / `fg_muted` / `accent_bright` / `success` / `ochre`），见 [`song-modern.md`](song-modern.md) §2；本文件的多主题 CLI（L3 `theme`）与 light/dark 轴仍未实施。
+>
+> 上游：`song-modern.md`（当前权威）、`song-liquid-glass.md`（历史版本），
+> `terminal-unification.md`（终端域目标态，部分实施）。
 > 本文件回答三件事：**现在怎么管**、**能不能抽象成多套主题**、**怎么改**。
 > 状态：调研完成（2026-11-25），未实施。
 

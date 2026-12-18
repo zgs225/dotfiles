@@ -15,20 +15,24 @@ data:
   hasBattery: {{ if or (glob "/sys/class/power_supply/BAT*") (eq (output "sh" "-c" "pmset -g batt 2>/dev/null | grep -qc InternalBattery && echo yes || true" | trim) "yes") }}true{{ else }}false{{ end }}
   useI3: {{ lookPath "i3" | ne "" }}
 
-  # Song-dynasty minimalist palette ("juansha liuli") — the single source of
-  # truth for all desktop UI colors (i3, eww, dunst, rofi, GTK, Kvantum, lock).
+  # Song Modern (墨青极简 / Ink & Celadon) — single source of truth for UI colors
   colors:
-    bg_base:      "#1a1a1e"   # xuan (ink black) — window/panel base
-    bg_elevated:  "#21212a"   # dai — floating layer base
-    ink:          "#2e2e36"   # separators, secondary surfaces
-    fg_primary:   "#e8e6df"   # yuebai (moon white) — body text
-    fg_secondary: "#9a9a92"   # xieqing (crab-shell) — secondary text
-    accent:       "#9ec8c0"   # tianqing (Ru-ware) — accent, active state
-    seal:         "#c8452c"   # zhusha (cinnabar) — ONLY current workspace seal
-    warn:         "#d8a23c"   # tenghuang (gamboge) — warning
-    error:        "#a0522d"   # zheshi (ochre) — error/critical
-    ink_text:     "#202024"   # tizi-mo (inscription ink) — adaptive dark glyph on light ground
-    ink_text_dim: "#3a3a34"   # inscription ink, secondary rank — adaptive dark secondary text
+    bg_base:       "#131619"   # ink canvas — deepest base
+    bg_elevated:   "#1a1f23"   # elevated glass base
+    ink:           "#232a2f"   # surface / separators
+    ink_strong:    "#2e373d"   # raised surface / hover / active fill
+    fg_primary:    "#eae8e1"   # moon white — primary text
+    fg_secondary:  "#a4aaa5"   # crab-shell — secondary text
+    fg_muted:      "#7e8884"   # muted / tertiary text (still AA on base)
+    accent:        "#9ec8c0"   # Ru-ware celadon — focus / active / link
+    accent_bright: "#b8dcd4"   # accent hover / emphasis
+    seal:          "#c8452c"   # cinnabar — ONLY current workspace / current marker
+    warn:          "#d8a23c"   # gamboge — warning / attention
+    error:         "#cc6650"   # terracotta red — error / destructive
+    success:       "#8fbf8f"   # muted celadon green — success
+    ochre:         "#a0522d"   # ochre — lockscreen seal / secondary warm accent
+    ink_text:      "#111814"   # dark glyph on accent / seal ground
+    ink_text_dim:  "#2a3531"   # secondary dark glyph
 
   user:
     name: "yuez"

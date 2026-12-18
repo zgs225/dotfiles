@@ -14,8 +14,8 @@ set $term ~/.config/wezterm/wezterm-wrap.sh
 # Font for window titles
 font pango:LXGW WenKai 10
 
-# Gaps — inner 8 aligns with eww margin system (4/8/12/16/24)
-gaps inner {{ int (addf (mulf 8 $s.rel) 0.5) }}
+# Gaps — inner 12 (Song Modern airy rhythm: 4/8/12/16/20/24)
+gaps inner {{ int (addf (mulf 12 $s.rel) 0.5) }}
 default_border pixel 2
 default_floating_border pixel 2
 hide_edge_borders smart
@@ -25,8 +25,8 @@ hide_edge_borders smart
 #                          border   bg       text     indicator  child_border
 client.focused            {{ .colors.accent }} {{ .colors.bg_base }} {{ .colors.fg_primary }}    {{ .colors.accent }}    {{ .colors.accent }}
 client.focused_inactive   {{ .colors.ink }} {{ .colors.ink }} {{ .colors.fg_secondary }}    {{ .colors.ink }} {{ .colors.ink }}
-client.unfocused          {{ .colors.ink }} {{ .colors.bg_base }}    #85857d    {{ .colors.ink }} {{ .colors.ink }}
-client.urgent             {{ .colors.error }}      {{ .colors.error }}      {{ .colors.fg_primary }}    {{ .colors.error }}      {{ .colors.error }}
+client.unfocused          {{ .colors.ink }} {{ .colors.bg_base }}    {{ .colors.fg_muted }}    {{ .colors.ink }} {{ .colors.ink }}
+client.urgent             {{ .colors.error }}      {{ .colors.bg_base }}    {{ .colors.error }}    {{ .colors.error }}      {{ .colors.error }}
 client.placeholder        {{ .colors.ink }} {{ .colors.bg_base }}    {{ .colors.fg_primary }}    {{ .colors.ink }} {{ .colors.ink }}
 client.background         {{ .colors.bg_base }}
 

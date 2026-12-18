@@ -1,7 +1,8 @@
 # 锁屏设计 · 立轴
 
+> 色彩令牌、字体方案、设计纪律遵循 [`song-modern.md`](song-modern.md)（2026-12-17 起的当前权威）；印章使用 `ochre #a0522d`（不是 error 朱红），兜底底色 `bg_base #131619`。本文件保留锁屏视觉/构图说明。
+>
 > 本文件仅描述锁屏的视觉设计语言。技术实现见 `dot_config/i3/scripts/`（`lock-render.py` / `lock.sh`）及 `dot_config/systemd/user/lockscreen-refresh.*`。
-> 色彩令牌、字体方案、设计纪律遵循 `song-liquid-glass.md`。
 
 ---
 
