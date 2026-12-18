@@ -76,11 +76,11 @@ def _render_update_list(cache_data: Optional[dict], filter_val: str) -> str:
             new = _esc(pkg.get("new", ""))
             items.append(
                 '(box :class "update-list-item" :orientation "h" '
-                ':space-evenly false :spacing 8'
+                ':space-evenly false :spacing 12'
                 f'(label :class "update-source-badge {css_class}" '
                 f':text "{icon}")'
                 f'(label :class "update-pkg-name" :hexpand true :xalign 0 '
-                f':text "{name}")'
+                f':limit-width 18 :text "{name}")'
                 f'(label :class "update-pkg-version" :xalign 1 '
                 f':text "{old} → {new}"))'
             )

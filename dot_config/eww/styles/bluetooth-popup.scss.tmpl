@@ -2,9 +2,9 @@
 
 /* ============================================================ BLUETOOTH POPUP ============================================================ */
 .bt-device {
-  padding: 10px 12px;
+  padding: 14px 16px;
   border-radius: $radius-md;
-  margin: 3px 0;
+  margin: 4px 0;
   @include glass-card;
   @include transition-fast;
 }
@@ -14,26 +14,26 @@
 }
 .bt-dev-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.92 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .bt-device.connected .bt-dev-icon { color: $accent; }
 .bt-dev-name {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .bt-device.stale .bt-dev-icon { color: $ochre; }
 
 .bt-act {
-  padding: 6px;
+  padding: 8px;
   border-radius: $radius-sm;
   @include transition-fast;
 }
 .bt-act:hover { background-color: rgba($fg-primary, 0.06); }
 .bt-act-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.84 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.84 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
@@ -42,18 +42,18 @@
 
 .bt-battery {
   color: $success;
-  font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 
 .bt-hint {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
-  padding: 8px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
+  padding: 12px;
 }
 .bt-notice {
   color: $warn;
-  font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px;
-  padding: 6px 8px 0 8px;
+  font-size: {{ $eww.drawerMetaSize }}px;
+  padding: 8px 12px 0 12px;
 }
 .bt-scroll-wrap { padding: 0; }
 .bt-discoverable-row.on .row-icon { color: $accent; }

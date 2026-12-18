@@ -7,7 +7,7 @@
   :focusable false
   :geometry (geometry :width "{{ $eww.networkW }}px" :height "{{ $eww.networkH }}px" :x { pos_x } :y { pos_y } :anchor "top left")
   (box :class "popup revealer network-popup" :orientation "v" :spacing 0 :space-evenly false
-    (box :class "popup-header" :orientation "h" :spacing 10 :valign "center" :space-evenly false
+    (box :class "popup-header" :orientation "h" :spacing 14 :valign "center" :space-evenly false
       (button :class "back-btn" :onclick "~/.config/eww/scripts/open-popup.sh network-popup"
         (label :text "󰁍" :class "back-icon"))
       (label :text "网络" :class "popup-title" :hexpand true :xalign 0)
@@ -15,7 +15,8 @@
         (box :class "switch ${wifi_on > 0 ? 'on' : ''}" :valign "center" (box :class "switch-knob"))))
 
     (label :text "无线网" :class "section-label" :xalign 0)
-    (literal :content "${wifi_networks}")
+    (scroll :vscroll true :hscroll false :vexpand true :class "wifi-scroll-wrap"
+      (literal :content "${wifi_networks}"))
 
     (button :class "list-row nav-row" :onclick "nm-connection-editor &"
       (box :orientation "h" :valign "center" :space-evenly false

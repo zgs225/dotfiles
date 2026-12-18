@@ -17,11 +17,12 @@
 
     (box :class "separator-line")
 
-    (box :orientation "h" :spacing 14 :class "cal-extra" :space-evenly false
+    (box :orientation "h" :spacing 14 :class "cal-extra" :space-evenly false :vexpand true
       ;; Events column
-      (box :orientation "v" :spacing 10 :hexpand true :class "cal-col" :space-evenly false :valign "start"
+      (box :orientation "v" :spacing 10 :hexpand true :class "cal-col" :space-evenly false :valign "start" :vexpand true
         (label :text "日程" :class "cal-col-title" :xalign 0)
-        (literal :content "${events}")
+        (scroll :vscroll true :hscroll false :vexpand true :class "events-scroll-wrap"
+          (literal :content "${events}"))
         (button :class "cal-viewall" :onclick "gsimplecal & disown 2>/dev/null || true"
           (label :text "查看全部 →" :class "cal-viewall-label" :xalign 0)))
       ;; Weather + Countdown column

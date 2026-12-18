@@ -146,9 +146,9 @@ class Bluetooth(PollCollector):
             row = (
                 f'(eventbox :class "{rowcls}" :cursor "pointer"'
                 f' :onclick "~/.config/eww/scripts/bt-action.sh {primary_act} {mac}"'
-                f'(box :orientation "h" :spacing 10 :valign "center" :space-evenly false'
+                f'(box :orientation "h" :spacing 12 :valign "center" :space-evenly false'
                 f'(label :class "bt-dev-icon" :text "{dev_icon}")'
-                f'(label :class "bt-dev-name" :xalign 0 :limit-width 16 :hexpand true :text "{e_name}")'
+                f'(label :class "bt-dev-name" :xalign 0 :limit-width 14 :hexpand true :text "{e_name}")'
             )
             if battery_pct:
                 row += f'(label :class "bt-battery" :text "{battery_pct}%")'

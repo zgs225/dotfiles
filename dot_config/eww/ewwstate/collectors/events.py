@@ -24,7 +24,7 @@ def _esc(s: str) -> str:
 
 def _build_yuck(items: list[dict]) -> str:
     if not items:
-        return ('(box :class "events-list" :orientation "v" :spacing 10 '
+        return ('(box :class "events-list" :orientation "v" :spacing 12 '
                 '(label :class "events-empty" :xalign 0 :text "暂无日程"))')
 
     rows: list[str] = []
@@ -37,12 +37,12 @@ def _build_yuck(items: list[dict]) -> str:
             ':valign "start" :space-evenly false'
             f'(box :class "event-dot event-dot-{color}" :valign "center")'
             '(box :orientation "v" :spacing 1 :hexpand true :space-evenly false'
-            f'(label :class "event-title" :xalign 0 :limit-width 18 '
+            f'(label :class "event-title" :xalign 0 :limit-width 14 '
             f':text "{title}")'
             f'(label :class "event-time" :xalign 0 :text "{time}")))'
         )
 
-    return ('(box :class "events-list" :orientation "v" :spacing 10 '
+    return ('(box :class "events-list" :orientation "v" :spacing 12 '
             + "".join(rows) + ")")
 
 

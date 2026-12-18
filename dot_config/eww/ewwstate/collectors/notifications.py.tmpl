@@ -1,19 +1,19 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
-"""Notification collector — notif_count, notifications, dnd.
+"""Notification collector -- notif_count, notifications, dnd.
 
 Replaces three separate defpolls (notif-count.sh, notif-yuck.sh, inline
 dunstctl is-paused) with a single collector that calls dunstctl once per
 poll cycle and derives all three topics from the results.
 
-* notif_count  — integer string, badge on the bar bell icon.
-* notifications — yuck-literal (box …) for the notification-popup literal widget.
-* dnd          — "true"/"false" string for the DND toggle tile.
+* notif_count  -- integer string, badge on the bar bell icon.
+* notifications -- yuck-literal (box ...) for the notification-popup literal widget.
+* dnd          -- "true"/"false" string for the DND toggle tile.
 
 App icons: dunstctl history exposes only ``appname`` (``icon_path`` is always
-empty — dunst resolves theme icons at display time and does not persist the
+empty -- dunst resolves theme icons at display time and does not persist the
 path). So the collector resolves the icon itself through the GTK icon theme
 of the running session (honours gtk-icon-theme-name, theme inheritance and
-hicolor fallback) and emits an ``(image :path …)`` widget. A nerd-font glyph
+hicolor fallback) and emits an ``(image :path ...)`` widget. A nerd-font glyph
 chip is the fallback when no themed icon matches the app name.
 """
 from __future__ import annotations
@@ -27,13 +27,13 @@ from framework import PollCollector, collector
 from util import run, shell
 
 # Icon render size inside the notif chip (scales with DPI tier).
-_ICON_PX = {{ mulf $eww.popupFontSize 2.0 | int }}
+_ICON_PX = {{ mulf $eww.drawerBodySize 2.0 | int }}
 
 # GTK icon lookup runs in a throwaway subprocess (gtk_icon_lookup.py):
 # GTK3 is not thread-safe and must never be touched inside the asyncio
-# daemon — a helper segfault must not take the daemon down.
+# daemon -- a helper segfault must not take the daemon down.
 _LOOKUP = str(Path(__file__).resolve().parent.parent / "gtk_icon_lookup.py")
-_ICON_CACHE: dict[str, str] = {}  # appname → path ("" = confirmed miss)
+_ICON_CACHE: dict[str, str] = {}  # appname -> path ("" = confirmed miss)
 
 
 def _icon_candidates(appname: str) -> list[str]:
@@ -59,13 +59,13 @@ def _icon_candidates(appname: str) -> list[str]:
     return out
 
 
-# Senders that carry no app identity — fall back to the summary text
-# (e.g. notify-send "Bitwarden" "…" → look up "bitwarden").
+# Senders that carry no app identity -- fall back to the summary text
+# (e.g. notify-send "Bitwarden" "..." -> look up "bitwarden").
 _GENERIC_SENDERS = {"notify-send", "dunstify", "dunst", "libnotify", "notify"}
 
 
 async def _resolve_icon(appname: str, summary: str = "") -> str:
-    """appname → icon file path via the GTK icon theme ("" if none)."""
+    """appname -> icon file path via the GTK icon theme ("" if none)."""
     generic = appname.strip().lower() in _GENERIC_SENDERS
     key = f"{appname}\x00{summary}" if generic else appname
     cached = _ICON_CACHE.get(key)
@@ -82,7 +82,7 @@ async def _resolve_icon(appname: str, summary: str = "") -> str:
     return path
 
 
-# ── app-name → (nerd-font glyph, css-class) fallback map ─────────────────
+# -- app-name -> (nerd-font glyph, css-class) fallback map -----------------
 _APP_MAP: list[tuple[str, str, str]] = [
     ("slack",     "\U000f04b1", "slack"),
     ("telegram",  "\U000f0517", "telegram"),
@@ -102,7 +102,7 @@ _APP_MAP: list[tuple[str, str, str]] = [
     ("screenshot","\U000f0e51", "sys"),
     ("maim",      "\U000f0e51", "sys"),
 ]
-_DEFAULT_ICON = ("\U000f009a", "sys")  # 󰂚
+_DEFAULT_ICON = ("\U000f009a", "sys")
 
 
 def _app_icon(appname: str) -> tuple[str, str]:
@@ -121,16 +121,16 @@ def _age_str(age_s: int) -> str:
     if age_s < 0:
         age_s = 0
     if age_s < 60:
-        return "刚刚"
+        return "\u521a\u521a"
     if age_s < 3600:
-        return f"{age_s // 60} 分钟前"
+        return f"{age_s // 60} \u5206\u949f\u524d"
     if age_s < 86400:
-        return f"{age_s // 3600} 小时前"
-    return f"{age_s // 86400} 天前"
+        return f"{age_s // 3600} \u5c0f\u65f6\u524d"
+    return f"{age_s // 86400} \u5929\u524d"
 
 
 async def _build_notif_yuck(history_json: str, uptime_s: int) -> str:
-    """Parse dunstctl history JSON → yuck-literal string."""
+    """Parse dunstctl history JSON -> yuck-literal string."""
     try:
         data = json.loads(history_json)
         items_raw = data.get("data", [[]])[0]
@@ -140,7 +140,7 @@ async def _build_notif_yuck(history_json: str, uptime_s: int) -> str:
     if not items_raw:
         return ('(box :class "notif-scroll" :orientation "v" '
                 '(label :class "notif-empty" :xalign 0.5 :valign "center" '
-                ':text "暂无通知"))')
+                ':text "\u6682\u65e0\u901a\u77e5"))')
 
     # Resolve themed icons once per unique (appname, summary) pair.
     pairs = sorted({(((r.get("appname") or {}).get("data", "dunst") or "dunst"),
@@ -152,7 +152,7 @@ async def _build_notif_yuck(history_json: str, uptime_s: int) -> str:
     parts: list[str] = []
     for row in items_raw:
         appname = (row.get("appname") or {}).get("data", "dunst") or "dunst"
-        # bash $(…) strips trailing newlines; replicate that.
+        # bash $(...) strips trailing newlines; replicate that.
         summary = ((row.get("summary") or {}).get("data", "") or "").rstrip("\n")
         body    = ((row.get("body")    or {}).get("data", "") or "").rstrip("\n")
         ts_us   = (row.get("timestamp") or {}).get("data", 0) or 0
@@ -177,22 +177,22 @@ async def _build_notif_yuck(history_json: str, uptime_s: int) -> str:
         e_ago  = _esc(ago)
 
         item = (
-            '(box :class "notif-item" :orientation "h" :spacing 12 '
+            '(box :class "notif-item" :orientation "h" :spacing 14 '
             ':valign "start" :space-evenly false'
             f'{icon_w}'
             '(box :orientation "v" :spacing 2 :hexpand true :space-evenly false'
             '(box :orientation "h" :space-evenly false'
             f'(label :class "notif-title" :xalign 0 :hexpand true '
-            f':limit-width 26 :text "{e_sum}")'
+            f':limit-width 18 :text "{e_sum}")'
             f'(label :class "notif-time" :xalign 1 :text "{e_ago}"))'
         )
         if e_body:
             item += (f'(label :class "notif-body" :xalign 0 :wrap true '
-                     f':limit-width 40 :text "{e_body}")')
+                     f':limit-width 28 :text "{e_body}")')
         item += "))"
         parts.append(item)
 
-    return ('(box :class "notif-scroll" :orientation "v" :spacing 4 '
+    return ('(box :class "notif-scroll" :orientation "v" :spacing 6 '
             ':space-evenly false ' + "".join(parts) + ")")
 
 

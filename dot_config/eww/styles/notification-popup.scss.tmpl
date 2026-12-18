@@ -1,26 +1,26 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ NOTIFICATIONS ============================================================ */
-.notif-scroll-wrap { min-height: 300px; }
-.notif-scroll { padding: 2px; }
+.notif-scroll-wrap { min-height: 360px; }
+.notif-scroll { padding: 4px; }
 .notif-item {
   @include glass-card;
-  padding: 12px 14px;
+  padding: 16px 18px;
   border-radius: $radius-md;
-  margin: 2px 0;
+  margin: 4px 0;
   @include transition-fast;
 }
 .notif-item:hover { background-color: rgba($ink-strong, 0.55); }
 .notif-appicon {
-  min-width: {{ mulf $eww.popupFontSize 2.2 | int }}px;
-  min-height: {{ mulf $eww.popupFontSize 2.2 | int }}px;
+  min-width: {{ mulf $eww.drawerBodySize 2.2 | int }}px;
+  min-height: {{ mulf $eww.drawerBodySize 2.2 | int }}px;
   border-radius: $radius-md;
   background-color: rgba($accent, 0.10);
   border: 1px solid rgba($accent, 0.35);
 }
 .notif-appicon label {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.92 | int }}px;
   color: $accent;
 }
 /* Real themed app icon resolved from the GTK icon theme: no accent chip */
@@ -37,28 +37,28 @@
 .icon-spotify label { color: $success; }
 .notif-title {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
   font-weight: bold;
 }
 .notif-time {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.64 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .notif-body {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .notif-empty {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.80 | int }}px;
-  padding: 60px 0;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
+  padding: 72px 0;
 }
 
 .notif-clear-all {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
-  padding: 10px 12px;
-  margin: 12px 0 0 0;
+  font-size: {{ $eww.drawerBodySize }}px;
+  padding: 14px 16px;
+  margin: 16px 0 0 0;
   border-radius: $radius-sm;
   background-color: rgba($ink, 0.55);
   border: 1px solid $hairline-subtle;

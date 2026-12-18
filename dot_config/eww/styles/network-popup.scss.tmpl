@@ -2,7 +2,7 @@
 
 /* ============================================================ NETWORK POPUP ============================================================ */
 .list-row {
-  padding: 10px 12px;
+  padding: 14px 16px;
   border-radius: $radius-md;
   @include glass-card;
   @include transition-fast;
@@ -10,28 +10,29 @@
 .list-row:hover { background-color: rgba($ink-strong, 0.55); }
 .row-label {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .row-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.88 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .list-row:hover .row-icon { color: $fg-primary; }
 .row-chevron {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.80 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.80 | int }}px;
   color: $fg-muted;
   @include transition-fast;
 }
 .list-row:hover .row-chevron { color: $fg-primary; }
 
 .wifi-list { }
+.wifi-scroll-wrap { padding: 0; }
 .wifi-network {
-  padding: 10px 12px;
+  padding: 14px 16px;
   border-radius: $radius-md;
-  margin: 3px 0;
+  margin: 4px 0;
   @include glass-card;
   @include transition-fast;
 }
@@ -41,36 +42,36 @@
   @include glass-accent;
 }
 .wifi-dot {
-  min-width: 8px;
-  min-height: 8px;
+  min-width: 10px;
+  min-height: 10px;
   border-radius: $radius-full;
   background-color: transparent;
 }
 .wifi-dot-on { background-color: $accent; }
 .wifi-ssid {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .wifi-lock {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.72 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.72 | int }}px;
   color: $fg-muted;
 }
 .wifi-signal {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.80 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.80 | int }}px;
   color: $fg-secondary;
 }
 .wifi-network.connected .wifi-signal { color: $accent; }
 .wifi-network.connecting .wifi-signal { color: $accent; }
 .wifi-off-hint {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
-  padding: 8px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
+  padding: 12px;
 }
 
 .wired-row {
-  padding: 10px 12px;
+  padding: 14px 16px;
   border-radius: $radius-md;
   @include glass-card;
   @include transition-fast;
@@ -81,19 +82,19 @@
 }
 .wired-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.88 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $success;
 }
 .wired-name {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .wired-device {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .wired-empty {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
-  padding: 8px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
+  padding: 12px;
 }

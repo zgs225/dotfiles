@@ -13,12 +13,19 @@
        barHitSize, barFontSize, barClockFontSize, barSealBox, barSealFont,
        barLeadW, barTrackRadius) exist so the bar redesign does not disturb
        shared popup tokens.
+       Drawer (popup) typography/geometry tokens (drawerTitleSize 30,
+       drawerLabelSize 20, drawerBodySize 24, drawerMetaSize 20,
+       drawerValueSize 36, drawerIconSize 28, drawerPad 32, btPairW 640) drive
+       the 2026 popup typography redesign; legacy shared keys (iconSize,
+       fontSize, clockFontSize, popupIconSize, popupFontSize, popupPad) and
+       non-drawer geometry (osdW/H, screenshotPopupW, screenshotThumbW/H)
+       remain unchanged for bar/OSD/rec-controls/screenshot/tray-menu.
        Every other tier scales from $t168 with ratio = dpi / 168 (rounding +0.5
        then int -- addf, not add: chezmoi's integer add truncates floats), so the
        size ladder is monotonic on every key. radiusFull stays 999 (pill).
        */ -}}
 {{- $s := includeTemplate "scale" . | fromJson -}}
-{{- $t168 := `{"barHeight":60,"barInset":6,"barShellH":48,"barRadius":12,"barIconSize":30,"barLeadIconSize":32,"barTrayIconSize":28,"barHitSize":40,"barFontSize":15,"barClockFontSize":19,"barSealBox":30,"barSealFont":20,"barLeadW":44,"barTrackRadius":10,"edgeGap":16,"popupGap":10,"iconSize":23,"fontSize":14,"clockFontSize":17,"popupIconSize":22,"popupFontSize":18,"popupPad":24,"rowH":40,"pillH":34,"cellPad":36,"radiusXs":6,"radiusSm":8,"radiusMd":12,"radiusLg":14,"radiusXl":16,"radiusFull":999,"profileW":467,"profileH":653,"networkW":502,"networkH":653,"btW":502,"btH":310,"controlW":560,"controlH":638,"calendarW":583,"calendarH":594,"notificationW":560,"notificationH":548,"osdW":350,"osdH":198,"updateW":467,"updateH":560,"audioW":490,"audioH":304,"powerW":513,"powerH":768,"storageW":513,"storageH":397,"screenshotPopupW":513,"screenshotThumbW":455,"screenshotThumbH":292,"trayGap":6,"trayPad":5,"menuPad":10,"menuItemPadV":9,"menuItemPadH":16,"menuSepMargin":7,"tipPadV":7,"tipPadH":12,"tipFontSize":14}` -}}
+{{- $t168 := `{"barHeight":60,"barInset":6,"barShellH":48,"barRadius":12,"barIconSize":30,"barLeadIconSize":32,"barTrayIconSize":28,"barHitSize":40,"barFontSize":15,"barClockFontSize":19,"barSealBox":30,"barSealFont":20,"barLeadW":44,"barTrackRadius":10,"edgeGap":16,"popupGap":10,"iconSize":23,"fontSize":14,"clockFontSize":17,"popupIconSize":22,"popupFontSize":18,"popupPad":24,"drawerTitleSize":30,"drawerLabelSize":20,"drawerBodySize":24,"drawerMetaSize":20,"drawerValueSize":36,"drawerIconSize":28,"drawerPad":32,"btPairW":640,"rowH":40,"pillH":34,"cellPad":36,"radiusXs":6,"radiusSm":8,"radiusMd":12,"radiusLg":14,"radiusXl":16,"radiusFull":999,"profileW":620,"profileH":921,"networkW":680,"networkH":860,"btW":660,"btH":440,"controlW":740,"controlH":917,"calendarW":760,"calendarH":878,"notificationW":700,"notificationH":660,"osdW":350,"osdH":198,"updateW":640,"updateH":700,"audioW":640,"audioH":430,"powerW":680,"powerH":1068,"storageW":680,"storageH":540,"screenshotPopupW":513,"screenshotThumbW":455,"screenshotThumbH":292,"trayGap":6,"trayPad":5,"menuPad":10,"menuItemPadV":9,"menuItemPadH":16,"menuSepMargin":7,"tipPadV":7,"tipPadH":12,"tipFontSize":14}` -}}
 {{- if eq $s.dpi 168 -}}
 {{-   $t168 }}
 {{- else -}}

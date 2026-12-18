@@ -167,7 +167,7 @@ check([ewws[d]["popupFontSize"] for d in tiers] == exp_pf,
 check([ewws[d]["iconSize"] for d in tiers] == exp_icon,
       "eww: iconSize matches §5.2", " ".join(str(ewws[d]["iconSize"]) for d in tiers))
 base = sorted(ewws[tiers[0]].keys())
-check(len(base) == 54, "eww: 168 canonical key set has 54 keys", str(len(base)))
+check(len(base) == 73, "eww: 168 canonical key set has 73 keys", str(len(base)))
 check(all(sorted(ewws[d].keys()) == base for d in tiers),
       "eww: key set identical on every tier")
 check(all(isinstance(v, int) for d in tiers for v in ewws[d].values()),

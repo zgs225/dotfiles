@@ -4,53 +4,53 @@
 .bt-pair-card {
   @include glass-shell($glass-popup);
   border-radius: $radius-lg;
-  padding: 32px 40px;
+  padding: 40px 48px;
 }
 .bt-pair-icon-wrap {
-  min-width: 56px;
-  min-height: 56px;
+  min-width: 72px;
+  min-height: 72px;
   border-radius: $radius-md;
   background-color: rgba($accent, 0.10);
   border: 1px solid rgba($accent, 0.35);
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 .bt-pair-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 1.3 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 1.3 | int }}px;
   color: $accent;
 }
 .bt-pair-device {
   color: $fg-primary;
   font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
-  font-size: {{ $eww.popupFontSize }}px;
+  font-size: {{ $eww.drawerTitleSize }}px;
   font-weight: bold;
-  margin-bottom: 14px;
+  margin-bottom: 18px;
 }
 .bt-pair-code {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 2.2 | int }}px;
+  font-size: {{ mulf $eww.drawerBodySize 2 | int }}px;
   font-weight: bold;
-  letter-spacing: 8px;
+  letter-spacing: 12px;
   font-family: "JetBrainsMono Nerd Font";
-  padding: 12px 24px;
+  padding: 16px 28px;
   border-radius: $radius-md;
   background-color: rgba($ink, 0.55);
   border: 1px solid $hairline-default;
-  margin-bottom: 14px;
+  margin-bottom: 18px;
 }
 .bt-pair-hint {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
-  margin-bottom: 8px;
+  font-size: {{ $eww.drawerMetaSize }}px;
+  margin-bottom: 12px;
 }
-.bt-pair-actions { padding-top: 14px; }
+.bt-pair-actions { padding-top: 18px; }
 .bt-pair-btn {
-  padding: 10px 26px;
+  padding: 14px 32px;
   border-radius: $radius-sm;
   @include transition-fast;
 }
 .bt-pair-btn-label {
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
   font-weight: bold;
 }
 .bt-pair-confirm {

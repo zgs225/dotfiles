@@ -44,35 +44,35 @@
 .popup {
   @include glass-shell($glass-popup);
   border-radius: $radius-lg;
-  padding: {{ $eww.popupPad }}px;
+  padding: {{ $eww.drawerPad }}px;
   margin: 0;
 }
-.popup-header { padding: 0 0 16px 0; }
+.popup-header { padding: 0 0 20px 0; }
 .popup-title {
   color: $fg-primary;
   font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
-  font-size: {{ $eww.popupFontSize }}px;
+  font-size: {{ $eww.drawerTitleSize }}px;
   font-weight: bold;
   letter-spacing: 1px;
 }
 .section-label {
-  color: $fg-muted;
+  color: $fg-secondary;
   font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
-  font-size: {{ mulf $eww.popupFontSize 0.68 | int }}px;
+  font-size: {{ $eww.drawerLabelSize }}px;
   font-weight: bold;
   letter-spacing: 0.6px;
-  padding: 14px 2px 8px 2px;
+  padding: 16px 2px 10px 2px;
 }
 .separator-line {
   background-color: $hairline-subtle;
   min-height: 1px;
-  margin: 14px 0;
+  margin: 16px 0;
 }
 
 .back-btn {
   padding: 4px;
-  min-width: 30px;
-  min-height: 30px;
+  min-width: 42px;
+  min-height: 42px;
   border-radius: $radius-sm;
   @include transition-fast;
 }
@@ -80,15 +80,15 @@
 .back-icon {
   color: $fg-secondary;
   font-family: "Symbols Nerd Font";
-  font-size: {{ $eww.popupIconSize }}px;
+  font-size: {{ $eww.drawerIconSize }}px;
   @include transition-fast;
 }
 .back-btn:hover .back-icon { color: $accent; }
 
 .header-icon-btn {
   padding: 5px;
-  min-width: 32px;
-  min-height: 32px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: $radius-sm;
   @include transition-fast;
 }
@@ -96,7 +96,7 @@
 .header-icon {
   color: $fg-secondary;
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.90 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.90 | int }}px;
   @include transition-fast;
 }
 .header-icon-btn:hover .header-icon { color: $accent; }
@@ -104,8 +104,8 @@
 /* Toggle switch - pill track, smooth 200ms */
 .header-switch { padding: 0; }
 .switch {
-  min-width: 48px;
-  min-height: 26px;
+  min-width: 60px;
+  min-height: 32px;
   border-radius: $radius-full;
   background-color: rgba($ink-strong, 0.75);
   border: 1px solid $hairline-subtle;
@@ -113,8 +113,8 @@
   @include transition-switch;
 }
 .switch-knob {
-  min-width: 20px;
-  min-height: 20px;
+  min-width: 25px;
+  min-height: 25px;
   border-radius: $radius-full;
   background-color: $fg-secondary;
   @include transition-switch;
@@ -124,13 +124,13 @@
   border-color: $accent;
 }
 .switch.on .switch-knob {
-  margin-left: 22px;
+  margin-left: 29px;
   background-color: $fg-primary;
 }
 
 .mini-switch {
-  min-width: 40px;
-  min-height: 22px;
+  min-width: 50px;
+  min-height: 28px;
   border-radius: $radius-full;
   background-color: rgba($ink-strong, 0.75);
   border: 1px solid $hairline-subtle;
@@ -138,8 +138,8 @@
   @include transition-switch;
 }
 .mini-knob {
-  min-width: 16px;
-  min-height: 16px;
+  min-width: 20px;
+  min-height: 20px;
   border-radius: $radius-full;
   background-color: $fg-secondary;
   @include transition-switch;
@@ -149,6 +149,6 @@
   border-color: $accent;
 }
 .mini-switch.on .mini-knob {
-  margin-left: 18px;
+  margin-left: 23px;
   background-color: $fg-primary;
 }

@@ -3,34 +3,34 @@
 
 .dgpu-badge {
   font-family: "Symbols Nerd Font";
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ mulf $eww.drawerIconSize 0.86 | int }}px;
 }
 
 .power-hero {
   @include glass-card;
   border-radius: $radius-md;
-  padding: 14px;
+  padding: 18px;
 }
 .power-src-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 1.40 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 1.40 | int }}px;
   color: $accent;
 }
 .power-watts {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 1.45 | int }}px;
+  font-size: {{ $eww.drawerValueSize }}px;
   font-weight: bold;
 }
 .power-src-label {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.68 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 
 .seg-btn {
   @include glass-card;
   border-radius: $radius-md;
-  padding: 10px 4px;
+  padding: 12px 6px;
   @include transition-fast;
 }
 .seg-btn:hover { background-color: rgba($ink-strong, 0.55); }
@@ -39,18 +39,18 @@
 }
 .seg-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 1.00 | int }}px;
+  font-size: {{ $eww.drawerIconSize }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .seg-num {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.94 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
   font-weight: bold;
 }
 .seg-label {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .seg-btn:hover .seg-icon { color: $fg-primary; }
 .seg-btn.active .seg-icon,
@@ -60,45 +60,45 @@
 .bat-card {
   @include glass-card;
   border-radius: $radius-md;
-  padding: 12px 14px;
+  padding: 16px 18px;
 }
 .bat-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 1.10 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 1.10 | int }}px;
   color: $fg-secondary;
 }
 .bat-pct {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 1.00 | int }}px;
+  font-size: {{ $eww.drawerValueSize }}px;
   font-weight: bold;
 }
 .bat-sub {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .bat-eta {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 
 .fullcharge-btn {
   @include glass-card;
   border-radius: $radius-sm;
-  padding: 10px;
-  margin-top: 14px;
+  padding: 14px;
+  margin-top: 18px;
   @include transition-fast;
 }
 .fullcharge-btn:hover { background-color: rgba($ink-strong, 0.55); }
 .fc-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.92 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .fullcharge-btn:hover .fc-icon { color: $accent; }
 .fc-label {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .fullcharge-btn:hover .fc-label { color: $fg-primary; }
 
@@ -106,15 +106,15 @@
 .fan-status {
   @include glass-card;
   border-radius: $radius-md;
-  padding: 10px 14px;
-  margin-top: 10px;
+  padding: 14px 18px;
+  margin-top: 14px;
 }
 .fan-status-text {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .fan-status-temp {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
   font-weight: bold;
 }

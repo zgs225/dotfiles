@@ -140,7 +140,7 @@ def _build_wifi_networks(
         rows += (
             f'(button :class "{rowcls}" :onclick "~/.config/eww/scripts/wifi-connect.sh \'{e_ssid}\'"'
             f'(box :orientation "h" :spacing 10 :space-evenly false {dot}'
-            f'(label :class "wifi-ssid" :xalign 0 :hexpand true :limit-width 20 :text "{e_ssid}")'
+            f'(label :class "wifi-ssid" :xalign 0 :hexpand true :limit-width 16 :text "{e_ssid}")'
             f'{tailw}))'
         )
 

@@ -17,32 +17,32 @@
 
 /* ============================================================ UPDATES POPUP ============================================================ */
 
-.updates-popup { padding: {{ $eww.popupPad }}px; }
+.updates-popup { padding: {{ $eww.drawerPad }}px; }
 .update-count-badge {
   background-color: rgba($warn, 0.14);
   border: 1px solid rgba($warn, 0.45);
   border-radius: $radius-full;
-  min-width: 26px;
-  padding: 2px 10px;
+  min-width: 34px;
+  padding: 4px 12px;
 }
 .update-count-text {
   color: $warn;
-  font-size: {{ mulf $eww.popupFontSize 0.68 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
   font-weight: bold;
 }
 .update-last-check {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
-  padding: 0 0 10px 0;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
+  padding: 0 0 14px 0;
 }
 
 .update-filter-row {
-  padding: 0 0 12px 0;
+  padding: 0 0 16px 0;
 }
 .update-chip {
   @include glass-card;
   border-radius: $radius-full;
-  padding: 6px 14px;
+  padding: 8px 18px;
   @include transition-fast;
 }
 .update-chip:hover {
@@ -53,7 +53,7 @@
 }
 .update-chip label {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.72 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .update-chip.active label {
   color: $accent;
@@ -63,48 +63,48 @@
 .update-list-panel {
   @include glass-card;
   border-radius: $radius-md;
-  padding: 10px;
+  padding: 14px;
 }
-.update-list { padding: 2px; }
+.update-list { padding: 4px; }
 .update-list-item {
-  padding: 8px;
+  padding: 12px;
   border-radius: $radius-sm;
-  margin: 2px 0;
+  margin: 4px 0;
   @include transition-fast;
 }
 .update-list-item:hover { background-color: rgba($ink-strong, 0.55); }
 .update-source-badge {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
-  min-width: 24px;
+  font-size: {{ $eww.drawerMetaSize }}px;
+  min-width: 32px;
 }
 .update-source-badge.official { color: $accent; }
 .update-source-badge.aur { color: $accent; }
 .update-source-badge.extra { color: $success; }
 .update-pkg-name {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .update-pkg-version {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .update-empty-text {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
-  padding: 30px 0;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
+  padding: 48px 0;
 }
-.update-actions { padding: 12px 0 0 0; }
+.update-actions { padding: 16px 0 0 0; }
 .update-action-btn {
   @include glass-card;
   border-radius: $radius-sm;
-  padding: 10px;
+  padding: 14px;
   @include transition-fast;
 }
 .update-action-btn:hover { background-color: rgba($ink-strong, 0.55); }
 .update-action-btn label {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .update-action-btn:hover label { color: $fg-primary; }
 .update-action-btn.disabled { opacity: 0.4; }

@@ -8,7 +8,7 @@
   :geometry (geometry :width "{{ $eww.profileW }}px" :height "{{ $eww.profileH }}px" :x "{{ $eww.edgeGap }}px" :y "{{ add $eww.barHeight $eww.popupGap }}px" :anchor "top left")
   (box :class "popup revealer profile-card" :orientation "v" :spacing 0 :space-evenly false
     ;; Header: avatar + host + uptime
-    (box :class "profile-header" :orientation "h" :spacing 12 :valign "center"
+    (box :class "profile-header" :orientation "h" :spacing 14 :valign "center"
       (box :class "profile-avatar" :valign "center" :halign "center"
         (label :text "󰣇" :class "profile-avatar-icon"))
       (box :orientation "v" :spacing 2 :valign "center"
@@ -16,31 +16,31 @@
         (label :text "运行时长: ${sysinfo.uptime}" :class "profile-uptime" :xalign 0)))
 
     ;; Metrics
-    (box :class "metrics" :orientation "v" :spacing 12
-      (box :class "metric" :orientation "h" :spacing 12 :valign "center" :space-evenly false
+    (box :class "metrics" :orientation "v" :spacing 16
+      (box :class "metric" :orientation "h" :spacing 14 :valign "center" :space-evenly false
         (label :text "󰻠" :class "metric-icon icon-cpu")
-        (box :orientation "v" :spacing 4 :hexpand true
+        (box :orientation "v" :spacing 6 :hexpand true
           (box :orientation "h"
             (label :text "处理器" :class "metric-name" :xalign 0 :hexpand true)
             (label :text "${sysinfo.cpu}%" :class "metric-val" :xalign 1))
           (scale :class "metric-bar cpu" :value "${sysinfo.cpu}" :min 0 :max 100 :active false)))
-      (box :class "metric" :orientation "h" :spacing 12 :valign "center" :space-evenly false
+      (box :class "metric" :orientation "h" :spacing 14 :valign "center" :space-evenly false
         (label :text "󰍛" :class "metric-icon icon-mem")
-        (box :orientation "v" :spacing 4 :hexpand true
+        (box :orientation "v" :spacing 6 :hexpand true
           (box :orientation "h"
             (label :text "内存" :class "metric-name" :xalign 0 :hexpand true)
             (label :text "${sysinfo.mem_used} / ${sysinfo.mem_total}" :class "metric-val" :xalign 1))
           (scale :class "metric-bar mem" :value "${sysinfo.mem_pct}" :min 0 :max 100 :active false)))
-      (box :class "metric" :orientation "h" :spacing 12 :valign "center" :space-evenly false
+      (box :class "metric" :orientation "h" :spacing 14 :valign "center" :space-evenly false
         (label :text "󰋊" :class "metric-icon icon-disk")
-        (box :orientation "v" :spacing 4 :hexpand true
+        (box :orientation "v" :spacing 6 :hexpand true
           (box :orientation "h"
             (label :text "磁盘 (/)" :class "metric-name" :xalign 0 :hexpand true)
             (label :text "${sysinfo.disk_used} / ${sysinfo.disk_total}" :class "metric-val" :xalign 1))
           (scale :class "metric-bar disk" :value "${sysinfo.disk_pct}" :min 0 :max 100 :active false)))
-      (box :class "metric" :orientation "h" :spacing 12 :valign "center" :space-evenly false
+      (box :class "metric" :orientation "h" :spacing 14 :valign "center" :space-evenly false
         (label :text "󰔏" :class "metric-icon icon-temp")
-        (box :orientation "v" :spacing 4 :hexpand true
+        (box :orientation "v" :spacing 6 :hexpand true
           (box :orientation "h"
             (label :text "温度" :class "metric-name" :xalign 0 :hexpand true)
             (label :text "${sysinfo.temp}°C" :class "metric-val" :xalign 1))
@@ -49,20 +49,20 @@
     (box :class "separator-line")
 
     ;; Actions
-    (box :class "profile-actions" :orientation "v" :spacing 4
+    (box :class "profile-actions" :orientation "v" :spacing 8
       (button :class "action-row"
         :onclick "~/.config/eww/scripts/power.sh lock && ~/.config/eww/scripts/open-popup.sh profile-card"
-        (box :orientation "h" :spacing 12 :valign "center" :space-evenly false
+        (box :orientation "h" :spacing 14 :valign "center" :space-evenly false
           (label :text "󰌾" :class "action-icon") (label :text "锁定屏幕" :class "action-label" :xalign 0 :hexpand true)))
       (button :class "action-row"
         :onclick "~/.config/eww/scripts/power.sh suspend && ~/.config/eww/scripts/open-popup.sh profile-card"
-        (box :orientation "h" :spacing 12 :valign "center" :space-evenly false
+        (box :orientation "h" :spacing 14 :valign "center" :space-evenly false
           (label :text "󰤄" :class "action-icon") (label :text "挂起" :class "action-label" :xalign 0 :hexpand true)))
       (button :class "action-row"
         :onclick "~/.config/eww/scripts/power.sh reboot"
-        (box :orientation "h" :spacing 12 :valign "center" :space-evenly false
+        (box :orientation "h" :spacing 14 :valign "center" :space-evenly false
           (label :text "󰜉" :class "action-icon") (label :text "重启" :class "action-label" :xalign 0 :hexpand true)))
       (button :class "action-row danger"
         :onclick "~/.config/eww/scripts/power.sh poweroff"
-        (box :orientation "h" :spacing 12 :valign "center" :space-evenly false
+        (box :orientation "h" :spacing 14 :valign "center" :space-evenly false
           (label :text "󰐥" :class "action-icon") (label :text "关机" :class "action-label" :xalign 0 :hexpand true))))))

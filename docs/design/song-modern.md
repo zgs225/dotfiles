@@ -150,7 +150,9 @@
 ## 6. 间距与布局
 
 - **阶梯**：4px 基准，`4 / 8 / 12 / 16 / 20 / 24 / 32`。
-- **Popups**：padding `24px`；内部卡片 padding `14–16px`；卡片/行间距 `12px`；行高 `38–42px`。
+- **Popups**：抽屉式 popup padding `32px`（`drawerPad`，168dpi）；内部卡片 padding `14–18px`；
+  卡片/行间距 `12–18px`；行高 `42–52px`。非抽屉弹层（OSD / rec-controls / screenshot-popup /
+  tray-menu）沿用旧值（popup padding `24px`，`popupPad` 不变）。
 - **Floating bar**（168dpi）：外壳高度 `48px`（`min-height 46 + 2px border`）+ 上/下 inset `6px` = 预留 `barHeight 60px`（不变）；
   页面左右 margin `16px`；`popupGap 10px` → popup 顶端距屏幕顶 `70px`；
   bar shell 圆角 `12px`、1px hairline；`edgeGap 16px`，popup 左右边缘与 bar shell 对齐。
@@ -166,16 +168,26 @@
 
 | 角色 | 字体 | 字重 | 字号（168dpi 档） | 备注 |
 |---|---|---|---|---|
-| 中文界面正文 | LXGW WenKai（霞鹜文楷） | Regular 400 | 13–14px | 行高 1.4–1.5；正文不加大字距 |
-| 标题 / 时钟展示 | Source Han Serif CN（思源宋体） | SemiBold 600 / Bold 700 | popup title 18–20px；clock 沿 eww 阶梯 | 字距 ±2px（中文展示可用 letter-spacing 2px） |
-| section label | Source Han Serif CN 或 LXGW WenKai | SemiBold 600 | 12px | 大写/宽字距（约 0.08em–1px），**克制使用** |
+| 抽屉正文 / 列表项 / 按钮 | LXGW WenKai（霞鹜文楷） | Regular 400 | `drawerBodySize` 24px | 主要阅读与操作文本；行高 1.4–1.5 |
+| 抽屉次级 / 元信息 / section label | LXGW WenKai / Source Han Serif CN | Regular 400 / Bold 700 | `drawerMetaSize` / `drawerLabelSize` 20px | 信息性次级文字用 `fg_secondary` |
+| 抽屉标题 | Source Han Serif CN（思源宋体） | Bold 700 | `drawerTitleSize` 30px | popup-title / profile-host / bt-pair-device / weather-temp |
+| 抽屉主数值 | JetBrainsMono Nerd Font | Bold 700 | `drawerValueSize` 36px | power-watts / bat-pct；bt-pair-code 48px（2 × body） |
+| 中文界面正文（legacy / bar） | LXGW WenKai | Regular 400 | 13–14px（`fontSize` 14） | bar 与未重设计表面沿用；行高 1.4–1.5 |
+| 标题 / 时钟展示（legacy） | Source Han Serif CN | SemiBold 600 / Bold 700 | clock 沿 `clockFontSize` 17；legacy popup title `popupFontSize` 18 | bar / OSD 等 legacy 表面；字距 ±2px |
+| section label（legacy） | Source Han Serif CN 或 LXGW WenKai | SemiBold 600 | 12px | 未改用 drawer 令牌的旧表面，**克制使用** |
 | 西文 / 数字 / 等宽 | JetBrainsMono Nerd Font | Regular 400 / Medium 500 | 随组件阶梯；micro 11–12px | 时钟、百分比等启用等宽数字 `tnum` |
-| 图标 | Symbols Nerd Font | Regular 400 | 随 eww-sizes（iconSize/popupIconSize） | 图标色阶见 §9 |
+| 图标 | Symbols Nerd Font | Regular 400 | 抽屉 `drawerIconSize` 28px；legacy 沿用 `iconSize` 23 / `popupIconSize` 22 | 图标色阶见 §9 |
 | 印章 / workspace 字形 | Chong Xi Small Seal（崇羲篆体） | Regular | 随印章尺寸 | 回退 LXGW WenKai；>10 回退数字 |
 
 - **禁止 300 及以下细字重**；最小 400。行高 1.4–1.5。
-- 字号阶梯继续使用 `.chezmoitemplates/eww-sizes` 的 `fontSize / popupFontSize` 体系；
-  正文 13–14px，micro 11–12px，popup title 18–20px（按当前 168dpi 档微调）。
+- 抽屉（`open-popup.sh` 11 个 popup/对话框）采用 20 / 24 / 30 / 36 四阶字号，对应
+  `.chezmoitemplates/eww-sizes` 的 `drawerMetaSize`/`drawerLabelSize` 20、`drawerBodySize` 24、
+  `drawerTitleSize` 30、`drawerValueSize` 36，图标 `drawerIconSize` 28；信息性次级/元信息文字
+  使用 `fg_secondary`，装饰性箭头/圆点可保留 `fg_muted`。
+- Legacy 表面（bar / OSD / rec-controls / screenshot-popup / tray-menu 及共享基础样式）保持
+  既有令牌与值不变：`iconSize` 23、`fontSize` 14、`clockFontSize` 17、`popupIconSize` 22、
+  `popupFontSize` 18、`popupPad` 24、`osdW/H` 350/198 与 screenshot 尺寸；旧
+  `fontSize / popupFontSize` 体系不再用于抽屉排版。
 - 时钟与电池/百分比数字使用 tabular numerals（`font-feature-settings: "tnum"` 或等宽字体）。
 - 西文回退：fontconfig 已把请求 `LXGW WenKai` 的字体栈替换为
   `[JetBrainsMono Nerd Font, LXGW WenKai]`，组件只需声明单一文楷字体名，无需重复字体栈。
@@ -234,19 +246,58 @@
 
 ### 9.2 Popups（eww）
 
-- 统一玻璃卡片：popup shell `rgba($bg-base, 0.86)`、圆角 14、padding 24、1px
-  `rgba($fg-primary, 0.10)` hairline、inset top highlight `rgba($fg-primary, 0.06)`。
-- Header：back 按钮（左）、标题（Source Han Serif CN SemiBold 18–20px，`fg_primary`）、
-  close/操作图标（右）；图标按钮 hover 用 `ink_strong` 底 + `accent` 图标。
+- 统一玻璃卡片：popup shell `rgba($bg-base, 0.86)`、圆角 14、抽屉 padding `32px`
+  （`drawerPad`）、1px `rgba($fg-primary, 0.10)` hairline、inset top highlight
+  `rgba($fg-primary, 0.06)`；非抽屉弹层（OSD / rec-controls / screenshot-popup / tray-menu）
+  保持既有 padding `24px`（`popupPad`）等旧值不变。
+- Header：back 按钮 42×42、标题（Source Han Serif CN Bold 30px = `drawerTitleSize`，
+  `fg_primary`，bottom padding 20）、close/操作图标按钮 44×44（图标 25px =
+  `mulf drawerIconSize 0.90`）；header 图标 hover 用 `ink_strong` 底 + `accent` 图标。
+- 抽屉排版四阶（168dpi）：标题 `30px`（`drawerTitleSize`，serif）；正文/列表项名/按钮/操作标签
+  `24px`（`drawerBodySize`）；section label / 次级 / meta / 时间 / 版本 / 提示 / 空态 `20px`
+  （`drawerLabelSize` / `drawerMetaSize`）；主数值 `36px`（`drawerValueSize`，power-watts / bat-pct），
+  bt-pair-code 48px（`2 × drawerBodySize`）。图标基准 `drawerIconSize` 28px，沿用既有比例倍数
+  （如 0.88/0.92/1.08/1.35）。
+- 颜色：信息性次级/meta 文字用 `fg_secondary`（section-label 同步改为 `fg_secondary`），
+  主文字 `fg_primary`；装饰性 chevron/箭头/圆点可保留 `fg_muted`；section-label padding
+  `16px 2px 10px 2px`，separator margin `16px 0`。
+- 开关（switch）：胶囊 full 999，`200ms ease`，`60×32`、knob `25px`（on margin-left `29px`）；
+  mini-switch `50×28`、knob `20px`（on margin-left `23px`）；开 = `accent` 底 + `ink_text` 或
+  `fg_primary` 滑块；关 = `ink` / `ink_strong` 底。
 - 卡片 / 行：`rgba($bg-elevated, 0.55)` + 1px `rgba($fg-primary, 0.07)`；圆角 md 12；
-  padding 14–16；行高 38–42；间距 12；hover `rgba($ink-strong, ...)` / `accent 10%`；
+  padding `14–18px`；行高 `42–52px`；间距 `12–18px`；hover `rgba($ink-strong, ...)` / `accent 10%`；
   active/selected = `rgba($accent, 0.10)` + 1px `rgba($accent, 0.55)` border。
-- 开关（switch）：胶囊 full 999，`200ms ease`，开 = `accent` 底 + `ink_text` 或 `fg_primary` 滑块；
-  关 = `ink` / `ink_strong` 底。
 - 滑块（slider）：胶囊/大圆角轨道（track，`ink` 55%），填充 `accent`，thumb 高对比 `fg_primary`/`accent_bright`，
   圆角 full 999。
 - 图标色阶统一：resting `fg_secondary`、hover `fg_primary`、active/selected `accent`；
   badge 8px `warn` 点。
+- 抽屉几何（168dpi，`.chezmoitemplates/eww-sizes`）：
+
+| Popup | 宽高 token | W×H |
+|---|---|---|
+| profile-card | `profileW/H` | 620×921 |
+| network-popup | `networkW/H` | 680×860 |
+| bluetooth-popup | `btW/H` | 660×440 |
+| control-center | `controlW/H` | 740×917 |
+| calendar-popup | `calendarW/H` | 760×878 |
+| notification-popup | `notificationW/H` | 700×660 |
+| updates-popup | `updateW/H` | 640×700 |
+| audio-popup | `audioW/H` | 640×430 |
+| power-popup | `powerW/H` | 680×1068 |
+| storage-popup | `storageW/H` | 680×540 |
+| bt-pair-dialog | `btPairW`（高度自适应） | 640 |
+
+> 注：profile-card / control-center / calendar-popup / power-popup 的固定高度按实际渲染内容设定；
+> GTK 会在内容 min-height 超过固定窗口高度时自动撑高窗口，因此需预留足够高度避免溢出。
+
+- 滚动与截断（collector 侧，shared）：长列表用 `scroll` 包裹（wifi-list、calendar events）；
+  `notifications.py` 图标 48px（`2 × drawerBodySize`）、标题 `limit-width 18`、正文 `28`、
+  item spacing `14`、scroll spacing `6`；`events.py` 标题 `limit-width 14`、list spacing `12`；
+  `wifi_scan.py` ssid `limit-width 16`；`bluetooth.py` 设备名 `limit-width 14`、row spacing `12`；
+  `updates.py` pkg-name `limit-width 18`、item spacing `12`。
+- 明确不变：bar、OSD、rec-controls、screenshot-popup、tray-menu 的视觉与令牌不在本次抽屉
+  排版改造范围内（legacy `popupFontSize 18` / `popupIconSize 22` / `popupPad 24` / `iconSize 23` /
+  `fontSize 14` / `clockFontSize 17` / `osdW 350` / `osdH 198` / screenshot 尺寸全部保留）。
 - OSD 同族：居中玻璃卡片、圆角 lg 14、alpha 0.88–0.9、图标与百分比层级清晰、tabular 数字。
 
 ### 9.3 Rofi

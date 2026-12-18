@@ -1,28 +1,28 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ CONTROL CENTER ============================================================ */
-.tile-grid { padding: 0 0 4px 0; }
+.tile-grid { padding: 0 0 8px 0; }
 .cc-tile {
   @include glass-card;
   border-radius: $radius-md;
-  padding: 14px;
+  padding: 18px;
   @include transition-fast;
 }
 .cc-tile:hover { background-color: rgba($ink-strong, 0.55); }
 .cc-tile-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 1.08 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 1.08 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .cc-tile-title {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
   font-weight: bold;
 }
 .cc-tile-sub {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .cc-tile.on {
   @include glass-accent;
@@ -31,40 +31,40 @@
 .cc-tile.on .cc-tile-title { color: $fg-primary; }
 .cc-tile.on .cc-tile-sub { color: $fg-secondary; }
 .cc-tile-arrow {
-  padding: 10px;
+  padding: 14px;
   border-radius: $radius-sm;
   @include transition-fast;
 }
 .cc-tile-arrow:hover { background-color: rgba($fg-primary, 0.06); }
 .cc-tile-arrow-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.88 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $fg-muted;
   @include transition-fast;
 }
 .cc-tile-arrow:hover .cc-tile-arrow-icon { color: $fg-primary; }
 .cc-tile.on .cc-tile-arrow-icon { color: $accent; }
 
-.cc-slider-row { padding: 14px 2px 4px 2px; }
+.cc-slider-row { padding: 18px 2px 8px 2px; }
 .cc-slider-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.96 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.96 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .cc-slider-iconbtn:hover .cc-slider-icon { color: $fg-primary; }
 .cc-slider-label {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .cc-slider-val {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .cc-scale trough {
   background-color: rgba($ink, 0.55);
   border-radius: $radius-full;
-  min-height: 8px;
+  min-height: 10px;
 }
 .cc-scale trough highlight {
   background-color: $accent;
@@ -73,57 +73,57 @@
 .cc-scale slider {
   background-color: $fg-primary;
   border-radius: $radius-full;
-  min-width: 16px;
-  min-height: 16px;
-  margin: -4px;
+  min-width: 22px;
+  min-height: 22px;
+  margin: -6px;
   box-shadow: none;
 }
 
 .cc-audio-devices {
   @include glass-card;
   border-radius: $radius-md;
-  margin: 12px 0 4px 0;
+  margin: 16px 0 8px 0;
 }
 .audio-device-header {
-  padding: 12px 14px;
+  padding: 16px 18px;
   border-radius: $radius-md;
   @include transition-fast;
 }
 .audio-device-header:hover { background-color: rgba($ink-strong, 0.55); }
 .audio-device-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.96 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.96 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .audio-device-header:hover .audio-device-icon { color: $fg-primary; }
 .audio-device-title {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
   font-weight: bold;
 }
 .audio-device-sub {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .audio-device-arrow {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.88 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $fg-muted;
 }
 .audio-device-list {
-  padding: 8px 14px 14px 14px;
+  padding: 12px 18px 18px 18px;
 }
 .audio-scroll-wrap { margin: 0; }
 .audio-device-group-label {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
   font-weight: bold;
   letter-spacing: 0.4px;
-  padding: 8px 0 4px 0;
+  padding: 10px 0 6px 0;
 }
 .audio-device-item {
-  padding: 10px 12px;
+  padding: 14px 16px;
   border-radius: $radius-md;
   background-color: rgba($bg-elevated, 0.55);
   border: 1px solid $hairline-card;
@@ -135,13 +135,13 @@
 }
 .audio-device-check {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.88 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $fg-muted;
 }
 .audio-device-item.active .audio-device-check { color: $accent; }
 .audio-device-name {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .audio-device-item.active .audio-device-name {
   color: $fg-primary;
@@ -151,67 +151,67 @@
 .media-card {
   @include glass-card;
   border-radius: $radius-md;
-  padding: 14px;
-  margin: 16px 0 4px 0;
+  padding: 18px;
+  margin: 20px 0 8px 0;
 }
 .media-art {
-  min-width: {{ mulf $eww.popupFontSize 2.8 | int }}px;
-  min-height: {{ mulf $eww.popupFontSize 2.8 | int }}px;
+  min-width: {{ mulf $eww.drawerBodySize 2.8 | int }}px;
+  min-height: {{ mulf $eww.drawerBodySize 2.8 | int }}px;
   border-radius: $radius-md;
   background-color: rgba($accent, 0.10);
   border: 1px solid $hairline-card;
 }
 .media-art-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 1.16 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 1.16 | int }}px;
   color: $accent;
 }
 .media-title {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
   font-weight: bold;
 }
 .media-artist {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .media-btn {
-  padding: 6px;
+  padding: 8px;
   border-radius: $radius-sm;
   @include transition-fast;
 }
 .media-btn:hover { background-color: rgba($fg-primary, 0.06); }
 .media-btn-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 0.92 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 0.92 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .media-btn:hover .media-btn-icon { color: $fg-primary; }
 .media-btn.play .media-btn-icon {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupIconSize 1.10 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 1.10 | int }}px;
 }
 .media-btn.play:hover .media-btn-icon { color: $accent; }
 
-.cc-quick { padding: 12px 0 0 0; }
+.cc-quick { padding: 16px 0 0 0; }
 .quick-btn {
   @include glass-card;
   border-radius: $radius-md;
-  padding: 12px 6px;
+  padding: 14px 8px;
   @include transition-fast;
 }
 .quick-btn:hover { background-color: rgba($ink-strong, 0.55); }
 .quick-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 1.06 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 1.06 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .quick-btn:hover .quick-icon { color: $fg-primary; }
 .quick-label {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .quick-btn.on {
   @include glass-accent;

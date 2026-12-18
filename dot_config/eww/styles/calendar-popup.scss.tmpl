@@ -1,12 +1,11 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
-{{- $calFs := mulf $eww.popupFontSize 0.82 | int -}}
-{{- $calLineH := mulf $calFs 1.45 | int -}}
+{{- $calFs := $eww.drawerBodySize -}}
 
 /* ============================================================ CALENDAR ============================================================ */
 .cal {
   background-color: transparent;
   color: $fg-primary;
-  margin: 4px;
+  margin: 6px;
   font-size: {{ $calFs }}px;
 }
 /* Use margin, NOT padding, on the calendar widget: GtkCalendar adds the
@@ -23,48 +22,48 @@ calendar {
  * row pitch) without touching the outer spacing. The text still anchors to
  * the cell top, so calendar:selected below clips its background back to the
  * text line (padding-bottom + content-box) to keep the number centered. */
-calendar.day-number { padding: 4px 0; }
+calendar.day-number { padding: 6px 0; }
 calendar:selected {
   background-color: $accent;
   color: $ink-text;
-  padding: 0 0 8px 0;              /* must equal day-number padding top+bottom */
+  padding: 0 0 12px 0;             /* must equal day-number padding top+bottom */
   background-clip: content-box;
   /* GTK shrinks border radii by the padding when clipping to the content
-   * box, so pre-compensate the bottom corners by +8px. */
-  border-radius: {{ $eww.radiusSm }}px / {{ $eww.radiusSm }}px {{ $eww.radiusSm }}px {{ add $eww.radiusSm 8 }}px;
+   * box, so pre-compensate the bottom corners by +12px. */
+  border-radius: {{ $eww.radiusSm }}px / {{ $eww.radiusSm }}px {{ $eww.radiusSm }}px {{ add $eww.radiusSm 12 }}px;
 }
 calendar.header {
   color: $fg-primary;
   font-weight: bold;
-  font-size: {{ mulf $eww.popupFontSize 0.88 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
-calendar.button { color: $fg-secondary; padding: 4px; }
+calendar.button { color: $fg-secondary; padding: 6px; }
 calendar.button:hover { color: $fg-primary; }
 calendar:indeterminate { color: $fg-muted; }
 calendar.highlight { color: $accent; font-weight: bold; }
 
 .cal-extra { padding: 4px 0 0 0; }
 .cal-col { }
-.cal-col-right { min-width: {{ mulf $eww.popupFontSize 8.4 | int }}px; }
+.cal-col-right { min-width: {{ mulf $eww.drawerBodySize 9 | int }}px; }
 .cal-col-title {
-  color: $fg-muted;
+  color: $fg-secondary;
   font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
-  font-size: {{ mulf $eww.popupFontSize 0.68 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
   font-weight: bold;
   letter-spacing: 0.4px;
 }
 
 .event-item {
-  padding: 4px 6px;
+  padding: 6px 8px;
   border-radius: $radius-sm;
   @include transition-fast;
 }
 .event-item:hover { background-color: rgba($fg-primary, 0.06); }
 .event-dot {
-  min-width: 8px;
-  min-height: 8px;
+  min-width: 10px;
+  min-height: 10px;
   border-radius: $radius-full;
-  margin-top: 5px;
+  margin-top: 7px;
 }
 .event-dot-blue  { background-color: $accent; }
 .event-dot-mauve { background-color: $accent; }
@@ -73,20 +72,20 @@ calendar.highlight { color: $accent; font-weight: bold; }
 .event-dot-red   { background-color: $error; }
 .event-title {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
 }
 .event-time {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.66 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .events-empty {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
-.cal-viewall { padding: 2px 0; }
+.cal-viewall { padding: 4px; }
 .cal-viewall-label {
   color: $accent;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
   @include transition-fast;
 }
 .cal-viewall:hover .cal-viewall-label { color: $accent-bright; }
@@ -94,32 +93,32 @@ calendar.highlight { color: $accent; font-weight: bold; }
 .weather-box, .countdown-box {
   @include glass-card;
   border-radius: $radius-md;
-  padding: 12px;
+  padding: 16px;
 }
 .weather-icon {
   font-family: "Symbols Nerd Font";
-  font-size: {{ mulf $eww.popupIconSize 1.28 | int }}px;
+  font-size: {{ mulf $eww.drawerIconSize 1.28 | int }}px;
   color: $fg-secondary;
 }
 .weather-temp {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 1.10 | int }}px;
+  font-size: {{ $eww.drawerTitleSize }}px;
   font-weight: bold;
 }
 .weather-desc {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .weather-lohi {
-  color: $fg-muted;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  color: $fg-secondary;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
 .countdown-label {
   color: $fg-primary;
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
   font-weight: bold;
 }
 .countdown-sub {
   color: $fg-secondary;
-  font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
+  font-size: {{ $eww.drawerMetaSize }}px;
 }
