@@ -76,7 +76,7 @@ bw_bg_flow() {
         exec env LAUNCHER_Q="$q" rofi -show bw -modi "bw:$self --mod bw" \
             -theme "$theme" -filter "$q" -kb-cancel "Escape,Alt+space" \
             ${hotkey:+-kb-custom-1 "$hotkey"}
-    ' _ "$action" "$q" "$SELF" "$THEME" "${MOD_HOTKEY[bw]}" "$BW_APP_ICON" >/dev/null 2>&1
+    ' _ "$action" "$q" "$SELF" "$THEME_LIST" "${MOD_HOTKEY[bw]}" "$BW_APP_ICON" >/dev/null 2>&1
 }
 
 bw_init() {

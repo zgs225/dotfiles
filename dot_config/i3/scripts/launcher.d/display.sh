@@ -148,6 +148,6 @@ display_select() {
                 else
                     notify-send -u critical "显示" "保存失败：$name"
                 fi
-            ' _ "$HOME/.config/rofi/launcher.rasi" >/dev/null 2>&1 ;;
+            ' _ "${THEME_LIST:-$HOME/.config/rofi/launcher-list.rasi}" >/dev/null 2>&1 ;;
     esac
 }

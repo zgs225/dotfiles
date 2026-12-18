@@ -1,0 +1,53 @@
+/**
+ * launcher-list — Song Modern glass list theme for launcher prefix modules.
+ * Keeps the legacy single-column list metrics; tokens: themes/palette.rasi ·
+ * shared shell: themes/shell.rasi. Sizing: /tmp/rofi-dpi.rasi.
+ */
+
+@import "/tmp/rofi-dpi.rasi"
+@import "~/.config/rofi/themes/palette.rasi"
+@import "~/.config/rofi/themes/shell.rasi"
+
+window {
+    width: @rofi-launcher-width;
+}
+
+mainbox {
+    children: [inputbar, message, listview];
+}
+
+inputbar {
+    children: [icon-search, prompt, entry];
+}
+
+entry {
+    placeholder: "搜索应用";
+}
+
+listview {
+    lines:          10;
+    columns:        1;
+    fixed-columns:  true;
+    fixed-height:   true;
+    scrollbar:      false;
+    spacing:        @rofi-el-spacing;
+    padding:        @rofi-lv-padding;
+}
+
+element {
+    orientation: horizontal;
+    padding:     @rofi-el-padding;
+    spacing:     @space-8;
+}
+
+element-icon {
+    size:             @rofi-icon-size;
+    horizontal-align: 0.5;
+    vertical-align:   0.5;
+}
+
+element-text {
+    horizontal-align: 0.0;
+    vertical-align:   0.5;
+    text-color:       inherit;
+}

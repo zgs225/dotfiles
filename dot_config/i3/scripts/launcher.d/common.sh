@@ -1,6 +1,8 @@
 #!/bin/bash
 
 THEME="$HOME/.config/rofi/launcher.rasi"
+THEME_LIST="$HOME/.config/rofi/launcher-list.rasi"
+export THEME THEME_LIST
 SELF="$HOME/.config/i3/scripts/launcher.sh"
 MOD_DIR="$HOME/.config/i3/scripts/launcher.d"
 
@@ -59,7 +61,7 @@ chain() {
     [ "${MOD_STAGE[$mode]:-}" = filter ] && filter="$q"
     setsid -f bash -c \
         'while pgrep -x rofi >/dev/null 2>&1; do sleep 0.05; done; exec env LAUNCHER_Q="$1" rofi -show "$2" -modi "$2:$3 --mod $2" -theme "$4" -filter "$5" -kb-cancel "Escape,Alt+space" ${6:+-kb-custom-1 "$6"}' \
-        _ "$q" "$mode" "$SELF" "$THEME" "$filter" "$hotkey" >/dev/null 2>&1
+        _ "$q" "$mode" "$SELF" "$THEME_LIST" "$filter" "$hotkey" >/dev/null 2>&1
 }
 
 fallback_drun() {
