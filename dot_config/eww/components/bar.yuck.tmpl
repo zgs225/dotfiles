@@ -21,7 +21,7 @@
           :onclick "~/.config/eww/scripts/open-popup.sh profile-card"
           (label :text "󰀻" :class "module-icon"))
         (box :class "bar-left-divider" :valign "fill")
-        (box :class "bar-track" :valign "center" :space-evenly false :spacing 6
+        (box :class "bar-track" :valign "center" :space-evenly false :spacing 4
           (eventbox :class "workspaces-container"
             :valign "center"
             :onscroll "if [ {} = up ]; then i3-msg workspace prev; else i3-msg workspace next; fi"
@@ -31,9 +31,9 @@
       (box)
 
       ;; ── Right: tray · status cluster · clock · bell ──
-      (box :class "bar-group" :halign "end" :valign "center" :space-evenly false :spacing 4
+      (box :class "bar-group" :halign "end" :valign "center" :space-evenly false :spacing 6
 
-        (systray :class "bar-tray" :icon-size {{ $eww.iconSize }} :spacing {{ $eww.trayGap }} :valign "center")
+        (systray :class "bar-tray" :icon-size {{ $eww.barTrayIconSize }} :spacing {{ $eww.trayGap }} :valign "center")
 
         ;; recording indicator (screenrecord.sh driven, visible only while capturing)
         (button :class "module-btn rec-indicator" :valign "center"

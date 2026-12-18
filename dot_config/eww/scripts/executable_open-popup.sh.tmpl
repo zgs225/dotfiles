@@ -13,7 +13,7 @@
 #   popup_open desynced from reality.
 {{- $eww := includeTemplate "eww-sizes" . | fromJson }}
 {{- /* Keep in sync with .time-main min-width in styles/bar.scss.tmpl. */ -}}
-{{- $timeComponentWidth := mulf $eww.clockFontSize 8 | int }}
+{{- $timeComponentWidth := mulf $eww.barClockFontSize 8 | int }}
 NEW="$1"
 
 # eww runs button :onclick commands with a 200ms timeout and SIGKILLs whatever
@@ -118,7 +118,7 @@ POPUPS="profile-card network-popup control-center audio-popup bluetooth-popup ca
 BAR_HEIGHT={{ $eww.barHeight }}
 POPUP_GAP={{ $eww.popupGap }}
 ICON_SIZE={{ $eww.iconSize }}
-CELL_PAD={{ $eww.cellPad }}
+CELL_PAD={{ $eww.barHitSize }}
 RIGHT_GAP={{ $eww.edgeGap }}
 TIME_COMPONENT_WIDTH={{ $timeComponentWidth }}
 RECONCILED="none"

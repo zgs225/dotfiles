@@ -232,7 +232,8 @@ EOF
 **重启静默失败三形态**（重启后必须 `eww ping` + 截图裁决，再相信后续测量）：
 - launch.sh 的 `flock -n 9 || exit 0`：锁被持有时**静默退出什么都不做**（查 `fuser -v /tmp/eww-launch.lock`）；
 - `setsid nohup launch.sh &` 挂在复合命令里，agent shell 偶发整链死亡、无任何输出；
-- `i3-msg exec` 返回 `success:true` 但 daemon 实际没起来（原因未明，重放一次即可）。
+- `i3-msg exec` 返回 `success:true` 但 daemon 实际没起来（原因未明，重放一次即可）；
+- **bar 透明区整片变黑 / 窗口 Depth 24**：重启 eww 时 picom 必须在运行。无合成器时 eww 创建的 bar 窗口选 24-bit visual，CSS 透明底不再合成，padding 区域直接变黑。先 `pgrep -x picom` 确认存活再 `i3-msg exec launch.sh`；若已中招，保持 picom 运行重载 eww 即恢复（验收时 `xwininfo -id $WID | grep Depth` 应为 `Depth: 32`）。
 
 **踩坑实录**：2026-08-04 上述三连全中——sed 渲染产物触发双 bar；复合命令静默死亡导致 daemon 没换血，拿着旧样式表当新样式量了一轮；flock 残留又让一次重启静默跳过。每一步单看都像「eww 疯了」，串起来全是流程违规。
 

@@ -99,17 +99,18 @@
 
 | 层级 | 规格 | 用途 |
 |---|---|---|
-| Bar shell（常驻） | `rgba($bg-base, 0.82)`；1px hairline；圆角 16；无 CSS 外阴影 | eww bar 浮动外壳 |
+| Bar shell（常驻） | `rgba($bg-base, 0.76)` + picom blur（bar 不再列入 `blur-background-exclude`）+ 玉色 sheen/rim；1px hairline + inset top highlight + top accent rim + 柔和接触阴影；圆角 12 | eww bar 浮动外壳 |
 | Popup shell（瞬态） | `rgba($bg-base, 0.86)` + `1px solid rgba($fg-primary, 0.10)` hairline + inset top highlight `inset 0 1px 0 rgba($fg-primary, 0.06)` | 所有 eww popup / rofi 卡片 / dunst 卡片 |
 | Cards / normal cells | `rgba($bg-elevated, 0.55)` + `1px solid rgba($fg-primary, 0.07)` hairline | 弹层内常规卡片、列表行、信息块 |
 | Emphasized cells | `rgba($accent, 0.10)`（选中/激活语义）或 `rgba($bg-elevated, 0.72)`（抬升强调卡片） | 按角色二选一，不叠加第三种 alpha |
 | Transient menus / OSD / dunst / tray-menu | alpha `0.88–1.0`（tray menu **必须不透明**，eww menu 窗口非 ARGB） | OSD、dunst、右键菜单、eww 托盘菜单/提示 |
 | Scrim | `rgba($bg-base, 0.55)` | 全屏点击遮罩（不模糊、不投影） |
-| 唯一外阴影 | picom 统一：`0 6px 16px rgba(#06090b, 0.42)` | CSS 不得再写外 box-shadow，只允许 inset 高光 |
+| 唯一外阴影 | picom 统一：`0 6px 16px rgba(#06090b, 0.42)` | 常规窗口/弹层唯一外阴影；bar 例外仅允许 `0 2px 4px rgba(#06090b, 0.38)` 接触阴影 |
 
-> 规则：外阴影全屏只有 picom 一份；bar、scrim、rec-frame 在 picom 中排除阴影/模糊/圆角
-> （`rounded-corners-exclude` / `blur-background-exclude` / `shadow-exclude`）。玻璃层级之间以
-> 0.82 / 0.86 / 0.55 / 0.88–1.0 区分，禁止随手写 0.3/0.65/0.75 之类散值。
+> 规则：常规外阴影全屏只有 picom 一份；scrim、rec-frame 在 picom 中排除阴影/模糊/圆角
+> （`rounded-corners-exclude` / `blur-background-exclude` / `shadow-exclude`）。bar 仍排除阴影与圆角，
+> 但已从 `blur-background-exclude` 移除以吃到背景模糊。玻璃层级之间以
+> 0.76 / 0.86 / 0.55 / 0.88–1.0 区分，禁止随手写 0.3/0.65/0.75 之类散值。
 
 ---
 
@@ -123,7 +124,8 @@
 
 - 发丝线固定 1px（在 168dpi 下仍为 1 设备 px），不随 DPI 缩放到 2px 以上。
 - 天青染色的边框只做 focus / selected / active 的例外；常态分隔一律用 `fg_primary` 低 alpha，
-  避免整屏发青。
+  避免整屏发青。**例外**：bar shell 顶缘的玉色 rim 使用 `rgba($accent, 0.32)`，作为材质高光
+  而非 focus/状态色（其余边框仍为 `fg_primary` 0.12）。
 - 组件内的强调竖条（如 rofi selected 3px bar、dunst 左侧 3px stripe）属于状态标记，不算通用发丝线。
 
 ---
@@ -136,9 +138,11 @@
 | sm | 8 | 按钮、小卡片、行内 hover 底、app 图标框 |
 | md | 12 | 卡片、列表行、popup 内常规容器 |
 | lg | 14 | popup / 窗口 / dunst / 弹层外壳 |
-| xl | 16–18 | rofi 窗口（16–18）、floating bar shell（16） |
+| xl | 16–18 | rofi 窗口（16–18） |
 | full | 999 | **仅**开关、滑块轨道/滑块、胶囊 chip；禁止到处用胶囊 |
 
+> floating bar shell 圆角已调整为 **12**（原 16）；其内部圆角按嵌套递减：
+> lead 左角 11 / workspace track 10 / hover 8 / tray 8 / seal 6。popup / 窗口圆角（14）不变。
 > 旧的 3–5px 碎圆角体系作废（seal 印章可按 xs=6 保留方正感，属例外审美元素）。
 
 ---
@@ -147,9 +151,9 @@
 
 - **阶梯**：4px 基准，`4 / 8 / 12 / 16 / 20 / 24 / 32`。
 - **Popups**：padding `24px`；内部卡片 padding `14–16px`；卡片/行间距 `12px`；行高 `38–42px`。
-- **Floating bar**（168dpi）：外壳高度 `44px` + 上/下 inset `8px` = 预留 `barHeight 60px`；
+- **Floating bar**（168dpi）：外壳高度 `48px`（`min-height 46 + 2px border`）+ 上/下 inset `6px` = 预留 `barHeight 60px`（不变）；
   页面左右 margin `16px`；`popupGap 10px` → popup 顶端距屏幕顶 `70px`；
-  bar shell 圆角 `16px`、1px hairline；`edgeGap 16px`，popup 左右边缘与 bar shell 对齐。
+  bar shell 圆角 `12px`、1px hairline；`edgeGap 16px`，popup 左右边缘与 bar shell 对齐。
 - **Dunst**：`origin = top-right`，`offset = (16, 70)`，宽度约 `420px`（168dpi 当前档），圆角 `14px`；
   与 bar 下缘对齐，gap 遵循 4px 阶梯。
 - **尺寸求值**：eww 尺寸经 `.chezmoitemplates/eww-sizes`（消费 `.chezmoitemplates/scale`，
@@ -195,28 +199,38 @@
 
 - **结构**（左 → 右）：
   - 左端：**与 bar 融为一体的 App 引首区 + 单一浅槽工作区轨道**：
-    - **app-grid 引首区（`.bar-lead`）**：占满 bar 内部高度（`42px = barShellH - 2`）、宽 `cellPad + 2 = 38px`，
-      紧贴 bar 内侧的左/上/下边缘，左侧圆角 = bar 内圆角（`radiusXl - 1 = 15px`），背景透明；
-      hover 时整段铺 `fg_primary@0.06` 淡底 + 图标提亮，图标 18px。**不再是独立的圆角 chip**。
+    - **app-grid 引首区（`.bar-lead`）**：占满 bar 内部高度（`46px = barShellH - 2`）、宽 `44px`，
+      紧贴 bar 内侧的左/上/下边缘，左侧圆角 `11px`（outer radius 12 - 1），背景透明；
+      hover 时整段铺 `fg_primary@0.06` 淡底 + 图标提亮，lead 图标 `32px`。**不再是独立的圆角 chip**。
     - **通高 1px 发丝分隔线**（`.bar-left-divider`，`fg_primary@0.07`）紧接引首区右缘，
-      明确功能区划分但不留空隙。
-    - **workspace 浅槽轨道（`.bar-track`）**：`margin-left: 8px`，圆角 12，背景 `rgba($fg-primary, 0.04)` +
-      `inset 0 0 0 1px $hairline-subtle`，padding `3px 4px 3px 3px`；内为篆体天干组：28×28、**无独立框**，
-      篆体（Chong Xi Small Seal）18px，仅当前项是朱砂实底小印（圆角 8、乳白字、top inset 高光），
-      occupied 用天青，idle 用 `fg_primary@0.62`，urgent 用 warn pulse；hover 补淡底/淡环。
+      明确功能区划分但不留空隙（不变）。
+    - **workspace 浅槽轨道（`.bar-track`）**：`margin-left: 8px`，圆角 10，高 36，背景 `rgba($fg-primary, 0.04)` +
+      `inset 0 0 0 1px $hairline-subtle`，padding `3px`；内为篆体天干组：`30×30`、**无独立框**，
+      篆体（Chong Xi Small Seal）`20px`，间距 `4px`，仅当前项是朱砂实底小印（圆角 6、乳白字、top inset 高光），
+      occupied 用天青，idle 用 `rgba($fg-primary, 0.70)`，urgent 用 warn pulse；hover 补淡底/淡环。
     - 四枚独立 keycap 方框已废除，避免“键盘键帽堆叠 + 朱砂块过重”。
   - 右端：systray（托盘）+ 极简状态簇（网络/电量/更新/常亮/控制中心等按现有语义）- clock（落款）- bell（通知）。
+    - 模块按钮：`40×40` hit target，padding `0 6px`，hover 圆角 8；模块图标 font-size `30px`。
+    - systray：图标 `28px`，tray gap 6、tray pad 5、tray 盒高 40px；通知 bell 包裹 `30px`。
+    - 字号：clock `19px`；bar 正文 / 电池百分比 `15px`；分隔符 `15px`。
+    - 右组间距 6、shell 右内边距 12。
   - **去掉冗余分隔符**：只在语义大分组之间保留少量「·」（`.bar-sep`，文本契约见 §10），
     组内不插分隔符。
-- **几何**：floating shell 高 44 + 上下 inset 8（预留 60）；左右页边距 16；圆角 16；
-  `rgba($bg-base, 0.82)` + 1px hairline；无 CSS 外阴影。
-- **视觉噪音最小化**：减少边框套边框；图标统一走 Symbols Nerd Font；hit target 至少 36–40px
+- **几何**：floating shell 高 48（`min-height 46 + 2px border`）+ 上下 inset 6（预留 60）；左右页边距 16；
+  圆角 12；`rgba($bg-base, 0.76)` + 1px hairline；picom blur 开启（`blur-strength 8`）。
+- **玻璃材质（`.bar-shell`）**：
+  - 底色 `rgba($bg-base, 0.76)`；
+  - sheen 渐变 `linear-gradient(to bottom, rgba($accent, 0.12) 0%, rgba($accent, 0.04) 18%, rgba($accent, 0) 48%, rgba(#06090b, 0.16) 100%)`；
+  - border `1px solid rgba($fg-primary, 0.12)`，`border-top-color: rgba($accent, 0.32)`（玉色 rim）；
+  - box-shadow `inset 0 1px 0 rgba($fg-primary, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.22), 0 2px 4px rgba(#06090b, 0.38)`；
+  - picom 背景模糊已对 bar 开启（见 §9.6）。
+- **视觉噪音最小化**：减少边框套边框；图标统一走 Symbols Nerd Font；hit target 至少 40px
   （横向可点区 generous，不把按钮挤成 20px）。
-- **颜色层级**：休息态图标 `fg_secondary`；hover `fg_primary`；active/当前 `accent`；
+- **颜色层级**：休息态 bar 前景 `rgba($fg-primary, 0.74)`（图标与文字同此色）；hover `fg_primary`；active/当前 `accent`；
   当前 workspace 印章唯一用 `seal #c8452c`；低电/告警用 `warn` 或 `error`（按严重度）；
   更新/未读角标 = 8px `warn` 圆点（badge），不放大成红点。
 - **workspace seal**：篆体印章保留；active 为朱砂实底，occupied / idle / urgent 均**不再画独立方框**
-  （无 box-shadow 轮廓），只用字色与 hover 区分；同一浅槽内 2px 间距排列，active 不缩放。
+  （无 box-shadow 轮廓），只用字色与 hover 区分；同一浅槽内 4px 间距排列，active 不缩放。
 
 ### 9.2 Popups（eww）
 
@@ -279,8 +293,10 @@
 
 ### 9.6 Picom
 
-- 模糊：`blur-method = "dual_kawase"`，`blur-strength = 6`（从 8 降到更克制的 6），
+- 模糊：`blur-method = "dual_kawase"`，`blur-strength = 8`（从 6 提到 8，配合 bar 玻璃；若 popup 回归可回退 6），
   `blur-background = true`，`blur-background-fixed = true`。
+- bar 已从 `blur-background-exclude` 移除，因此 bar 吃到背景模糊；bar 仍保留在
+  `shadow-exclude` / `rounded-corners-exclude` / `opacity-rule`（100）。popup-scrim 仍在 blur 排除中。
 - 圆角：全局 `corner-radius = 14`（lg 档），`detect-rounded-corners = true`；
   rofi 的圆角由 rofi CSS 自绘（`corner-radius-rules` 对 Rofi 置 0）；bar/scrim/rec-frame/desktop/slop 排除。
 - 阴影：唯一外阴影 `0 6px 16px rgba(#06090b, 0.42)`：
@@ -289,7 +305,8 @@
 - 保留现有 opacity-rule（fullscreen=100、override_redirect=100、popup-scrim、bar、Rofi、Dunst、
   wezterm、lightdm 等），不得破坏「全屏视频不透明」「popup 点击前 prehide」语义。
 - `blur-background-exclude` / `shadow-exclude` / `rounded-corners-exclude` 的窗口名必须与 eww
-  实际窗口名逐字一致：`Eww - bar`、`Eww - popup-scrim`、`Eww - rec-frame`、`Notification` 等；
+  实际窗口名逐字一致：`Eww - bar`、`Eww - popup-scrim`、`Eww - rec-frame`、`Notification` 等
+  （注意 `Eww - bar` 目前只出现在 shadow/rounded-corners exclude，不在 blur-background-exclude）；
   改 eww window 名必须同步 picom（见 §10）。
 - 保留 fcitx5 的 `override_redirect = true && class_g != 'fcitx'` 例外（候选窗 ARGB 需模糊）；
   保留 `detect-client-opacity = true`（open-popup 的 prehide 依赖）。
@@ -404,7 +421,7 @@
 2. **eww**：`styles/colors.scss.tmpl` 新 token；`base.scss.tmpl` 玻璃/发丝线/圆角阶梯；
    `bar.scss`/`tray-menu`/各 popup、`osd`；尺寸从 `.chezmoitemplates/eww-sizes` + `scale` 求值。
 3. **rofi / dunst / picom**：`palette.rasi.tmpl` + 各 active 模式共享壳 + 清理死主题；
-   `dunstrc.tmpl` 玻璃/位置/urgency；`picom.conf.tmpl` blur 6 / radius 14 / shadow / 排除清单。
+   `dunstrc.tmpl` 玻璃/位置/urgency；`picom.conf.tmpl` blur 8 / radius 14 / shadow / 排除清单（bar 不再排除 blur）。
 4. **GTK3/4 + Kvantum + fcitx5**：主题文件与 SVG/配置映射新 token（目录名保持兼容）。
 5. **i3 + 终端**：`i3/config.tmpl` gaps 12 / 边框色 / 保留键位；WezTerm/tmux/nvim 令牌化。
 6. **锁屏 + 壁纸**：`lock-render.py.tmpl`、`lock.sh.tmpl`（ochre 印章、fallback `#131619`）；
@@ -419,14 +436,14 @@
   `#21212a`、`#2e2e36`、`#e8e6df`、`#9a9a92`、`#a0522d` 作为 error、`#cba6f7` 等）。
 - eww：`chezmoi apply` 定点后 `eww reload`；`eww logs` 无 CSS 解析错误；打开每个 popup 验证布局、
   玻璃层级、圆角、行高；点两次 `open-popup.sh` 验证开关/切换无卡死；确认 `popup_open` 状态同步。
-- 视觉（截图 `import -window root` + 像素采样）：bar 为 `#131619` 玻璃 0.82，popup 0.86/radius 14；
+- 视觉（截图 `import -window root` + 像素采样）：bar 为 `#131619` 玻璃 0.76（启用 picom blur，blur-strength 8），popup 0.86/radius 14；
   全屏 `#c8452c` 只出现在 bar 当前 workspace 印章（以及锁屏外 tmux 当前窗口名）；新 error 红
   `#cc6650` 只用于错误/危险态。
 - rofi：launcher / clipboard / powermenu / keepawake / keyhint 至少各渲染一次；确认选中态、
   发丝线、圆角、行高一致；`ROFI_INFO` 在 info-before-icon 协议下非空；行文案未漂移。
 - dunst：发普通/低/紧急通知各一，检查位置 (16,70)、宽度、玻璃、左侧 accent/error 条纹与层级。
 - picom：重启后无报错；检查窗口圆角 14、阴影、fade、全屏视频仍 100% 不透明、bar/scrim 无
-  独立阴影/模糊泄漏、rofi 圆角未被二次裁切、fcitx 候选窗仍模糊。
+  独立阴影泄漏（bar 吃到背景模糊）、rofi 圆角未被二次裁切、fcitx 候选窗仍模糊。
 - 锁屏：运行 `greeter`/锁屏预览或 `lock-render.py` 渲染，确认立轴构图、印章为 ochre `#a0522d`
   （不是 `#cc6650`/`#c8452c`）、fallback 底色 `#131619`、环状态色正确。
 - 终端：WezTerm/tmux/nvim 截图/取色确认无 Tokyo Night/Solarized 残留；tmux 状态栏无 rainbow；

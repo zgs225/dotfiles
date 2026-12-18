@@ -1,27 +1,32 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ BAR ============================================================ */
+$bar-fg-rest: rgba($fg-primary, 0.74);
 .eww-bar { background-color: transparent; }
 .bar-root {
   background-color: transparent;
   padding: {{ $eww.barInset }}px {{ $eww.edgeGap }}px;
 }
 .bar-shell {
-  @include glass-bar;
-  border-radius: $radius-xl;
-  /* 1px border on each side is added outside min-height: 44px outer shell */
+  background-color: rgba($bg-base, $glass-bar);
+  background-image: linear-gradient(to bottom, rgba($accent, 0.12) 0%, rgba($accent, 0.04) 18%, rgba($accent, 0) 48%, rgba(#06090b, 0.16) 100%);
+  border: 1px solid rgba($fg-primary, 0.12);
+  border-top-color: rgba($accent, 0.32);
+  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.18), inset 0 -1px 0 rgba(#000000, 0.22), 0 2px 4px rgba(#06090b, 0.38);
+  border-radius: {{ $eww.barRadius }}px;
+  /* 1px border on each side is added outside min-height: 46px inner, 48px outer shell */
   min-height: {{ add $eww.barShellH -2 }}px;
   /* left cap is flush with the bar inner edge; keep only the right inset */
-  padding: 0 10px 0 0;
+  padding: 0 12px 0 0;
 }
 
 /* Module buttons - resting fg_secondary, hover fg_primary on a faint wash */
 .module-btn {
-  color: $fg-secondary;
-  padding: 0 4px;
-  min-width: {{ $eww.cellPad }}px;
-  min-height: {{ $eww.cellPad }}px;
-  border-radius: 10px;
+  color: $bar-fg-rest;
+  padding: 0 6px;
+  min-width: {{ $eww.barHitSize }}px;
+  min-height: {{ $eww.barHitSize }}px;
+  border-radius: $radius-sm;
   @include transition-fast;
 }
 .module-btn:hover {
@@ -29,8 +34,8 @@
   background-color: rgba($fg-primary, 0.06);
 }
 .module-icon {
-  font-family: "Symbols Nerd Font";
-  font-size: {{ $eww.iconSize }}px;
+  font-family: "Symbols Nerd Font", "JetBrainsMono Nerd Font";
+  font-size: {{ $eww.barIconSize }}px;
 }
 
 /* Leftmost app-grid lead cap: flush with the bar inner left/top/bottom edges,
@@ -40,15 +45,15 @@
   min-height: {{ add $eww.barShellH -2 }}px;
 }
 .bar-lead {
-  color: $fg-secondary;
+  color: $bar-fg-rest;
   padding: 0;
-  min-width: {{ add $eww.cellPad 2 }}px;
+  min-width: {{ $eww.barLeadW }}px;
   min-height: {{ add $eww.barShellH -2 }}px;
-  border-radius: {{ add $eww.radiusXl -1 }}px 0 0 {{ add $eww.radiusXl -1 }}px;
+  border-radius: {{ add $eww.barRadius -1 }}px 0 0 {{ add $eww.barRadius -1 }}px;
   background-color: transparent;
   @include transition-fast;
 }
-.bar-lead .module-icon { font-size: {{ mulf $eww.iconSize 0.80 | int }}px; }
+.bar-lead .module-icon { font-size: {{ $eww.barLeadIconSize }}px; }
 .bar-lead:hover {
   color: $fg-primary;
   background-color: rgba($fg-primary, 0.06);
@@ -65,15 +70,15 @@
   background-color: rgba($fg-primary, 0.04);
   border: none;
   box-shadow: inset 0 0 0 1px $hairline-subtle;
-  border-radius: 12px;
-  padding: 3px 4px 3px 3px;
+  border-radius: {{ $eww.barTrackRadius }}px;
+  padding: 3px;
   margin: 0 0 0 8px;
 }
 
 /* Group separator - interpunct, faint like a ruled line on rice paper */
 .bar-sep {
   color: rgba($fg-secondary, 0.32);
-  font-size: {{ $eww.fontSize }}px;
+  font-size: {{ $eww.barFontSize }}px;
   padding: 0 2px;
 }
 
@@ -89,18 +94,18 @@
    workspace. Optical size bumped so thin seal strokes stay readable. */
 .workspaces-container {
   padding: 0;
-  min-height: 28px;
+  min-height: {{ $eww.barSealBox }}px;
 }
 .ws-seal {
   font-family: "Chong Xi Small Seal", "LXGW WenKai", "Noto Sans CJK SC";
-  font-size: {{ mulf $eww.fontSize 1.30 | int }}px;
-  border-radius: 8px;
+  font-size: {{ $eww.barSealFont }}px;
+  border-radius: $radius-xs;
   padding: 0;
-  min-width: 28px;
-  min-height: 28px;
+  min-width: {{ $eww.barSealBox }}px;
+  min-height: {{ $eww.barSealBox }}px;
   border: none;
   box-shadow: none;
-  color: rgba($fg-primary, 0.62);
+  color: rgba($fg-primary, 0.70);
   @include transition-fast;
 }
 .ws-seal.active {
@@ -109,7 +114,7 @@
   box-shadow: inset 0 1px 0 rgba($fg-primary, 0.18);
 }
 .ws-seal.occupied { color: $accent; }
-.ws-seal.idle { color: rgba($fg-primary, 0.62); }
+.ws-seal.idle { color: rgba($fg-primary, 0.70); }
 .ws-seal.urgent {
   color: $warn;
   animation: urgent-pulse 1s ease infinite alternate;
@@ -130,7 +135,7 @@
 @keyframes urgent-pulse { from { opacity: 1; } to { opacity: 0.4; } }
 
 /* Battery - pct inherits module color; only low charge overrides to error */
-.battery-pct { font-size: {{ $eww.fontSize }}px; }
+.battery-pct { font-size: {{ $eww.barFontSize }}px; }
 .bat-low { color: $error; }
 
 /* Time - colophon in Song serif, the only display face in the bar */
@@ -138,10 +143,10 @@
   font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
   letter-spacing: 1px;
   /* GTK under-measures letter-spaced labels by ~gaps*spacing; reserve width or the colophon ellipsizes */
-  min-width: {{ mulf $eww.clockFontSize 8 | int }}px;
+  min-width: {{ mulf $eww.barClockFontSize 8 | int }}px;
   color: $fg-primary;
   font-weight: bold;
-  font-size: {{ $eww.clockFontSize }}px;
+  font-size: {{ $eww.barClockFontSize }}px;
   transition: color 140ms ease;
 }
 .time-btn:hover .time-main { color: $accent-bright; }
@@ -160,18 +165,18 @@
   min-height: 8px;
 }
 .rec-time {
-  color: $fg-secondary;
-  font-size: {{ $eww.fontSize }}px;
+  color: $bar-fg-rest;
+  font-size: {{ $eww.barFontSize }}px;
 }
 
 /* Notification bell + 8px warn dot */
 .notif-icon-wrap {
-  min-width: {{ $eww.iconSize }}px;
-  min-height: {{ $eww.iconSize }}px;
+  min-width: {{ $eww.barIconSize }}px;
+  min-height: {{ $eww.barIconSize }}px;
 }
 .notif-bell {
-  font-family: "Symbols Nerd Font";
-  font-size: {{ $eww.iconSize }}px;
+  font-family: "Symbols Nerd Font", "JetBrainsMono Nerd Font";
+  font-size: {{ $eww.barIconSize }}px;
 }
 .notif-badge {
   background-color: $warn;
