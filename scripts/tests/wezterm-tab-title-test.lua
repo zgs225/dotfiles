@@ -1,6 +1,6 @@
 -- Regression test for the tab-title remote indicator.
 --   dot_config/wezterm/utils/remote-os.lua   (argv -> host -> os)
---   dot_config/wezterm/events/tab-title.lua  (cells: [jie-yin] [glyph] host)
+--   dot_config/wezterm/events/tab-title.lua  (cells: [▎/two spaces] [glyph] host)
 --
 -- Run through scripts/tests/verify-wezterm-tab-title.sh, or directly:
 --   wezterm --config-file <this file> ls-fonts 2>&1 | grep -c 'ALL CHECKS PASSED'
@@ -99,17 +99,23 @@ local SSH = wezterm.nerdfonts.md_ssh
 local RT = wezterm.nerdfonts.md_router_network
 
 check('render local active', render(fake_tab({ 'zsh' }, '/bin/zsh', '~', true)), BAR .. ' ~ ')
-check('render local idle', render(fake_tab({ 'zsh' }, '/bin/zsh', '~', false)), ' ~ ')
+check('render local idle', render(fake_tab({ 'zsh' }, '/bin/zsh', '~', false)), '  ~ ')
 check('render remote active', render(fake_tab({ 'ssh', 'dsm' }, '/usr/bin/ssh', '~', true)), BAR .. ' ' .. NAS .. ' dsm ')
-check('render remote idle', render(fake_tab({ 'ssh', 'pve' }, '/usr/bin/ssh', 'root@pve: ~', false)), ' ' .. DEB .. ' pve ')
-check('render remote unknown', render(fake_tab({ 'ssh', 'sh-prod3' }, '/usr/bin/ssh', '~', false)), ' ' .. SSH .. ' sh-prod3 ')
-check('render remote hover', render(fake_tab({ 'ssh', 'router' }, '/usr/bin/ssh', '~', false), true), ' ' .. RT .. ' router ')
+check('render remote idle', render(fake_tab({ 'ssh', 'pve' }, '/usr/bin/ssh', 'root@pve: ~', false)), '  ' .. DEB .. ' pve ')
+check('render remote unknown', render(fake_tab({ 'ssh', 'sh-prod3' }, '/usr/bin/ssh', '~', false)), '  ' .. SSH .. ' sh-prod3 ')
+check('render remote hover', render(fake_tab({ 'ssh', 'router' }, '/usr/bin/ssh', '~', false), true), '  ' .. RT .. ' router ')
+
+-- equal left padding: active (▎ + space) and idle (two spaces) must render
+-- to the same width so tabs do not shift when focus moves
+check('active/idle equal width',
+   wezterm.column_width(render(fake_tab({ 'zsh' }, '/bin/zsh', '~', true)))
+      == wezterm.column_width(render(fake_tab({ 'zsh' }, '/bin/zsh', '~', false))), true)
 
 -- real panes expose title = nil until something emits OSC 0/2 (found live)
-check('render remote with nil title', render(fake_tab({ 'ssh', 'dsm' }, '/usr/bin/ssh', nil, false)), ' ' .. NAS .. ' dsm ')
-check('render local with nil title uses proc', render(fake_tab({ 'bash' }, '/bin/bash', nil, false)), ' bash ')
+check('render remote with nil title', render(fake_tab({ 'ssh', 'dsm' }, '/usr/bin/ssh', nil, false)), '  ' .. NAS .. ' dsm ')
+check('render local with nil title uses proc', render(fake_tab({ 'bash' }, '/bin/bash', nil, false)), '  bash ')
 -- ...and the title only exists behind get_title(); the property read is nil
-check('render local uses get_title()', render(fake_tab({ 'zsh' }, '/bin/zsh', '~', false)), ' ~ ')
+check('render local uses get_title()', render(fake_tab({ 'zsh' }, '/bin/zsh', '~', false)), '  ~ ')
 
 -- truncation: max_width must cap the label, not let the tab overflow
 local longhost = string.rep('x', 60)

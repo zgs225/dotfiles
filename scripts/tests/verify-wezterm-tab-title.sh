@@ -12,7 +12,8 @@
 #       b) mosh / autossh are recognised; zsh, kubectl exec, docker exec are not
 #       c) host -> os mapping (verified against /etc/os-release on the hosts) and
 #          the fallback to md_ssh for anything unknown
-#       d) the exact rendered cells: [jie-yin ▎] [glyph] [host], no glyph local
+#       d) the exact rendered cells: equal-width left padding (▎ + space active,
+#          two spaces idle) + optional [glyph] [host], no glyph local
 #       e) pane.title == nil and pane.foreground_process_name == nil, which is
 #          what real panes actually return (both were live-found bugs)
 #       f) max_width still bounds the label once a glyph is added
