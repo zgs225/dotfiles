@@ -196,12 +196,23 @@
 
 ## 8. 动效
 
-- **过渡**：颜色、透明度、边框变化 `120–180ms`；开关统一 `200ms ease`。
-- **picom fade**：约 `0.15–0.2s`（由 `fade-in-step` / `fade-out-step` 与 `fade-delta` 组合实现，
-  例如 `fade-delta = 4` + step ≈ 0.02 即约 200ms；可微调但不得回到闪切或拖沓）。
-- **禁止**：bounce、translate 位移、scale 缩放、逐字动画。
-- **唯一循环动画**：urgent pulse（1s ease infinite alternate，仅透明度/颜色脉冲）。
-- 静态元素不做持续动画；通知/弹层靠 picom fade 出入即可。
+> 动效 token、统一减少动态效果开关、picom 窗口动画与 EWW 微交互边界以
+> `motion-system.md` 为准（本节仅保留视觉规范摘要）。
+
+- **强度 token**：快 `120ms` / 标准 `160–180ms` / 慢 `240ms`；曲线与用途见 `motion-system.md` §2。
+- **窗口动画**：由官方 picom 13 动画统一提供，实际范围为普通窗口 open/close/show/hide、
+  EWW 弹层 open、Rofi open/close、Dunst open/close；EWW 弹层 close 因 `open-popup.sh` 的
+  prehide 防闪屏保护默认即时关闭（无 close 动画）。配置分 `picom.conf`（动画 ON）与
+  `picom-off.conf`（动画 OFF）；窗口级 scale/translate 仅限 token 内的克制幅度。
+- **EWW 微交互**：仅做控件级微交互（hover/focus/active、开关/滑块/进度/指示器），只过渡
+  颜色 / 透明度 / 边框 / 盒阴影等属性，时长取 §2 token；不做逐字动画，不承担窗口级动画
+  （弹层 open 由 picom 提供）。
+- **禁止**：bounce、过冲 / 弹性曲线；**除 `urgent-pulse` 必要状态反馈外禁止任何无限循环
+  动画**（bar 当前 workspace urgent 的 `1s ease infinite alternate` 透明度脉冲为唯一例外）；
+  静态元素不做持续动画。
+- **减少动态效果**：`~/.local/bin/motion-mode on|off|toggle` 统一控制状态文件、gsettings
+  `enable-animations`、picom 配置与 EWW `motion_mode`；关闭时窗口动画与控件过渡即时完成，
+  仅保留 `urgent-pulse` 必要状态反馈。
 
 ---
 
@@ -261,7 +272,7 @@
 - 颜色：信息性次级/meta 文字用 `fg_secondary`（section-label 同步改为 `fg_secondary`），
   主文字 `fg_primary`；装饰性 chevron/箭头/圆点可保留 `fg_muted`；section-label padding
   `16px 2px 10px 2px`，separator margin `16px 0`。
-- 开关（switch）：胶囊 full 999，`200ms ease`，`60×32`、knob `25px`（on margin-left `29px`）；
+- 开关（switch）：胶囊 full 999，`160ms`（`motion-standard`，见 `motion-system.md`），`60×32`、knob `25px`（on margin-left `29px`）；
   mini-switch `50×28`、knob `20px`（on margin-left `23px`）；开 = `accent` 底 + `ink_text` 或
   `fg_primary` 滑块；关 = `ink` / `ink_strong` 底。
 - 卡片 / 行：`rgba($bg-elevated, 0.55)` + 1px `rgba($fg-primary, 0.07)`；圆角 md 12；
@@ -361,7 +372,7 @@
   改 eww window 名必须同步 picom（见 §10）。
 - 保留 fcitx5 的 `override_redirect = true && class_g != 'fcitx'` 例外（候选窗 ARGB 需模糊）；
   保留 `detect-client-opacity = true`（open-popup 的 prehide 依赖）。
-- fade 约 0.15–0.2s（见 §8）。
+- 窗口/弹层动画范围、时长与开关见 `motion-system.md`（普通窗口 open/close/show/hide、EWW 弹层 open、Rofi open/close、Dunst open/close；EWW 弹层关闭即时无动画）。
 
 ### 9.7 GTK3/4 + Kvantum + fcitx5
 
@@ -493,7 +504,7 @@
 - rofi：launcher / clipboard / powermenu / keepawake / keyhint 至少各渲染一次；确认选中态、
   发丝线、圆角、行高一致；`ROFI_INFO` 在 info-before-icon 协议下非空；行文案未漂移。
 - dunst：发普通/低/紧急通知各一，检查位置 (16,70)、宽度、玻璃、左侧 accent/error 条纹与层级。
-- picom：重启后无报错；检查窗口圆角 14、阴影、fade、全屏视频仍 100% 不透明、bar/scrim 无
+- picom：重启后无报错；检查窗口圆角 14、阴影、窗口动画（范围见 `motion-system.md`）、全屏视频仍 100% 不透明、bar/scrim 无
   独立阴影泄漏（bar 吃到背景模糊）、rofi 圆角未被二次裁切、fcitx 候选窗仍模糊。
 - 锁屏：运行 `greeter`/锁屏预览或 `lock-render.py` 渲染，确认立轴构图、印章为 ochre `#a0522d`
   （不是 `#cc6650`/`#c8452c`）、fallback 底色 `#131619`、环状态色正确。

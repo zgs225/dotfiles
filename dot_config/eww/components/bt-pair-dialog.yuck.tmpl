@@ -8,7 +8,7 @@
   :wm-ignore true
   :class "eww-bt-pair"
   :geometry (geometry :width "{{ $eww.btPairW }}px" :height "0px" :anchor "center")
-  (box :class "bt-pair-card" :orientation "v" :spacing 0 :space-evenly false :valign "center" :halign "center"
+  (box :class "bt-pair-card motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "v" :spacing 0 :space-evenly false :valign "center" :halign "center"
     (box :class "bt-pair-icon-wrap" :valign "center" :halign "center"
       (label :text "󰂯" :class "bt-pair-icon"))
     (label :text "${bt_pair_device}" :class "bt-pair-device")

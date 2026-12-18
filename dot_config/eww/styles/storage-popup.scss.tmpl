@@ -53,10 +53,12 @@
   border-radius: $radius-full;
   min-height: 6px;
   margin: 0;
+  @include transition-std;
 }
 .storage-bar trough highlight {
   border-radius: $radius-full;
   background-color: $accent;
+  @include transition-std;
 }
 .storage-bar.mid  trough highlight { background-color: $warn; }
 .storage-bar.high trough highlight { background-color: $error; }

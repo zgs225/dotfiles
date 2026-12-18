@@ -26,6 +26,7 @@ calendar.day-number { padding: 6px 0; }
 calendar:selected {
   background-color: $accent;
   color: $ink-text;
+  @include transition-fast;
   padding: 0 0 12px 0;             /* must equal day-number padding top+bottom */
   background-clip: content-box;
   /* GTK shrinks border radii by the padding when clipping to the content
@@ -37,7 +38,11 @@ calendar.header {
   font-weight: bold;
   font-size: {{ $eww.drawerMetaSize }}px;
 }
-calendar.button { color: $fg-secondary; padding: 6px; }
+calendar.button {
+  color: $fg-secondary;
+  padding: 6px;
+  @include transition-fast;
+}
 calendar.button:hover { color: $fg-primary; }
 calendar:indeterminate { color: $fg-muted; }
 calendar.highlight { color: $accent; font-weight: bold; }
@@ -99,6 +104,7 @@ calendar.highlight { color: $accent; font-weight: bold; }
   font-family: "Symbols Nerd Font";
   font-size: {{ mulf $eww.drawerIconSize 1.28 | int }}px;
   color: $fg-secondary;
+  @include transition-fast;
 }
 .weather-temp {
   color: $fg-primary;

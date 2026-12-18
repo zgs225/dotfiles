@@ -13,7 +13,7 @@
     :height "100%"
     :y { scrim_y }
     :anchor "top left")
-  (button :class "popup-scrim-hitbox"
+  (button :class "popup-scrim-hitbox motion-${motion_mode == 'on' ? 'on' : 'off'}"
     :halign "fill"
     :valign "fill"
     :onclick "~/.config/eww/scripts/open-popup.sh close"

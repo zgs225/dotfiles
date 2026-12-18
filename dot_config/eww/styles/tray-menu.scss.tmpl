@@ -48,6 +48,7 @@ menu arrow {
   border-left: {{ mulf $eww.fontSize 0.35 | int }}px solid $fg-secondary;
   border-top: {{ mulf $eww.fontSize 0.25 | int }}px solid transparent;
   border-bottom: {{ mulf $eww.fontSize 0.25 | int }}px solid transparent;
+  @include transition-fast;
 }
 menuitem:hover arrow, menuitem:selected arrow { border-left-color: $fg-primary; }
 
@@ -58,6 +59,7 @@ menuitem check, menuitem radio {
   border: 1px solid $hairline-default;
   border-radius: $radius-xs;
   margin-right: {{ $eww.menuSepMargin }}px;
+  @include transition-fast;
 }
 menuitem check:checked, menuitem radio:checked {
   background-color: $accent;

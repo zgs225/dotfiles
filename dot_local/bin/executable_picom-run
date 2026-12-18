@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# picom-run — picom 启动包装：按统一动效开关选择动画/无动画配置。
+#
+# 状态文件: ${XDG_STATE_HOME:-$HOME/.local/state}/desktop-motion/mode
+#           内容 on|off，缺失或非法默认 on。
+# 选配置:
+#   state=on  且 gsettings enable-animations 不为 false -> picom.conf
+#   state=off 或 gsettings enable-animations = false    -> picom-off.conf
+#   picom-off.conf 不存在时回退 picom.conf
+# 用法: picom-run [picom 参数...]（参数原样透传给 picom）
+set -uo pipefail
+
+STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/desktop-motion/mode"
+ANIM_CONF="$HOME/.config/picom/picom.conf"
+OFF_CONF="$HOME/.config/picom/picom-off.conf"
+
+mode=on
+if [ -r "$STATE_FILE" ]; then
+    raw=$(head -n 1 -- "$STATE_FILE" 2>/dev/null | tr -d '[:space:]' || true)
+    case "$raw" in
+        on | off) mode=$raw ;;
+    esac
+fi
+
+gsettings_anim=""
+if command -v gsettings >/dev/null 2>&1; then
+    gsettings_anim=$(timeout 2 gsettings get org.gnome.desktop.interface enable-animations 2>/dev/null | tr -d '[:space:]' || true)
+fi
+
+if [ "$mode" = on ] && [ "$gsettings_anim" != false ]; then
+    cfg=$ANIM_CONF
+else
+    cfg=$OFF_CONF
+fi
+
+if [ ! -f "$cfg" ]; then
+    cfg=$ANIM_CONF
+fi
+
+exec picom --config "$cfg" "$@"

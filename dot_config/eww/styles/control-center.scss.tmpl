@@ -19,10 +19,12 @@
   color: $fg-primary;
   font-size: {{ $eww.drawerBodySize }}px;
   font-weight: bold;
+  @include transition-fast;
 }
 .cc-tile-sub {
   color: $fg-secondary;
   font-size: {{ $eww.drawerMetaSize }}px;
+  @include transition-fast;
 }
 .cc-tile.on {
   @include glass-accent;
@@ -52,6 +54,9 @@
   color: $fg-secondary;
   @include transition-fast;
 }
+.cc-slider-iconbtn {
+  @include transition-fast;
+}
 .cc-slider-iconbtn:hover .cc-slider-icon { color: $fg-primary; }
 .cc-slider-label {
   color: $fg-secondary;
@@ -65,10 +70,12 @@
   background-color: rgba($ink, 0.55);
   border-radius: $radius-full;
   min-height: 10px;
+  @include transition-std;
 }
 .cc-scale trough highlight {
   background-color: $accent;
   border-radius: $radius-full;
+  @include transition-std;
 }
 .cc-scale slider {
   background-color: $fg-primary;
@@ -77,6 +84,7 @@
   min-height: 22px;
   margin: -6px;
   box-shadow: none;
+  @include transition-std;
 }
 
 .cc-audio-devices {
@@ -110,6 +118,7 @@
   font-family: "Symbols Nerd Font";
   font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $fg-muted;
+  @include transition-fast;
 }
 .audio-device-list {
   padding: 12px 18px 18px 18px;
@@ -137,11 +146,13 @@
   font-family: "Symbols Nerd Font";
   font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $fg-muted;
+  @include transition-fast;
 }
 .audio-device-item.active .audio-device-check { color: $accent; }
 .audio-device-name {
   color: $fg-secondary;
   font-size: {{ $eww.drawerBodySize }}px;
+  @include transition-fast;
 }
 .audio-device-item.active .audio-device-name {
   color: $fg-primary;
@@ -212,6 +223,7 @@
 .quick-label {
   color: $fg-secondary;
   font-size: {{ $eww.drawerMetaSize }}px;
+  @include transition-fast;
 }
 .quick-btn.on {
   @include glass-accent;

@@ -1,0 +1,102 @@
+
+    # === Motion ON: per-window animation scripts (official picom 13 presets) ===
+    # fading = false above, so these scripts are the only window animations
+    # (no double fade). Animation-only rules never set visual options/opacity.
+
+    # Standard application windows: appear on open, disappear on close, pure
+    # fade on minimize/restore (show/hide). No animation for fullscreen,
+    # override-redirect, Eww, Rofi, Dunst, slop, fcitx, lightdm, desktop,
+    # tooltip/dock/dnd/menus.
+    {
+        match = "!fullscreen && !override_redirect && class_g != 'Eww' && class_g != 'Rofi' && class_g != 'Dunst' && class_g != 'slop' && class_g != 'fcitx' && class_g !*= 'lightdm' && window_type != 'desktop' && window_type != 'dock' && window_type != 'dnd' && window_type != 'tooltip' && window_type != 'popup_menu' && window_type != 'dropdown_menu' && window_type != 'menu' && window_type != 'combo'";
+        animations = (
+            {
+                triggers = [ "open" ];
+                preset = "appear";
+                scale = 0.98;
+                duration = 0.16;
+            },
+            {
+                triggers = [ "close" ];
+                preset = "disappear";
+                scale = 0.98;
+                duration = 0.14;
+            },
+            {
+                triggers = [ "show" ];
+                opacity = {
+                    curve = "cubic-bezier(0.2, 0, 0, 1)";
+                    duration = 0.12;
+                    start = "window-raw-opacity-before";
+                    end = "window-raw-opacity";
+                };
+                blur-opacity = "opacity";
+                shadow-opacity = "opacity";
+            },
+            {
+                triggers = [ "hide" ];
+                opacity = {
+                    curve = "cubic-bezier(0.4, 0, 1, 1)";
+                    duration = 0.12;
+                    start = "window-raw-opacity-before";
+                    end = "window-raw-opacity";
+                };
+                blur-opacity = "opacity";
+                shadow-opacity = "opacity";
+            },
+        );
+    },
+
+    # Eww popup windows: appear on open. Close is not animated on purpose:
+    # open-popup.sh prehide() sets _NET_WM_WINDOW_OPACITY=0 before destroy, so
+    # a close animation would be invisible/futile. Also this list excludes
+    # Eww - bar, Eww - popup-scrim and Eww - rec-frame, which never animate.
+    {
+        match = "name = 'Eww - control-center' || name = 'Eww - profile-card' || name = 'Eww - network-popup' || name = 'Eww - audio-popup' || name = 'Eww - bluetooth-popup' || name = 'Eww - calendar-popup' || name = 'Eww - notification-popup' || name = 'Eww - updates-popup' || name = 'Eww - power-popup' || name = 'Eww - storage-popup' || name = 'Eww - osd' || name = 'Eww - bt-pair-dialog' || name = 'Eww - screenshot-popup' || name = 'Eww - rec-controls'";
+        animations = (
+            {
+                triggers = [ "open" ];
+                preset = "appear";
+                scale = 0.97;
+                duration = 0.14;
+            },
+        );
+    },
+
+    # Rofi launcher: appear on open, disappear on close.
+    {
+        match = "class_g = 'Rofi'";
+        animations = (
+            {
+                triggers = [ "open" ];
+                preset = "appear";
+                scale = 0.97;
+                duration = 0.12;
+            },
+            {
+                triggers = [ "close" ];
+                preset = "disappear";
+                scale = 0.97;
+                duration = 0.10;
+            },
+        );
+    },
+
+    # Dunst notifications: slide in from the right, slide out to the right.
+    {
+        match = "class_g = 'Dunst'";
+        animations = (
+            {
+                triggers = [ "open" ];
+                preset = "slide-in";
+                direction = "right";
+                duration = 0.18;
+            },
+            {
+                triggers = [ "close" ];
+                preset = "slide-out";
+                direction = "right";
+                duration = 0.15;
+            },
+        );
+    },

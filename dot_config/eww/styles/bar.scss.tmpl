@@ -36,6 +36,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 .module-icon {
   font-family: "Symbols Nerd Font", "JetBrainsMono Nerd Font";
   font-size: {{ $eww.barIconSize }}px;
+  @include transition-fast;
 }
 
 /* Leftmost app-grid lead cap: flush with the bar inner left/top/bottom edges,
@@ -135,7 +136,10 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 @keyframes urgent-pulse { from { opacity: 1; } to { opacity: 0.4; } }
 
 /* Battery - pct inherits module color; only low charge overrides to error */
-.battery-pct { font-size: {{ $eww.barFontSize }}px; }
+.battery-pct {
+  font-size: {{ $eww.barFontSize }}px;
+  @include transition-fast;
+}
 .bat-low { color: $error; }
 
 /* Time - colophon in Song serif, the only display face in the bar */
@@ -147,7 +151,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
   color: $fg-primary;
   font-weight: bold;
   font-size: {{ $eww.barClockFontSize }}px;
-  transition: color 140ms ease;
+  transition: color $motion-fast $motion-curve;
 }
 .time-btn:hover .time-main { color: $accent-bright; }
 
@@ -155,7 +159,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 .rec-indicator {
   padding: 0 6px;
   border-radius: $radius-sm;
-  transition: background-color 140ms ease;
+  @include transition-fast;
 }
 .rec-indicator:hover { background-color: rgba($fg-primary, 0.06); }
 .rec-dot {
@@ -167,6 +171,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 .rec-time {
   color: $bar-fg-rest;
   font-size: {{ $eww.barFontSize }}px;
+  @include transition-fast;
 }
 
 /* Notification bell + 8px warn dot */
@@ -177,6 +182,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 .notif-bell {
   font-family: "Symbols Nerd Font", "JetBrainsMono Nerd Font";
   font-size: {{ $eww.barIconSize }}px;
+  @include transition-fast;
 }
 .notif-badge {
   background-color: $warn;

@@ -44,3 +44,26 @@
 
 @import "styles/storage-popup.scss";
 
+/* Reduced motion - motion_mode 'off' adds .motion-off to each window root.
+ * Kept last so it outranks every component/popup transition declaration.
+ * The urgent workspace pulse stays: it is necessary state feedback. */
+.motion-off,
+.motion-off * {
+  transition: none;
+  animation: none;
+}
+/* Outrank popup rules whose selector is more specific than .motion-off *
+ * (calendar cells/buttons and interactive pseudo states). */
+.motion-off calendar.button,
+.motion-off calendar:selected,
+.motion-off *:hover,
+.motion-off *:active,
+.motion-off *:selected,
+.motion-off *:checked {
+  transition: none;
+  animation: none;
+}
+.motion-off .ws-seal.urgent {
+  animation: urgent-pulse 1s ease infinite alternate;
+}
+

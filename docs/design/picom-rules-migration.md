@@ -1,8 +1,15 @@
 # Picom v13 Rules Migration — popup-scrim Blur Fix
 
-> Status: DRAFT — pending implementation
-> Created: 2026-07-25
-> Related: `dot_config/picom/picom.conf`, `dot_config/eww/components/popup-scrim.yuck.tmpl`
+> Status: IMPLEMENTED — rules migration and picom v13 animations are live.
+> Created: 2026-07-25 · Updated: 2026-12-18
+> Sources of truth: `dot_config/picom/picom.conf.tmpl`, `dot_config/picom/picom-off.conf.tmpl`,
+> `.chezmoitemplates/picom-base`, `.chezmoitemplates/picom-anim-rules`,
+> `docs/design/motion-system.md`; related: `dot_config/eww/components/popup-scrim.yuck.tmpl`.
+> Note: draft values below are superseded by the current config — e.g. WezTerm opacity
+> is `1.0` (not 0.85), focused/active = `0.92` and unfocused/inactive = `0.80`
+> (not 0.85/0.70). Animations were implemented in the same migration, and the
+> `open-popup.sh` prehide contract is preserved via the `_NET_WM_WINDOW_OPACITY` guard
+> (`$noProp`, with `detect-client-opacity = true`).
 
 ---
 
@@ -79,7 +86,7 @@ silently disables all old-style per-window options. Therefore the migration must
 | `opacity-rule` | `name = 'Eww - popup-scrim'` | `opacity = 0.01` |
 | `opacity-rule` | `name = 'Eww - bar'` | `opacity = 1.0` |
 | `opacity-rule` | `class_g = 'Rofi'` | `opacity = 1.0` |
-| `opacity-rule` | `class_g = 'WezTerm'` | `opacity = 0.85` |
+| `opacity-rule` | `class_g = 'org.wezfurlong.wezterm'` | `opacity = 1.0`（按当前配置修正） |
 | `opacity-rule` | `class_g = 'Dunst'` | `opacity = 1.0` |
 | `wintypes` | `dock` | `shadow = false` |
 | `wintypes` | `dnd` | `shadow = false` |
@@ -90,9 +97,12 @@ silently disables all old-style per-window options. Therefore the migration must
 ### 4.2 Focus-based opacity (replaces inactive-opacity / active-opacity)
 
 ```
-{ match = "focused";  opacity = 0.85; }
-{ match = "!focused"; opacity = 0.70; }
+{ match = "focused && $noProp"; opacity = 0.92; }
+{ match = "!focused && !group_focused && (normal|utility|unknown) && $noProp"; opacity = 0.80; }
 ```
+
+（当前配置以 `picom-base` 为准；旧草案的 0.85/0.70 已修正为 0.92/0.80。）
+
 
 ### 4.3 New rule: fullscreen corner-radius fix
 
@@ -126,18 +136,18 @@ Picom v13 man page:
 > differently in certain cases. One such case is that fullscreen windows will no longer
 > have their rounded corners disabled by default.
 
-**Impact**: Fullscreen games, videos, terminals would get 5px rounded corners — four
-notches at screen corners, visually jarring.
+**Impact**: Fullscreen games, videos, terminals would get rounded corners (current global
+radius 14px, not 5px) — four notches at screen corners, visually jarring.
 
-**Mitigation**: Explicit `fullscreen → corner-radius = 0` rule (section 4.3). Must be
-placed after any rule that sets corner-radius, so it takes final precedence.
+**Mitigation**: Implemented in `picom-base`: fullscreen rule sets `shadow = false` and
+`corner-radius = 0` after other radius rules, plus `opacity = 1.0`.
 
 **Verification**: Open a fullscreen WezTerm or video player, screenshot corners.
 
 ### 5.2 MEDIUM — Rule order errors cause silent opacity override
 
 Old-style `opacity-rule` uses first-match-wins. Rules use last-match-wins. If a specific
-rule (e.g. WezTerm 0.85) is placed **after** a general rule (e.g. !focused 0.70), the
+rule (e.g. WezTerm 1.0) is placed **after** a general rule (e.g. !focused 0.80), the
 general rule would override the specific one for unfocused WezTerm.
 
 **Current impact**: None — the 5 existing opacity-rule conditions are mutually exclusive.
@@ -148,20 +158,18 @@ opacity for existing windows.
 **Mitigation**: Strict ordering discipline (section 4.4). Comment each rule with its
 purpose.
 
-### 5.3 LOW — Window self-set opacity overridden
+### 5.3 LOW — Window self-set opacity / prehide guard
 
-Old-style `inactive-opacity-override = false` means picom respects `_NET_WM_WINDOW_OPACITY`
-set by applications. Rules have no equivalent — an explicit `opacity` in a matching rule
-unconditionally overrides the window property.
+Old-style `inactive-opacity-override = false` meant picom respects `_NET_WM_WINDOW_OPACITY`
+set by applications. Under `rules`, an explicit `opacity` would otherwise override the
+window property; current config preserves the contract with the `$noProp` guard (property
+absent on both frame and client, using `detect-client-opacity = true`) on every
+opacity-setting rule. This also preserves `open-popup.sh` `prehide()`: it sets
+`_NET_WM_WINDOW_OPACITY = 0` before destroying Eww windows so destroy frames are skipped
+(no flash), and the guard lets that prehide value win.
 
-**Current impact**: Verified via xprop that WezTerm does NOT set `_NET_WM_WINDOW_OPACITY`.
-No application on the current desktop is known to set it.
-
-**Future risk**: If an application sets custom transparency, it will be overridden by the
-focused/!focused rules.
-
-**Mitigation**: No perfect compensation exists in the rules system. Accept the semantic
-narrowing. If needed in the future, add per-application rules with higher priority.
+**Current impact**: Guard implemented and required; keep it when adding any new
+`opacity` rule. Verified via xprop that WezTerm does NOT set `_NET_WM_WINDOW_OPACITY`.
 
 ### 5.4 LOW — Tooltip `focus = true` semantic lost
 
@@ -230,9 +238,8 @@ maim -g 2560x64+0+0 /tmp/bar.png
 ### 6.4 Terminal opacity
 
 ```bash
-# WezTerm focused: ~85% opacity
-# WezTerm unfocused: ~70% opacity
-# Visual comparison with pre-migration screenshots
+# WezTerm: 1.0 opacity from picom (WezTerm controls its own background opacity)
+# Normal focused window: 0.92; unfocused normal/utility/unknown: 0.80
 ```
 
 ### 6.5 Fullscreen corner-radius
@@ -289,14 +296,18 @@ kill $(pgrep -x picom); sleep 1
 picom --config ~/.config/picom/picom.conf & disown
 ```
 
-The migration is a single-file change (`dot_config/picom/picom.conf`), so rollback is
-trivial.
+Current migration spans `dot_config/picom/picom.conf.tmpl`,
+`dot_config/picom/picom-off.conf.tmpl`, `.chezmoitemplates/picom-base`,
+`.chezmoitemplates/picom-anim-rules`, and the motion docs/scripts; revert those files
+via git and reapply the targeted chezmoi targets (do not hand-edit `~/.config`).
 
 ---
 
 ## 8. Non-goals
 
-- Migrating to picom v13's animation system (`animations` block). Out of scope.
-- Changing blur strength, shadow parameters, or fade timing. These are global options
-  unaffected by the migration.
-- Adding new visual effects. This is a pure bug-fix migration.
+- ~~Migrating to picom v13's animation system~~ — implemented in the same migration:
+  `picom.conf.tmpl` includes `picom-anim-rules` (official picom 13 animations);
+  `picom-off.conf.tmpl` keeps the same visual rules with animations disabled. See
+  `docs/design/motion-system.md`.
+- Changing blur strength, shadow parameters, or unrelated visual effects beyond the
+  rules migration and animation profiles now in the current config templates.

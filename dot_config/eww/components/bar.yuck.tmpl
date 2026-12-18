@@ -12,7 +12,7 @@
     :height "{{ $eww.barHeight }}px"
     :anchor "top left")
 
-  (box :class "bar-root" :orientation "h" :halign "fill" :valign "fill" :space-evenly false
+  (box :class "bar-root motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "h" :halign "fill" :valign "fill" :space-evenly false
     (centerbox :class "bar-shell" :orientation "h" :halign "fill" :valign "fill" :hexpand true :vexpand true
 
       ;; ── Left: app-grid lead cap (flush with the bar) + one quiet workspace rail ──

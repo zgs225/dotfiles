@@ -8,7 +8,7 @@
   :wm-ignore true
   :class "eww-osd"
   :geometry (geometry :width "{{ $eww.osdW }}px" :height "{{ $eww.osdH }}px" :anchor "center")
-  (box :class "popup osd" :orientation "v" :space-evenly false :spacing 14 :valign "center" :halign "center"
+  (box :class "popup osd motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "v" :space-evenly false :spacing 14 :valign "center" :halign "center"
     (label :text "${osd_icon}" :class "osd-icon osd-icon-${osd_color}")
     (label :text "${osd_label}" :class "osd-title")
     (box :class "osd-row" :orientation "h" :spacing 12 :halign "center" :valign "center"

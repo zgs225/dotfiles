@@ -47,10 +47,12 @@
   color: $fg-primary;
   font-size: {{ $eww.drawerBodySize }}px;
   font-weight: bold;
+  @include transition-fast;
 }
 .seg-label {
   color: $fg-secondary;
   font-size: {{ $eww.drawerBodySize }}px;
+  @include transition-fast;
 }
 .seg-btn:hover .seg-icon { color: $fg-primary; }
 .seg-btn.active .seg-icon,
@@ -99,6 +101,7 @@
 .fc-label {
   color: $fg-secondary;
   font-size: {{ $eww.drawerBodySize }}px;
+  @include transition-fast;
 }
 .fullcharge-btn:hover .fc-label { color: $fg-primary; }
 

@@ -1,7 +1,7 @@
 # eww 交互设计 · 反馈纪律
 
 > 本文件是 eww 组件**交互行为**（点击响应、状态刷新、异步操作、弹层进出）的唯一权威依据。
-> 视觉规范（配色 / 圆角 / 透明度 / 字体）见 `song-liquid-glass.md`；本文件只管「点了之后发生什么」，不管「长什么样」。两份文档互不重叠：前者管"宋式克制"的皮相，本文件管"即时响应"的筋骨。
+> 视觉规范（配色 / 圆角 / 透明度 / 字体）见 `song-liquid-glass.md`；本文件只管「点了之后发生什么」，不管「长什么样」。两份文档互不重叠：前者管"宋式克制"的皮相，本文件管"即时响应"的筋骨。动效 token、统一减少动态效果开关与窗口动画边界见 `motion-system.md`。
 > 由来：2026-07-22 全量排查"点击后卡几秒没反应"的实录沉淀，并对照 Apple《Designing Fluid Interfaces》(WWDC 2018) 与《Principles of Great Design》的交互哲学。
 
 适用环境：Arch Linux + X11 + i3wm + eww 0.5.0
@@ -20,8 +20,8 @@ eww 的点击天生"慢半拍"——`onclick` 有 200ms 死刑、界面状态靠
 
 | 该克制的（视觉） | 该保证的（交互） |
 |---|---|
-| 不加弹跳 / 位移 / 阴影动画 | 点击 100ms 内必有状态回应 |
-| 不堆循环动效（仅 urgent 印章豁免） | 长操作必有"进行中"指示 |
+| 组件不做弹跳 / 逐字 / 无限循环动效（`urgent-pulse` 必要状态反馈除外；窗口级过渡归 picom，见 `motion-system.md`） | 点击 100ms 内必有状态回应 |
+| 除 `urgent-pulse` 必要状态反馈外，不堆循环动效 | 长操作必有"进行中"指示 |
 | 色彩服从令牌纪律 | 成功 / 失败必有明确结局反馈 |
 
 > **裁定**：宋式的"静"是去掉花哨动画，不是去掉反馈。一个安静地、即时地翻转高亮的开关，比一个弹跳三下才亮的开关更合宋意，也更合 Apple 的"响应"原则。
@@ -103,7 +103,7 @@ eww 的点击天生"慢半拍"——`onclick` 有 200ms 死刑、界面状态靠
 ### 4.4 空间一致：从哪来回哪去，锚定触发源
 
 - 弹层必须**锚定在触发它的组件正下方**（`open-popup.sh` 的 `compute_popup_left`：取鼠标位置 + 组件宽度推算左缘，靠右不够则向左展开）。
-- 进出同路：同一弹层的打开与关闭走同一几何路径（picom fade 兜底），不"右进下出"。
+- 进出同路：同一弹层的打开与关闭走同一几何路径（打开由 picom 提供短 open 过渡；关闭受 `open-popup.sh` prehide 保护默认即时收起，不宣称 close 动画），不"右进下出"。
 - 单一弹层纪律：任一时刻只开一个弹层（`popup_open` + `POPUPS` 归并），点 scrim 或返回键关闭——Apple"永不困住用户"（Wayfinding：我在哪 / 能去哪 / 怎么出去）。
 
 ---
@@ -292,4 +292,4 @@ eww get <var>            # 与 tlpctl get / pactl / sysfs / nmcli 核对
 - **手势 / 弹簧 / 动量**：eww 非手势系统，Apple 的 §2–§6（1:1 拖拽、速度交接、动量投影、橡皮筋）**不适用**，不引入。本文件只取其交互哲学（§1 四原则）。
 - **pointer-down 即响应**：eww `onclick` 只在抬起触发，无法做到 Apple 的按下即反馈；以"onclick 触发即乐观翻转"逼近，已是平台上限。
 - **滑杆拖拽 1:1**：`scale` 的 `:value` 绑轮询变量，拖动时与轮询有轻微竞争；当前可接受，若日后明显打架再考虑拖动期暂停轮询。
-- **reduced-motion**：eww 动效本就极简（仅 picom fade + urgent 脉冲），`prefers-reduced-motion` 暂无需特判；登记备查。
+- **reduced-motion**：已由统一动效系统实现——`~/.local/bin/motion-mode on|off|toggle` 写状态文件并同步 gsettings / picom 配置；EWW 通过 `deflisten` 监听同一状态文件维护 `motion_mode`（`on|off`），关闭时取消除 `urgent-pulse` 外的 transition / animation。切换入口为 CLI `~/.local/bin/motion-mode`（EWW 仅做控件级微交互，不直接写状态或重启 picom）。细节与契约见 `motion-system.md` §4–§5。

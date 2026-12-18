@@ -12,6 +12,7 @@
 .osd-icon {
   font-family: "Symbols Nerd Font";
   font-size: {{ mulf $eww.popupIconSize 2.20 | int }}px;
+  @include transition-fast;
 }
 .osd-icon-blue  { color: $accent; }
 .osd-icon-peach { color: $ochre; }
@@ -33,7 +34,7 @@
   font-size: {{ mulf $eww.popupFontSize 1.28 | int }}px;
   font-weight: bold;
   min-width: 2.6em;
-  transition: all 140ms ease;
+  @include transition-std;
 }
 
 .osd-scale trough {
@@ -41,11 +42,12 @@
   border-radius: $radius-full;
   min-width: 150px;
   min-height: 8px;
+  @include transition-std;
 }
 .osd-scale trough highlight {
   background-color: $accent;
   border-radius: $radius-full;
-  transition: all 140ms ease;
+  @include transition-std;
 }
 .osd-scale slider {
   background-color: transparent;

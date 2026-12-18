@@ -22,6 +22,7 @@
 .bt-dev-name {
   color: $fg-primary;
   font-size: {{ $eww.drawerBodySize }}px;
+  @include transition-fast;
 }
 .bt-device.stale .bt-dev-icon { color: $ochre; }
 
@@ -43,6 +44,7 @@
 .bt-battery {
   color: $success;
   font-size: {{ $eww.drawerMetaSize }}px;
+  @include transition-fast;
 }
 
 .bt-hint {

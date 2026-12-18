@@ -6,7 +6,7 @@
   :windowtype "dialog"
   :focusable false
   :geometry (geometry :width "{{ $eww.controlW }}px" :height "{{ $eww.controlH }}px" :x { pos_x } :y { pos_y } :anchor "top left")
-  (box :class "popup revealer control-center" :orientation "v" :spacing 0 :space-evenly false
+  (box :class "popup revealer control-center motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "v" :spacing 0 :space-evenly false
     (box :class "popup-header" :orientation "h" :spacing 14 :valign "center" :space-evenly false
       (button :class "back-btn" :onclick "~/.config/eww/scripts/open-popup.sh control-center"
         (label :text "󰁍" :class "back-icon"))

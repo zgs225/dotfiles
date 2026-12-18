@@ -28,6 +28,11 @@
 (defvar screen_rec_format "MP4")
 (defvar storage_busy "")
 
+;; ============================================ MOTION MODE (deflisten) ============================================
+;; Event-driven watcher on ${XDG_STATE_HOME:-$HOME/.local/state}/desktop-motion/mode
+;; (missing or invalid content defaults to on; inotifywait, zero polling).
+(deflisten motion_mode :initial "on" "~/.config/eww/scripts/motion-watch.sh")
+
 ;; ============================================ DATA POLLING (defpoll) ============================================
 
 ;; Workspaces — event-driven via i3 IPC (collectors/workspaces.py).

@@ -54,6 +54,7 @@
 .update-chip label {
   color: $fg-secondary;
   font-size: {{ $eww.drawerMetaSize }}px;
+  @include transition-fast;
 }
 .update-chip.active label {
   color: $accent;
@@ -105,6 +106,7 @@
 .update-action-btn label {
   color: $fg-secondary;
   font-size: {{ $eww.drawerBodySize }}px;
+  @include transition-fast;
 }
 .update-action-btn:hover label { color: $fg-primary; }
 .update-action-btn.disabled { opacity: 0.4; }

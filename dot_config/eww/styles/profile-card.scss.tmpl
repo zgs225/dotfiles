@@ -54,10 +54,12 @@
   border-radius: $radius-full;
   min-height: 8px;
   margin: 0;
+  @include transition-std;
 }
 .metric-bar trough highlight {
   border-radius: $radius-full;
   background-color: $accent;
+  @include transition-std;
 }
 .metric-bar slider {
   background-color: transparent;
@@ -82,6 +84,7 @@
 .action-label {
   color: $fg-primary;
   font-size: {{ $eww.drawerBodySize }}px;
+  @include transition-fast;
 }
 .action-row.danger .action-icon,
 .action-row.danger .action-label { color: $error; }

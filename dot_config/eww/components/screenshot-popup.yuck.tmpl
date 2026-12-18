@@ -9,7 +9,7 @@
   :class "eww-screenshot-popup"
   :geometry (geometry :width "{{ $eww.screenshotPopupW }}px" :height "0px"
              :x "-{{ $eww.edgeGap }}" :y "-{{ $eww.edgeGap }}" :anchor "bottom right")
-  (box :class "screenshot-card" :orientation "v" :spacing 0 :space-evenly false :valign "center" :halign "center"
+  (box :class "screenshot-card motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "v" :spacing 0 :space-evenly false :valign "center" :halign "center"
     (image :path "${screenshot_thumb}"
            :class "screenshot-thumb"
            :image-width {{ $eww.screenshotThumbW }}

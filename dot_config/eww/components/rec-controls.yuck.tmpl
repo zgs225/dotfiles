@@ -22,7 +22,7 @@
   :class "eww-rec-frame"
   :geometry (geometry :width { width } :height { height }
              :x { pos_x } :y { pos_y } :anchor "top left")
-  (box :class "rec-frame-strip"))
+  (box :class "rec-frame-strip motion-${motion_mode == 'on' ? 'on' : 'off'}"))
 
 (defwindow rec-controls [pos_x pos_y]
   :stacking "overlay"
@@ -32,7 +32,7 @@
   :class "eww-rec-controls"
   :geometry (geometry :width "{{ mulf $eww.popupFontSize 26 | int }}px" :height "0px"
              :x { pos_x } :y { pos_y } :anchor "top left")
-  (box :class "rec-controls-card" :orientation "h" :spacing 10
+  (box :class "rec-controls-card motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "h" :spacing 10
        :halign "center" :valign "center" :space-evenly false
     ;; ARMED: window only exists while armed/recording, so
     ;; screen_recording != 'true' here means armed-and-idle

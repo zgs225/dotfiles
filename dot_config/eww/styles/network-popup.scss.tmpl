@@ -46,6 +46,7 @@
   min-height: 10px;
   border-radius: $radius-full;
   background-color: transparent;
+  @include transition-fast;
 }
 .wifi-dot-on { background-color: $accent; }
 .wifi-ssid {
@@ -61,6 +62,7 @@
   font-family: "Symbols Nerd Font";
   font-size: {{ mulf $eww.drawerIconSize 0.80 | int }}px;
   color: $fg-secondary;
+  @include transition-fast;
 }
 .wifi-network.connected .wifi-signal { color: $accent; }
 .wifi-network.connecting .wifi-signal { color: $accent; }
@@ -84,6 +86,7 @@
   font-family: "Symbols Nerd Font";
   font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $success;
+  @include transition-fast;
 }
 .wired-name {
   color: $fg-primary;

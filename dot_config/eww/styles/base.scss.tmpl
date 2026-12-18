@@ -33,11 +33,28 @@
 }
 
 @mixin transition-fast {
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition: background-color $motion-fast $motion-curve,
+    color $motion-fast $motion-curve,
+    border-color $motion-fast $motion-curve,
+    box-shadow $motion-fast $motion-curve,
+    opacity $motion-fast $motion-curve;
+}
+
+@mixin transition-std {
+  transition: background-color $motion-standard $motion-curve,
+    color $motion-standard $motion-curve,
+    border-color $motion-standard $motion-curve,
+    box-shadow $motion-standard $motion-curve,
+    opacity $motion-standard $motion-curve;
 }
 
 @mixin transition-switch {
-  transition: all 200ms ease;
+  transition: background-color $motion-standard $motion-curve,
+    color $motion-standard $motion-curve,
+    border-color $motion-standard $motion-curve,
+    box-shadow $motion-standard $motion-curve,
+    opacity $motion-standard $motion-curve,
+    margin-left $motion-standard $motion-curve;
 }
 
 /* ============================================================ POPUP BASE ============================================================ */

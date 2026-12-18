@@ -6,7 +6,7 @@
   :windowtype "dialog"
   :focusable false
   :geometry (geometry :width "{{ $eww.profileW }}px" :height "{{ $eww.profileH }}px" :x "{{ $eww.edgeGap }}px" :y "{{ add $eww.barHeight $eww.popupGap }}px" :anchor "top left")
-  (box :class "popup revealer profile-card" :orientation "v" :spacing 0 :space-evenly false
+  (box :class "popup revealer profile-card motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "v" :spacing 0 :space-evenly false
     ;; Header: avatar + host + uptime
     (box :class "profile-header" :orientation "h" :spacing 14 :valign "center"
       (box :class "profile-avatar" :valign "center" :halign "center"
