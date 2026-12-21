@@ -10,7 +10,10 @@
  * windows are NOT ARGB, so alpha glass does not composite with the wallpaper),
  * fg-primary hairline drawn as an inset shadow, radius md, ink-strong hover.
  * Metrics are baked per DPI tier via eww-sizes so eww-rendered menus and
- * native GTK/Qt tray menus keep the same physical size. */
+ * native GTK/Qt tray menus keep the same physical size. Menu font-size,
+ * submenu arrows and check/radio indicators derive from drawerBodySize so
+ * they align with drawer typography; tray spacing/tip metric tokens are
+ * retuned for comfortable sizes, while tooltip text uses tipFontSize. */
 menu {
   background-color: $bg-elevated;
   border: none;
@@ -21,10 +24,10 @@ menu {
 
 menuitem {
   color: $fg-secondary;
-  font-size: {{ $eww.fontSize }}px;
+  font-size: {{ $eww.drawerBodySize }}px;
   padding: {{ $eww.menuItemPadV }}px {{ $eww.menuItemPadH }}px;
   border-radius: $radius-sm;
-  border-left: 2px solid transparent;
+  border-left: 3px solid transparent;
   @include transition-fast;
 }
 menuitem:hover, menuitem:selected {
@@ -43,19 +46,19 @@ menu separator {
 /* submenu arrow: all:unset clears the themed -gtk-icon-source, redraw a
  * small triangle from borders so nested dbusmenus stay discoverable */
 menu arrow {
-  min-width: {{ mulf $eww.fontSize 0.35 | int }}px;
-  min-height: {{ mulf $eww.fontSize 0.35 | int }}px;
-  border-left: {{ mulf $eww.fontSize 0.35 | int }}px solid $fg-secondary;
-  border-top: {{ mulf $eww.fontSize 0.25 | int }}px solid transparent;
-  border-bottom: {{ mulf $eww.fontSize 0.25 | int }}px solid transparent;
+  min-width: {{ mulf $eww.drawerBodySize 0.35 | int }}px;
+  min-height: {{ mulf $eww.drawerBodySize 0.35 | int }}px;
+  border-left: {{ mulf $eww.drawerBodySize 0.35 | int }}px solid $fg-secondary;
+  border-top: {{ mulf $eww.drawerBodySize 0.25 | int }}px solid transparent;
+  border-bottom: {{ mulf $eww.drawerBodySize 0.25 | int }}px solid transparent;
   @include transition-fast;
 }
 menuitem:hover arrow, menuitem:selected arrow { border-left-color: $fg-primary; }
 
 /* check/radio indicators exported by some dbusmenus (e.g. fcitx IM list) */
 menuitem check, menuitem radio {
-  min-width: {{ mulf $eww.fontSize 0.55 | int }}px;
-  min-height: {{ mulf $eww.fontSize 0.55 | int }}px;
+  min-width: {{ mulf $eww.drawerBodySize 0.55 | int }}px;
+  min-height: {{ mulf $eww.drawerBodySize 0.55 | int }}px;
   border: 1px solid $hairline-default;
   border-radius: $radius-xs;
   margin-right: {{ $eww.menuSepMargin }}px;

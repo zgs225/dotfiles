@@ -65,11 +65,11 @@
     "screenshotThumbH": 292,
     "trayGap": 6,
     "trayPad": 5,
-    "menuPad": 10,
-    "menuItemPadV": 9,
-    "menuItemPadH": 16,
-    "menuSepMargin": 7,
-    "tipPadV": 7,
-    "tipPadH": 12,
-    "tipFontSize": 14
+    "menuPad": 12,
+    "menuItemPadV": 14,
+    "menuItemPadH": 18,
+    "menuSepMargin": 10,
+    "tipPadV": 10,
+    "tipPadH": 16,
+    "tipFontSize": 20
 }

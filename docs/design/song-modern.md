@@ -151,8 +151,10 @@
 
 - **阶梯**：4px 基准，`4 / 8 / 12 / 16 / 20 / 24 / 32`。
 - **Popups**：抽屉式 popup padding `32px`（`drawerPad`，168dpi）；内部卡片 padding `14–18px`；
-  卡片/行间距 `12–18px`；行高 `42–52px`。非抽屉弹层（OSD / rec-controls / screenshot-popup /
-  tray-menu）沿用旧值（popup padding `24px`，`popupPad` 不变）。
+  卡片/行间距 `12–18px`；行高 `42–52px`。非抽屉弹层（OSD / rec-controls / screenshot-popup）
+  沿用旧值（popup padding `24px`，`popupPad` 不变）；tray-menu 使用独立 tray 度量 token
+  （`menuPad` 12、`menuItemPadV` 14、`menuItemPadH` 18、`menuSepMargin` 10 等，168dpi 基准），
+  字号对齐 `drawerBodySize` 24px。
 - **Floating bar**（168dpi）：外壳高度 `48px`（`min-height 46 + 2px border`）+ 上/下 inset `6px` = 预留 `barHeight 60px`（不变）；
   页面左右 margin `16px`；`popupGap 10px` → popup 顶端距屏幕顶 `70px`；
   bar shell 圆角 `12px`、1px hairline；`edgeGap 16px`，popup 左右边缘与 bar shell 对齐。
@@ -172,7 +174,7 @@
 | 抽屉次级 / 元信息 / section label | LXGW WenKai / Source Han Serif CN | Regular 400 / Bold 700 | `drawerMetaSize` / `drawerLabelSize` 20px | 信息性次级文字用 `fg_secondary` |
 | 抽屉标题 | Source Han Serif CN（思源宋体） | Bold 700 | `drawerTitleSize` 30px | popup-title / profile-host / bt-pair-device / weather-temp |
 | 抽屉主数值 | JetBrainsMono Nerd Font | Bold 700 | `drawerValueSize` 36px | power-watts / bat-pct；bt-pair-code 48px（2 × body） |
-| 中文界面正文（legacy / bar） | LXGW WenKai | Regular 400 | 13–14px（`fontSize` 14） | bar 与未重设计表面沿用；行高 1.4–1.5 |
+| 中文界面正文（legacy / bar） | LXGW WenKai | Regular 400 | 13–14px（`fontSize` 14） | bar 与未重设计表面沿用（tray-menu 字号现对齐 `drawerBodySize` 24px）；行高 1.4–1.5 |
 | 标题 / 时钟展示（legacy） | Source Han Serif CN | SemiBold 600 / Bold 700 | clock 沿 `clockFontSize` 17；legacy popup title `popupFontSize` 18 | bar / OSD 等 legacy 表面；字距 ±2px |
 | section label（legacy） | Source Han Serif CN 或 LXGW WenKai | SemiBold 600 | 12px | 未改用 drawer 令牌的旧表面，**克制使用** |
 | 西文 / 数字 / 等宽 | JetBrainsMono Nerd Font | Regular 400 / Medium 500 | 随组件阶梯；micro 11–12px | 时钟、百分比等启用等宽数字 `tnum` |
@@ -184,10 +186,14 @@
   `.chezmoitemplates/eww-sizes` 的 `drawerMetaSize`/`drawerLabelSize` 20、`drawerBodySize` 24、
   `drawerTitleSize` 30、`drawerValueSize` 36，图标 `drawerIconSize` 28；信息性次级/元信息文字
   使用 `fg_secondary`，装饰性箭头/圆点可保留 `fg_muted`。
-- Legacy 表面（bar / OSD / rec-controls / screenshot-popup / tray-menu 及共享基础样式）保持
+- Legacy 表面（bar / OSD / rec-controls / screenshot-popup 及共享基础样式）保持
   既有令牌与值不变：`iconSize` 23、`fontSize` 14、`clockFontSize` 17、`popupIconSize` 22、
   `popupFontSize` 18、`popupPad` 24、`osdW/H` 350/198 与 screenshot 尺寸；旧
   `fontSize / popupFontSize` 体系不再用于抽屉排版。
+- tray-menu：字号现对齐 `drawerBodySize`（168dpi 基准 24px），tray 专属度量 token 已放大
+  （168dpi 基准 `menuPad` 12、`menuItemPadV` 14、`menuItemPadH` 18、`menuSepMargin` 10、
+  `tipFontSize` 20、`tipPadV` 10、`tipPadH` 16），箭头/check 由 `drawerBodySize` 比例推导；
+  共享 legacy 令牌（`fontSize` 14 等）保持不动。
 - 时钟与电池/百分比数字使用 tabular numerals（`font-feature-settings: "tnum"` 或等宽字体）。
 - 西文回退：fontconfig 已把请求 `LXGW WenKai` 的字体栈替换为
   `[JetBrainsMono Nerd Font, LXGW WenKai]`，组件只需声明单一文楷字体名，无需重复字体栈。
@@ -262,8 +268,9 @@
 
 - 统一玻璃卡片：popup shell `rgba($bg-base, 0.86)`、圆角 14、抽屉 padding `32px`
   （`drawerPad`）、1px `rgba($fg-primary, 0.10)` hairline、inset top highlight
-  `rgba($fg-primary, 0.06)`；非抽屉弹层（OSD / rec-controls / screenshot-popup / tray-menu）
-  保持既有 padding `24px`（`popupPad`）等旧值不变。
+  `rgba($fg-primary, 0.06)`；非抽屉弹层（OSD / rec-controls / screenshot-popup）
+  保持既有 padding `24px`（`popupPad`）等旧值不变；tray-menu 走 tray 专属放大度量、
+  字号对齐 `drawerBodySize`（见 §6 / §7）。
 - Header：back 按钮 42×42、标题（Source Han Serif CN Bold 30px = `drawerTitleSize`，
   `fg_primary`，bottom padding 20）、close/操作图标按钮 44×44（图标 25px =
   `mulf drawerIconSize 0.90`）；header 图标 hover 用 `ink_strong` 底 + `accent` 图标。
@@ -309,9 +316,13 @@
   item spacing `14`、scroll spacing `6`；`events.py` 标题 `limit-width 14`、list spacing `12`；
   `wifi_scan.py` ssid `limit-width 16`；`bluetooth.py` 设备名 `limit-width 14`、row spacing `12`；
   `updates.py` pkg-name `limit-width 18`、item spacing `12`。
-- 明确不变：bar、OSD、rec-controls、screenshot-popup、tray-menu 的视觉与令牌不在本次抽屉
+- 明确不变：bar、OSD、rec-controls、screenshot-popup 的视觉与令牌不在本次抽屉
   排版改造范围内（legacy `popupFontSize 18` / `popupIconSize 22` / `popupPad 24` / `iconSize 23` /
   `fontSize 14` / `clockFontSize 17` / `osdW 350` / `osdH 198` / screenshot 尺寸全部保留）。
+  tray-menu 不在抽屉 popup 改造范围内，但字号已对齐 `drawerBodySize`（168dpi 24px）、
+  tray 专属度量 token 已放大（`menuPad` 12 / `menuItemPadV` 14 / `menuItemPadH` 18 /
+  `menuSepMargin` 10 / `tipFontSize` 20 / `tipPadV` 10 / `tipPadH` 16，168dpi 基准）；
+  共享 legacy `fontSize 14` 等令牌保持不动。
 - OSD 同族：居中玻璃卡片、圆角 lg 14、alpha 0.88–0.9、图标与百分比层级清晰、tabular 数字。
 
 ### 9.3 Rofi

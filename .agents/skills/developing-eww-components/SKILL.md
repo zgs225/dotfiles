@@ -247,7 +247,7 @@ EOF
 2. **override-redirect 裁 border**：`menu` 节点的真 `border` 画不出屏幕（左缘像素实测无发丝线）。发丝线要改用 `box-shadow: inset 0 0 0 1px rgba($accent, 0.35)`（内阴影画在背景之上，实测像素 = 0.35 天青叠黛的理论值，分毫不差）。
 3. **`all: unset` 的后遗症**：submenu 箭头的 `-gtk-icon-source` 被清零（箭头消失）、`menuitem check/radio` 指示器无样式（fcitx 输入法列表的单选点全灭）。
 
-**怎么做**：菜单面用不透明 `bg_elevated`（黛，浮层底色）代替 L4 alpha；箭头用 border 三角重绘；check/radio 手工给 1px 天青框 + `:checked` 天青填底；tooltip 同理不透明。参考实现 `styles/tray-menu.scss.tmpl`，度量取 GTK 主题 pt 值的像素当量（eww-sizes 烘焙），与原生 GTK/Qt 托盘菜单同物理尺寸。
+**怎么做**：菜单面用不透明 `bg_elevated`（黛，浮层底色）代替 L4 alpha；箭头用 border 三角重绘；check/radio 手工给 1px 天青框 + `:checked` 天青填底；tooltip 同理不透明。参考实现 `styles/tray-menu.scss.tmpl`：字号对齐 `drawerBodySize`（168dpi 基准 24px，不再用 legacy `fontSize` 14），tray 专属度量 token 经 `eww-sizes` 按 DPI 烘焙（168dpi 基准 `menuPad` 12、`menuItemPadV` 14、`menuItemPadH` 18、`menuSepMargin` 10、`tipFontSize` 20、`tipPadV` 10、`tipPadH` 16），箭头/check 尺寸由 `drawerBodySize` 比例推导；legacy `fontSize` 14 等共享 token 保留不动。
 
 **验证手法**：右键托盘图标开菜单后 `xdotool mousemove` 悬停 + `maim` 截图，再逐像素扫边缘：发丝线、界引、hover 底都应该是可计算的令牌合成值（见本文件「视觉验证」节的采样命令）。
 
