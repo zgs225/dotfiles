@@ -1,0 +1,193 @@
+#!/bin/bash
+# Bitwarden session expiry check and renewal for rbw 1.15.
+# Usage: rbw-renew-login [--check | --base-url]
+#   --check     stdout NEEDS_RENEW <days> (rc 0) | OK <days> (rc 1) | NO_SESSION (rc 2)
+#   --base-url  print configured base_url (rc 0)
+#   (no args)   purge cache, run interactive `rbw login`, verify new session;
+#               prints RENEWED <YYYY-MM-DD HH:MM UTC> on success.
+# No notifications here; caller handles them. Never prints tokens.
+set -u
+
+CACHE_DIR="$HOME/.cache/rbw"
+SYNC_LOCK="$CACHE_DIR/sync.lock"
+RBW_BIN="$(command -v rbw 2>/dev/null || echo /usr/bin/rbw)"
+RENEW_THRESHOLD_S=$((7 * 86400))
+
+umask 077
+mkdir -p "$CACHE_DIR" 2>/dev/null || true
+
+resolve_db() {
+    /usr/bin/python3 - <<'PY' 2>/dev/null
+import json, os, urllib.parse
+cfg = os.path.expanduser("~/.config/rbw/config.json")
+try:
+    with open(cfg) as f:
+        c = json.load(f)
+    email = c.get("email") or ""
+    base = (c.get("base_url") or "").rstrip("/")
+    if email and base:
+        name = urllib.parse.quote(base, safe="") + ":" + email + ".json"
+        print(os.path.join(os.path.expanduser("~/.cache/rbw"), name))
+except Exception:
+    pass
+PY
+}
+
+base_url() {
+    /usr/bin/python3 - <<'PY' 2>/dev/null
+import json, os
+cfg = os.path.expanduser("~/.config/rbw/config.json")
+try:
+    with open(cfg) as f:
+        c = json.load(f)
+    base = c.get("base_url") or ""
+    if base:
+        print(base.rstrip("/"))
+except Exception:
+    pass
+PY
+}
+
+# prints refresh-token expiry epoch, or exits 2 when no usable session
+refresh_exp() {
+    local db="$1"
+    [ -n "$db" ] && [ -r "$db" ] || return 2
+    /usr/bin/python3 - "$db" <<'PY' 2>/dev/null
+import base64, json, sys
+try:
+    with open(sys.argv[1]) as f:
+        d = json.load(f)
+    tok = d.get("refresh_token") if isinstance(d, dict) else None
+    if not tok or not isinstance(tok, str):
+        sys.exit(2)
+    payload = tok.split(".")[1]
+    raw = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+    exp = json.loads(raw).get("exp")
+    if not isinstance(exp, (int, float)):
+        sys.exit(2)
+    print(int(exp))
+except SystemExit:
+    raise
+except Exception:
+    sys.exit(2)
+PY
+}
+
+check_session() {
+    local db="$1" exp now secs days
+    exp=$(refresh_exp "$db") || { echo "NO_SESSION"; exit 2; }
+    now=$(date +%s)
+    secs=$((exp - now))
+    days=$((secs / 86400))
+    if [ "$secs" -le "$RENEW_THRESHOLD_S" ]; then
+        echo "NEEDS_RENEW $days"
+        exit 0
+    fi
+    echo "OK $days"
+    exit 1
+}
+
+restore_backup() {
+    # restores $BACKUP onto $DB_PATH; returns 1 and warns if it fails
+    [ -n "${BACKUP:-}" ] && [ -f "$BACKUP" ] || return 0
+    if [ -n "${DB_PATH:-}" ] && cp -a "$BACKUP" "$DB_PATH" 2>/dev/null; then
+        rm -f "$BACKUP"
+        return 0
+    fi
+    echo "恢复备份失败，备份保留在 ${BACKUP}" >&2
+    return 1
+}
+
+last_line() {
+    printf '%s\n' "$1" | awk 'NF { line = $0 } END { print line }'
+}
+
+DB_PATH="$(resolve_db)"
+
+case "${1:-}" in
+    --check)
+        check_session "$DB_PATH"
+        ;;
+    --base-url)
+        base_url
+        exit 0
+        ;;
+    "")
+        ;;
+    *)
+        echo "用法: rbw-renew-login [--check | --base-url]" >&2
+        exit 2
+        ;;
+esac
+
+# --- renewal ---
+exec 9>>"$SYNC_LOCK" || { echo "续期失败：无法打开锁文件" >&2; exit 1; }
+if ! flock -w 240 9; then
+    echo "同步/续期正在进行中" >&2
+    exit 1
+fi
+
+BACKUP=""
+if [ -n "$DB_PATH" ] && [ -f "$DB_PATH" ]; then
+    BACKUP="$CACHE_DIR/renew-backup-$(date +%s).json"
+    if cp -a "$DB_PATH" "$BACKUP" 2>/dev/null; then
+        chmod 600 "$BACKUP" 2>/dev/null || true
+    else
+        rm -f "$BACKUP" 2>/dev/null || true
+        BACKUP=""
+        echo "续期失败：无法备份当前数据库" >&2
+        exit 1
+    fi
+fi
+
+purge_out=$(timeout 30 "$RBW_BIN" purge </dev/null 2>&1)
+purge_rc=$?
+if [ "$purge_rc" -ne 0 ]; then
+    restore_backup || true
+    msg="$(last_line "$purge_out")"
+    [ -n "$msg" ] || msg="rbw purge 失败 (exit ${purge_rc})"
+    echo "续期失败：${msg}" >&2
+    exit 1
+fi
+
+login_out=$(timeout 600 "$RBW_BIN" login </dev/null 2>&1)
+login_rc=$?
+
+if [ "$login_rc" -eq 0 ]; then
+    verify_err=""
+    new_exp=""
+    if [ -n "$DB_PATH" ] && [ -r "$DB_PATH" ]; then
+        if new_exp=$(refresh_exp "$DB_PATH"); then
+            :
+        else
+            new_exp=""
+            verify_err="无法读取新的 refresh_token"
+        fi
+    else
+        verify_err="登录后数据库不存在或不可读"
+    fi
+    if [ -z "$new_exp" ]; then
+        echo "续期成功但校验失败：${verify_err:-数据库不可读}" >&2
+        timeout 10 "$RBW_BIN" stop-agent </dev/null >/dev/null 2>&1 || true
+        restore_backup || true
+        exit 1
+    fi
+    if ! timeout 20 "$RBW_BIN" unlocked </dev/null >/dev/null 2>&1; then
+        echo "登录成功但 agent 未处于解锁状态" >&2
+    fi
+    [ -n "$BACKUP" ] && rm -f "$BACKUP"
+    echo "RENEWED $(date -u -d "@${new_exp}" '+%Y-%m-%d %H:%M UTC')"
+    exit 0
+fi
+
+timeout 10 "$RBW_BIN" stop-agent </dev/null >/dev/null 2>&1 || true
+
+if printf '%s' "$login_out" | grep -qiE 'pinentry cancelled|cancelled|canceled'; then
+    msg="已取消"
+else
+    msg="$(last_line "$login_out")"
+    [ -n "$msg" ] || msg="登录失败 (exit ${login_rc})"
+fi
+restore_backup || true
+echo "续期失败：${msg}" >&2
+exit 1

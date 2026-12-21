@@ -1,0 +1,13 @@
+[Unit]
+Description=Sync Bitwarden vault cache via rbw
+Documentation=file:%h/.local/bin/rbw-sync
+
+[Service]
+Type=oneshot
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%h/.Xauthority
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+ExecStart=%h/.local/bin/rbw-sync --force --source timer
+TimeoutStartSec=240
+StandardOutput=journal
+StandardError=journal

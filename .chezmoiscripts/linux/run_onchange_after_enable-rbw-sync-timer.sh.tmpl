@@ -1,0 +1,11 @@
+{{ if and .isLinux .useI3 -}}
+#!/bin/sh
+# rbw-sync.service hash: {{ include "dot_config/systemd/user/rbw-sync.service" | sha256sum }}
+# rbw-sync.timer hash: {{ include "dot_config/systemd/user/rbw-sync.timer" | sha256sum }}
+# Daily Bitwarden vault sync via rbw; helpers in ~/.local/bin/rbw-sync.
+
+set -e
+
+systemctl --user daemon-reload
+systemctl --user enable --now rbw-sync.timer
+{{ end -}}

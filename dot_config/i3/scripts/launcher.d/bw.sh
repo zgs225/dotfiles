@@ -32,6 +32,25 @@ bw_notify() {
     setsid -f notify-send -a Bitwarden -i "${2:-$BW_APP_ICON}" "Bitwarden" "$1" >/dev/null 2>&1 || true
 }
 
+# Detached throttled background sync kick (cooldown stamp avoids
+# hammering the slow server on every menu open). Never blocks rofi.
+bw_kick_sync() {
+    local helper="$HOME/.local/bin/rbw-sync" stamp="$HOME/.cache/rbw/last-sync-attempt"
+    [ -x "$helper" ] || return 0
+    if [ -e "$stamp" ]; then
+        local now mtime
+        now=$(date +%s)
+        mtime=$(stat -c %Y "$stamp" 2>/dev/null || echo 0)
+        if [ $((now - mtime)) -lt 1800 ]; then
+            return 0
+        fi
+    fi
+    local db
+    db=$(compgen -G "$HOME/.cache/rbw/https*.json" 2>/dev/null | head -n 1)
+    [ -n "$db" ] || return 0
+    setsid -f "$helper" --source rofi >/dev/null 2>&1 </dev/null
+}
+
 bw_to_clipboard() {
     printf '%s' "$1" | xclip -selection clipboard >/dev/null 2>&1
     # Unconditional timed clear: no secret (or its hash) on any command line.
@@ -52,23 +71,60 @@ bw_bg_flow() {
         ok=""
         case "$action" in
             unlock)
-                # login no-ops when already authenticated; on a fresh
-                # device it performs the initial login (pinentry prompts)
-                # so the unlock row works for first-time setup too.
-                if rbw login </dev/null >/dev/null 2>&1 && rbw unlock </dev/null >/dev/null 2>&1; then
-                    rbw sync </dev/null >/dev/null 2>&1 || true
-                    notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "保险库已解锁" >/dev/null 2>&1 || true
-                    ok=1
+                check=$("$HOME/.local/bin/rbw-renew-login" --check 2>/dev/null); crc=$?
+                if [ "$crc" -eq 0 ]; then
+                    base_url=$("$HOME/.local/bin/rbw-renew-login" --base-url 2>/dev/null)
+                    if [ -n "$base_url" ] && curl -fsS --max-time 5 "$base_url/api/config" >/dev/null 2>&1; then
+                        out=$("$HOME/.local/bin/rbw-renew-login" </dev/null 2>&1); rrc=$?
+                        if [ "$rrc" -eq 0 ]; then
+                            renewed=$(printf '%s\n' "$out" | sed -n 's/^RENEWED //p' | head -n 1)
+                            notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "保险库已解锁，会话已续期至 ${renewed}" >/dev/null 2>&1 || true
+                            ok=1
+                        else
+                            msg=$(printf '%s\n' "$out" | awk 'NF { line = $0 } END { print line }')
+                            [ -n "$msg" ] || msg="未知错误"
+                            msg="${msg#续期失败：}"
+                            notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "会话续期失败：${msg}" >/dev/null 2>&1 || true
+                        fi
+                    else
+                        # Offline: keep the old path so a valid local session can
+                        # still unlock; renewal will trigger when back online.
+                        if rbw login </dev/null >/dev/null 2>&1 && rbw unlock </dev/null >/dev/null 2>&1; then
+                            notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "保险库已解锁（无法连接服务器，未续期）" >/dev/null 2>&1 || true
+                            ok=1
+                        else
+                            notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "解锁失败或已取消" >/dev/null 2>&1 || true
+                        fi
+                    fi
                 else
-                    notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "解锁失败或已取消" >/dev/null 2>&1 || true
+                    # login no-ops when already authenticated; on a fresh
+                    # device it performs the initial login (pinentry prompts)
+                    # so the unlock row works for first-time setup too.
+                    if rbw login </dev/null >/dev/null 2>&1 && rbw unlock </dev/null >/dev/null 2>&1; then
+                        notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "保险库已解锁" >/dev/null 2>&1 || true
+                        ok=1
+                        setsid -f "$HOME/.local/bin/rbw-sync" --force --source unlock >/dev/null 2>&1 </dev/null
+                    else
+                        notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "解锁失败或已取消" >/dev/null 2>&1 || true
+                    fi
                 fi
                 ;;
             sync)
-                if rbw sync </dev/null >/dev/null 2>&1; then
-                    notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "同步完成" >/dev/null 2>&1 || true
+                if "$HOME/.local/bin/rbw-sync" --force --source manual </dev/null >/dev/null 2>&1; then
+                    ok=1
+                fi
+                ;;
+            renew)
+                out=$("$HOME/.local/bin/rbw-renew-login" </dev/null 2>&1); rrc=$?
+                if [ "$rrc" -eq 0 ]; then
+                    renewed=$(printf '%s\n' "$out" | sed -n 's/^RENEWED //p' | head -n 1)
+                    notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "会话已续期至 ${renewed}" >/dev/null 2>&1 || true
                     ok=1
                 else
-                    notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "同步失败（网络或会话问题）" >/dev/null 2>&1 || true
+                    msg=$(printf '%s\n' "$out" | awk 'NF { line = $0 } END { print line }')
+                    [ -n "$msg" ] || msg="未知错误"
+                    msg="${msg#续期失败：}"
+                    notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "会话续期失败：${msg}" >/dev/null 2>&1 || true
                 fi
                 ;;
         esac
@@ -80,6 +136,7 @@ bw_bg_flow() {
 }
 
 bw_init() {
+    bw_kick_sync
     bw_headers "密码"
     if ! command -v rbw >/dev/null 2>&1; then
         msg_row "未安装 rbw — sudo pacman -S rbw" dialog-warning
@@ -88,6 +145,7 @@ bw_init() {
     if ! timeout 5 rbw unlocked </dev/null >/dev/null 2>&1; then
         printf '\0message\x1f保险库已锁定\n'
         row "解锁保险库…" dialog-password "unlock"
+        row "续期会话（重新登录）" emblem-synchronizing "renew"
         return 0
     fi
     printf '\0message\x1f回车=复制密码；Alt+回车=更多操作\n'
@@ -114,6 +172,7 @@ for it in json.load(sys.stdin):
     fi
     row "锁定保险库" changes-prevent "lock"
     row "同步" view-refresh "sync"
+    row "续期会话（重新登录）" emblem-synchronizing "renew"
 }
 
 bw_actions() {
@@ -199,6 +258,7 @@ bw_select() {
     case "$info" in
         unlock) bw_bg_flow unlock ;;
         sync)   bw_bg_flow sync ;;
+        renew)  bw_bg_flow renew ;;
         lock)
             timeout 5 rbw lock </dev/null >/dev/null 2>&1 || true
             bw_init

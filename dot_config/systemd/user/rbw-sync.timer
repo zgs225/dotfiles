@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily Bitwarden vault sync timer
+
+[Timer]
+OnCalendar=*-*-* 12:00:00
+RandomizedDelaySec=10min
+AccuracySec=5min
+Persistent=true
+Unit=rbw-sync.service
+
+[Install]
+WantedBy=timers.target

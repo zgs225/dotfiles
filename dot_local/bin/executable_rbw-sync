@@ -1,0 +1,191 @@
+#!/bin/bash
+# Single-flight Bitwarden vault sync via rbw.
+# Usage: rbw-sync [--force] [--source timer|rofi|manual|unlock]
+# Never prompts: only runs `rbw sync` when cache tokens already exist.
+set -u
+
+CACHE_DIR="$HOME/.cache/rbw"
+SYNC_LOCK="$CACHE_DIR/sync.lock"
+STAMP="$CACHE_DIR/last-sync-attempt"
+STATE="$CACHE_DIR/sync-state.json"
+RBW_BIN="$(command -v rbw 2>/dev/null || echo /usr/bin/rbw)"
+SYNC_TIMEOUT=180
+THROTTLE_S=1800
+
+umask 077
+mkdir -p "$CACHE_DIR" 2>/dev/null || true
+
+# App icon for notifications (dunst has no icon_theme configured, so
+# theme names may not resolve — use an absolute path with fallback).
+ICON="dialog-password"
+for _p in /usr/share/icons/hicolor/128x128/apps/bitwarden.png \
+          /usr/share/icons/hicolor/256x256/apps/bitwarden.png; do
+    if [ -r "$_p" ]; then ICON="$_p"; break; fi
+done
+unset _p
+
+resolve_db() {
+    /usr/bin/python3 - <<'PY' 2>/dev/null
+import json, os, urllib.parse
+cfg = os.path.expanduser("~/.config/rbw/config.json")
+try:
+    with open(cfg) as f:
+        c = json.load(f)
+    email = c.get("email") or ""
+    base = (c.get("base_url") or "").rstrip("/")
+    if email and base:
+        name = urllib.parse.quote(base, safe="") + ":" + email + ".json"
+        print(os.path.join(os.path.expanduser("~/.cache/rbw"), name))
+except Exception:
+    pass
+PY
+}
+
+db_exists_with_tokens() {
+    local db="$1"
+    [ -n "$db" ] && [ -r "$db" ] || return 1
+    /usr/bin/python3 - "$db" <<'PY' 2>/dev/null
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        d = json.load(f)
+    ok = isinstance(d, dict) and bool(d.get("access_token")) and bool(d.get("refresh_token"))
+except Exception:
+    ok = False
+sys.exit(0 if ok else 1)
+PY
+}
+
+db_entry_count() {
+    local db="$1"
+    /usr/bin/python3 - "$db" <<'PY' 2>/dev/null
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        d = json.load(f)
+    e = d.get("entries", [])
+    print(len(e) if isinstance(e, list) else 0)
+except Exception:
+    print(0)
+PY
+}
+
+notify() {
+    local urgency="$1" timeout_ms="$2" msg="$3"
+    if command -v dunstify >/dev/null 2>&1 && \
+       timeout 5 dunstify -a Bitwarden -i "$ICON" -u "$urgency" -t "$timeout_ms" -r 991001 "Bitwarden" "$msg" >/dev/null 2>&1; then
+        return 0
+    fi
+    if command -v notify-send >/dev/null 2>&1; then
+        timeout 5 notify-send -a Bitwarden -i "$ICON" "Bitwarden" "$msg" >/dev/null 2>&1 || true
+    fi
+    return 0
+}
+
+write_state() {
+    # write_state <time> <source> <ok:true|false> <duration_s> <entries|-> <exit|-> <error|->
+    /usr/bin/python3 - "$STATE" "$1" "$2" "$3" "$4" "$5" "$6" "$7" <<'PY' 2>/dev/null
+import json, os, sys, tempfile
+state, t, src, ok, dur, entries, rc, err = sys.argv[1:9]
+data = {"time": t, "source": src, "ok": ok == "true", "duration_s": int(dur)}
+if ok == "true":
+    data["entries"] = int(entries)
+else:
+    data["exit"] = int(rc)
+    data["error"] = err
+try:
+    d = os.path.dirname(state)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".sync-state.")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, state)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except Exception:
+            pass
+except Exception:
+    pass
+PY
+}
+
+last_line() {
+    printf '%s\n' "$1" | awk 'NF { line = $0 } END { print line }'
+}
+
+FORCE=0
+SOURCE=manual
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --force) FORCE=1 ;;
+        --source)
+            shift
+            [ $# -gt 0 ] && SOURCE="$1"
+            ;;
+        --source=*) SOURCE="${1#--source=}" ;;
+        *) ;;
+    esac
+    shift
+done
+case "$SOURCE" in
+    timer|rofi|manual|unlock) ;;
+    *) SOURCE="manual" ;;
+esac
+
+DB_PATH="$(resolve_db)"
+if ! db_exists_with_tokens "$DB_PATH"; then
+    if [ "$SOURCE" = "manual" ]; then
+        notify normal 8000 "同步失败：尚未登录，请使用 bw 解锁"
+        exit 1
+    fi
+    exit 0
+fi
+
+if [ "$SOURCE" = "rofi" ] && [ "$FORCE" -ne 1 ] && [ -e "$STAMP" ]; then
+    now=$(date +%s)
+    mtime=$(stat -c %Y "$STAMP" 2>/dev/null || echo 0)
+    if [ $((now - mtime)) -lt "$THROTTLE_S" ]; then
+        exit 0
+    fi
+fi
+
+exec 9>>"$SYNC_LOCK" || exit 0
+if ! flock -n 9; then
+    if [ "$SOURCE" = "manual" ]; then
+        notify low 3000 "同步正在进行中"
+    fi
+    exit 0
+fi
+
+touch "$STAMP" 2>/dev/null || true
+
+start=$(date +%s)
+out=$(timeout "$SYNC_TIMEOUT" "$RBW_BIN" sync </dev/null 2>&1)
+rc=$?
+end=$(date +%s)
+dur=$((end - start))
+now_iso=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+if [ "$rc" -eq 0 ]; then
+    entries=$(db_entry_count "$DB_PATH")
+    write_state "$now_iso" "$SOURCE" true "$dur" "$entries" - -
+    notify low 3000 "已同步（${entries} 条目，${dur}s）"
+    exit 0
+fi
+
+if [ "$rc" -eq 124 ]; then
+    reason="超时（${SYNC_TIMEOUT}s）"
+elif printf '%s' "$out" | grep -qE 'missing field.*access_token|invalid_grant'; then
+    reason="登录已过期，请在 bw 菜单解锁以续期"
+else
+    reason="$(last_line "$out")"
+    reason="${reason:0:160}"
+    [ -n "$reason" ] || reason="rbw sync 失败 (exit ${rc})"
+fi
+
+write_state "$now_iso" "$SOURCE" false "$dur" - "$rc" "$reason"
+notify normal 8000 "同步失败：${reason}"
+exit 1
