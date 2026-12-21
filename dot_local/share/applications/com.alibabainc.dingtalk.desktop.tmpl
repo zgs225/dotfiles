@@ -1,0 +1,18 @@
+[Desktop Entry]
+# Upstream ships Exec=dingtalk %u, which resolves to /usr/bin/dingtalk because
+# i3's session PATH does not include ~/.local/bin.  Point the entry at the
+# chezmoi-managed wrapper explicitly so the LD_PRELOAD Qt fix and HiDPI scale
+# env apply when launched from rofi/i3.
+Categories=Chat;Network;
+Comment=DingTalk
+Comment[zh_CN]=钉钉
+Exec={{ .chezmoi.homeDir }}/.local/bin/dingtalk %u
+GenericName=dingtalk
+Icon=dingtalk
+Keywords=dingtalk;
+MimeType=x-scheme-handler/dingtalk;
+Name=DingTalk
+Name[zh_CN]=钉钉
+TryExec={{ .chezmoi.homeDir }}/.local/bin/dingtalk
+Type=Application
+X-Deepin-Vendor=user-custom

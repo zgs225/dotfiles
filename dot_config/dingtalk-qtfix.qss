@@ -1,0 +1,353 @@
+/* DingTalk Qt stylesheet fix.
+ * Keeps DingTalk's intended black text for non-dialog widgets, then themes
+ * QFileDialog (and only QFileDialog) in a dark glass palette.
+ */
+QWidget { color: black; }
+
+QFileDialog,
+QFileDialog QWidget {
+    background-color: #131619;
+    color: #eae8e1;
+}
+
+QFileDialog QLabel {
+    background: transparent;
+    color: #eae8e1;
+    padding: 1px 2px;
+}
+
+QFileDialog QTreeView,
+QFileDialog QListView {
+    background-color: #1b2126;
+    alternate-background-color: #1e2429;
+    color: #eae8e1;
+    border: 1px solid #2a3238;
+    border-radius: 4px;
+    outline: 0;
+    selection-background-color: #2a4a47;
+    selection-color: #eae8e1;
+}
+
+QFileDialog QTreeView::item {
+    color: #eae8e1;
+    padding: 5px 6px;
+    border: 0;
+}
+
+QFileDialog QListView::item {
+    color: #eae8e1;
+    padding: 4px 0px;
+    border: 0;
+}
+
+QFileDialog QTreeView::item:hover,
+QFileDialog QListView::item:hover {
+    background-color: #222a2f;
+    color: #eae8e1;
+}
+
+QFileDialog QTreeView::item:selected,
+QFileDialog QListView::item:selected {
+    background-color: #2a4a47;
+    color: #b8dcd4;
+}
+
+QFileDialog QTreeView::branch {
+    background: transparent;
+}
+
+QFileDialog QHeaderView {
+    background-color: #1b2126;
+    border: 0;
+}
+
+QFileDialog QHeaderView::section {
+    background-color: #1e2429;
+    color: #a9b3b4;
+    padding: 5px 8px;
+    border: 0;
+    border-right: 1px solid #2a3238;
+    border-bottom: 1px solid #2a3238;
+}
+
+QFileDialog QHeaderView::section:hover {
+    background-color: #232b30;
+    color: #eae8e1;
+}
+
+QFileDialog QLineEdit {
+    background-color: #131619;
+    color: #eae8e1;
+    border: 1px solid #2a3238;
+    border-radius: 4px;
+    padding: 5px 7px;
+    selection-background-color: #2a4a47;
+    selection-color: #eae8e1;
+}
+
+QFileDialog QLineEdit:hover {
+    border-color: #3a454b;
+}
+
+QFileDialog QLineEdit:focus {
+    border-color: #9ec8c0;
+}
+
+QFileDialog QComboBox {
+    background-color: #1b2126;
+    color: #eae8e1;
+    border: 1px solid #2a3238;
+    border-radius: 4px;
+    padding: 5px 8px;
+    selection-background-color: #2a4a47;
+    selection-color: #eae8e1;
+}
+
+QFileDialog QComboBox:hover {
+    background-color: #1e2429;
+    border-color: #3a454b;
+}
+
+QFileDialog QComboBox:focus,
+QFileDialog QComboBox:on {
+    border-color: #9ec8c0;
+}
+
+QFileDialog QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 22px;
+    border: 0;
+    border-left: 1px solid #2a3238;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
+    background-color: #1e2429;
+}
+
+QFileDialog QComboBox::down-arrow {
+    image: url(/usr/share/icons/Papirus-Dark/16x16/actions/pan-down.svg);
+    width: 12px;
+    height: 12px;
+}
+
+QFileDialog QComboBox QFrame {
+    background-color: #1b2126;
+    border: 1px solid #2a3238;
+    border-radius: 4px;
+}
+
+QFileDialog QComboBox QAbstractItemView {
+    background-color: #1b2126;
+    alternate-background-color: #1e2429;
+    color: #eae8e1;
+    border: 0;
+    outline: 0;
+    selection-background-color: #2a4a47;
+    selection-color: #eae8e1;
+}
+
+QFileDialog QComboBox QAbstractItemView::item {
+    color: #eae8e1;
+    padding: 5px 7px;
+}
+
+QFileDialog QComboBox QAbstractItemView::item:hover,
+QFileDialog QComboBox QAbstractItemView::item:selected {
+    background-color: #2a4a47;
+    color: #b8dcd4;
+}
+
+QFileDialog QToolButton {
+    background-color: #1e2429;
+    color: #eae8e1;
+    border: 1px solid #2a3238;
+    border-radius: 4px;
+    padding: 4px;
+}
+
+QFileDialog QToolButton:hover {
+    background-color: #232b30;
+    border-color: #3a454b;
+}
+
+QFileDialog QToolButton:pressed,
+QFileDialog QToolButton:on {
+    background-color: #2a4a47;
+    border-color: #9ec8c0;
+}
+
+QFileDialog QToolButton:disabled {
+    background-color: #171b1f;
+    color: #6b7478;
+    border-color: #1e2429;
+}
+
+/* QFileDialog fills its toolbar buttons with QStyle standard icons (Fusion's
+ * green arrows), which ignore QIcon::setThemeName.  Point them at Papirus-Dark
+ * explicitly; objectNames are stable in Qt 5.15's QFileDialog. */
+QFileDialog QToolButton#backButton {
+    qproperty-icon: url(/usr/share/icons/Papirus-Dark/16x16/actions/go-previous.svg);
+}
+QFileDialog QToolButton#forwardButton {
+    qproperty-icon: url(/usr/share/icons/Papirus-Dark/16x16/actions/go-next.svg);
+}
+QFileDialog QToolButton#toParentButton {
+    qproperty-icon: url(/usr/share/icons/Papirus-Dark/16x16/actions/go-up.svg);
+}
+QFileDialog QToolButton#newFolderButton {
+    qproperty-icon: url(/usr/share/icons/Papirus-Dark/16x16/actions/folder-new.svg);
+}
+QFileDialog QToolButton#listModeButton {
+    qproperty-icon: url(/usr/share/icons/Papirus-Dark/16x16/actions/view-grid.svg);
+}
+QFileDialog QToolButton#detailModeButton {
+    qproperty-icon: url(/usr/share/icons/Papirus-Dark/16x16/actions/view-list-details.svg);
+}
+
+QFileDialog QPushButton {
+    background-color: #1e2429;
+    color: #eae8e1;
+    border: 1px solid #2a3238;
+    border-radius: 4px;
+    padding: 5px 14px;
+    min-width: 72px;
+}
+
+QFileDialog QPushButton:hover {
+    background-color: #232b30;
+    border-color: #3a454b;
+}
+
+QFileDialog QPushButton:pressed {
+    background-color: #2a4a47;
+    border-color: #9ec8c0;
+}
+
+QFileDialog QPushButton:default {
+    background-color: #203130;
+    border-color: #9ec8c0;
+    color: #eae8e1;
+}
+
+QFileDialog QPushButton:default:hover {
+    background-color: #2a4a47;
+}
+
+QFileDialog QPushButton:disabled {
+    background-color: #171b1f;
+    color: #6b7478;
+    border-color: #1e2429;
+}
+
+QFileDialog QDialogButtonBox {
+    background: transparent;
+}
+
+QFileDialog QScrollBar:vertical {
+    background: #131619;
+    width: 12px;
+    margin: 0;
+    border: 0;
+}
+
+QFileDialog QScrollBar::handle:vertical {
+    background: #354046;
+    min-height: 24px;
+    border-radius: 4px;
+    margin: 2px;
+}
+
+QFileDialog QScrollBar::handle:vertical:hover {
+    background: #46545c;
+}
+
+QFileDialog QScrollBar:horizontal {
+    background: #131619;
+    height: 12px;
+    margin: 0;
+    border: 0;
+}
+
+QFileDialog QScrollBar::handle:horizontal {
+    background: #354046;
+    min-width: 24px;
+    border-radius: 4px;
+    margin: 2px;
+}
+
+QFileDialog QScrollBar::handle:horizontal:hover {
+    background: #46545c;
+}
+
+QFileDialog QScrollBar::add-line:vertical,
+QFileDialog QScrollBar::sub-line:vertical {
+    background: none;
+    border: none;
+    height: 0px;
+    width: 0px;
+}
+
+QFileDialog QScrollBar::add-line:horizontal,
+QFileDialog QScrollBar::sub-line:horizontal {
+    background: none;
+    border: none;
+    height: 0px;
+    width: 0px;
+}
+
+QFileDialog QScrollBar::up-arrow:vertical,
+QFileDialog QScrollBar::down-arrow:vertical,
+QFileDialog QScrollBar::left-arrow:horizontal,
+QFileDialog QScrollBar::right-arrow:horizontal {
+    background: none;
+    border: none;
+    width: 0px;
+    height: 0px;
+    image: none;
+}
+
+QFileDialog QScrollBar::add-page:vertical,
+QFileDialog QScrollBar::sub-page:vertical,
+QFileDialog QScrollBar::add-page:horizontal,
+QFileDialog QScrollBar::sub-page:horizontal {
+    background: none;
+}
+
+QFileDialog QAbstractScrollArea::corner {
+    background-color: #131619;
+    border: 0;
+}
+
+QFileDialog QSplitter::handle {
+    background-color: #2a3238;
+    width: 3px;
+    height: 3px;
+}
+
+QFileDialog QMenu {
+    background-color: #1b2126;
+    color: #eae8e1;
+    border: 1px solid #2a3238;
+    padding: 4px;
+}
+
+QFileDialog QMenu::item {
+    background: transparent;
+    color: #eae8e1;
+    padding: 5px 18px;
+}
+
+QFileDialog QMenu::item:selected {
+    background-color: #2a4a47;
+    color: #eae8e1;
+}
+
+QFileDialog QMenu::item:disabled {
+    color: #6b7478;
+}
+
+QFileDialog QMenu::separator {
+    height: 1px;
+    background: #2a3238;
+    margin: 4px 6px;
+}

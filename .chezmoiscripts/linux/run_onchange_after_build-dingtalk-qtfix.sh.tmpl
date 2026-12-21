@@ -1,0 +1,30 @@
+{{ if .isLinux -}}
+#!/bin/sh
+# Build the DingTalk Qt style shim (LD_PRELOAD).
+# dingtalk-qtfix.c hash: {{ include "dot_local/share/dingtalk-qtfix/dingtalk-qtfix.c" | sha256sum }}
+# dingtalk-qtfix.map hash: {{ include "dot_local/share/dingtalk-qtfix/dingtalk-qtfix.map" | sha256sum }}
+# dingtalk-qtfix-stubs.S hash: {{ include "dot_local/share/dingtalk-qtfix/dingtalk-qtfix-stubs.S" | sha256sum }}
+# Rebuilds whenever either source file changes; compiled to a temp path and
+# moved into place so a failed build never destroys an existing working .so.
+set -euo pipefail
+
+src_dir="{{ .chezmoi.sourceDir }}/dot_local/share/dingtalk-qtfix"
+out_dir="$HOME/.local/lib"
+out="$out_dir/libdingtalk-qtfix.so"
+
+[ -f "$src_dir/dingtalk-qtfix.c" ] || exit 0
+command -v gcc >/dev/null 2>&1 || exit 0
+
+mkdir -p "$out_dir"
+tmp="$out.tmp.$$"
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
+
+gcc -shared -fPIC -O2 -Wall -Wextra \
+    "$src_dir/dingtalk-qtfix.c" \
+    "$src_dir/dingtalk-qtfix-stubs.S" \
+    -Wl,--version-script="$src_dir/dingtalk-qtfix.map" \
+    -ldl -o "$tmp"
+chmod 0755 "$tmp"
+mv -f "$tmp" "$out"
+trap - EXIT HUP INT TERM
+{{ end -}}
