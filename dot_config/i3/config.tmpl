@@ -194,7 +194,9 @@ exec --no-startup-id ~/.local/bin/picom-run
 exec_always --no-startup-id env PATH=$HOME/.local/share/mise/shims:$PATH displayctl apply auto
 exec --no-startup-id env PATH=$HOME/.local/share/mise/shims:$PATH displayctl daemon
 exec_always --no-startup-id ~/.config/eww/scripts/launch.sh
-exec --no-startup-id dunst
+# dunst 启动时缓存 Xft.dpi，需等 displayctl 写入 168dpi 后再启动，否则字体和缩放按 96dpi 渲染
+# （由 dunst-start.sh 轮询 Xft.dpi 并 exec dunst，超时/无 xrdb 时兜底启动）。
+exec --no-startup-id ~/.config/i3/scripts/dunst-start.sh
 # 剪贴板历史：greenclip 由 systemd user 单元管理（Restart=always），
 # 不在这里 exec —— 双实例会抢同一条 X selection，且 exec 只在会话启动时跑一次。
 # 见 ~/.config/systemd/user/greenclip.service

@@ -158,8 +158,9 @@
 - **Floating bar**（168dpi）：外壳高度 `48px`（`min-height 46 + 2px border`）+ 上/下 inset `6px` = 预留 `barHeight 60px`（不变）；
   页面左右 margin `16px`；`popupGap 10px` → popup 顶端距屏幕顶 `70px`；
   bar shell 圆角 `12px`、1px hairline；`edgeGap 16px`，popup 左右边缘与 bar shell 对齐。
-- **Dunst**：`origin = top-right`，`offset = (16, 70)`，宽度约 `420px`（168dpi 当前档），圆角 `14px`；
-  与 bar 下缘对齐，gap 遵循 4px 阶梯。
+- **Dunst**：`origin = top-right`，`offset = (16, 70)`，宽度约 `460px`（168dpi 当前档），高度上限 `480px`，圆角 `14px`；
+  字体 `LXGW WenKai 11pt`（约 `25.7px`）；与 bar 下缘对齐，gap 遵循 4px 阶梯。
+  启动前由 `dunst-start.sh` 等待 displayctl 写入 `Xft.dpi = 168`，避免 dunst 启动时缓存 96dpi 缩放。
 - **尺寸求值**：eww 尺寸经 `.chezmoitemplates/eww-sizes`（消费 `.chezmoitemplates/scale`，
   `rel = scale/1.75`）在 apply 时烘焙；rofi 尺寸经 displayctl 生成的 `/tmp/rofi-dpi.rasi`。
   这些文件是尺寸真相，不在组件里写死与 DPI 无关的 px 常量。
@@ -180,6 +181,7 @@
 | 西文 / 数字 / 等宽 | JetBrainsMono Nerd Font | Regular 400 / Medium 500 | 随组件阶梯；micro 11–12px | 时钟、百分比等启用等宽数字 `tnum` |
 | 图标 | Symbols Nerd Font | Regular 400 | 抽屉 `drawerIconSize` 28px；legacy 沿用 `iconSize` 23 / `popupIconSize` 22 | 图标色阶见 §9 |
 | 印章 / workspace 字形 | Chong Xi Small Seal（崇羲篆体） | Regular | 随印章尺寸 | 回退 LXGW WenKai；>10 回退数字 |
+| Dunst 通知 | LXGW WenKai | Regular 400 | 11pt（168dpi 约 25.7px） | 字号由启动时 `Xft.dpi` 决定（见 §6） |
 
 - **禁止 300 及以下细字重**；最小 400。行高 1.4–1.5。
 - 抽屉（`open-popup.sh` 11 个 popup/对话框）采用 20 / 24 / 30 / 36 四阶字号，对应

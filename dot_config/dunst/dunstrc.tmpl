@@ -1,12 +1,17 @@
 {{- $s := includeTemplate "scale" . | fromJson -}}
-{{- /* Dunst multiplies all pixel lengths by its X11 scale factor (Xft.dpi/96 =
-       $s.scale, = 1.75 at 168 dpi / rel 1.0). Targets below are actual device
-       pixels at rel=1, so divide by $s.scale after scaling by rel: at 168 dpi
-       they render to the literal config values (width 237 -> ~420px window,
-       offset (9,40) -> (16,70)px, corner radius 8 -> 14px). */}}
+{{- /* Dunst geometry is scaled by the explicit `scale` setting below (no
+       longer relying on dunst's startup auto-detect). Fonts are specified in
+       pt, converted using the Xft.dpi value dunst reads at startup; i3's
+       dunst-start script waits for displayctl to write the expected DPI
+       before launching dunst. Targets below are device pixels at rel=1,
+       divided by $s.scale: at 168 dpi (scale = 1.75) the literal config values
+       are width 263 -> ~460px window, offset (9,40) -> (16,70)px, corner
+       radius 8 -> 14px. */}}
 [global]
 # LXGW WenKai (fontconfig maps the stack with JetBrains Mono fallback)
-font = LXGW WenKai 10
+font = LXGW WenKai 11
+# Explicit geometry scale; avoids relying on startup auto-detect
+scale = {{ $s.scale }}
 markup = yes
 # Title: primary + bold; body: secondary tier; failure/urgency palette from tokens
 format = "<b>%s</b>\n<span foreground='{{ .colors.fg_secondary }}'>%b</span>"
@@ -24,20 +29,20 @@ history_length = 20
 show_indicators = no
 line_height = 0
 separator_height = 2
-padding = {{ int (addf (divf (mulf 18 $s.rel) $s.scale) 0.5) }}
-horizontal_padding = {{ int (addf (divf (mulf 24 $s.rel) $s.scale) 0.5) }}
-text_icon_padding = {{ int (addf (divf (mulf 10 $s.rel) $s.scale) 0.5) }}
+padding = {{ int (addf (divf (mulf 20 $s.rel) $s.scale) 0.5) }}
+horizontal_padding = {{ int (addf (divf (mulf 28 $s.rel) $s.scale) 0.5) }}
+text_icon_padding = {{ int (addf (divf (mulf 12 $s.rel) $s.scale) 0.5) }}
 separator_color = frame
 browser = firefox
 dmenu = rofi -dmenu -p dunst
 icon_position = left
-max_icon_size = {{ int (addf (divf (mulf 30 $s.rel) $s.scale) 0.5) }}
-icon_corner_radius = {{ int (addf (divf (mulf 10 $s.rel) $s.scale) 0.5) }}
+max_icon_size = {{ int (addf (divf (mulf 34 $s.rel) $s.scale) 0.5) }}
+icon_corner_radius = {{ int (addf (divf (mulf 11 $s.rel) $s.scale) 0.5) }}
 icon_corners = all
 frame_width = 1
 frame_color = "{{ .colors.fg_primary }}1A"
-width = {{ int (addf (divf (mulf 414 $s.rel) $s.scale) 0.5) }}
-height = (0, {{ int (addf (divf (mulf 420 $s.rel) $s.scale) 0.5) }})
+width = {{ int (addf (divf (mulf 460 $s.rel) $s.scale) 0.5) }}
+height = (0, {{ int (addf (divf (mulf 480 $s.rel) $s.scale) 0.5) }})
 origin = top-right
 offset = ({{ int (addf (divf (mulf 16 $s.rel) $s.scale) 0.5) }}, {{ int (addf (divf (mulf 70 $s.rel) $s.scale) 0.5) }})
 notification_limit = 5
@@ -46,7 +51,7 @@ corners = all
 gap_size = {{ int (addf (divf (mulf 8 $s.rel) $s.scale) 0.5) }}
 transparency = 0
 progress_bar = true
-progress_bar_height = {{ int (addf (divf (mulf 7 $s.rel) $s.scale) 0.5) }}
+progress_bar_height = {{ int (addf (divf (mulf 8 $s.rel) $s.scale) 0.5) }}
 progress_bar_frame_width = 1
 progress_bar_min_width = {{ int (addf (divf (mulf 120 $s.rel) $s.scale) 0.5) }}
 progress_bar_max_width = {{ int (addf (divf (mulf 300 $s.rel) $s.scale) 0.5) }}

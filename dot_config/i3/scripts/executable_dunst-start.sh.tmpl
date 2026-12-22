@@ -1,0 +1,29 @@
+#!/bin/bash
+{{- $s := includeTemplate "scale" . | fromJson }}
+# Wait for displayctl to write Xft.dpi before starting dunst. dunst reads
+# Xft.dpi only once at startup (for pt fonts and scaling), and i3 launches
+# this script right after `displayctl apply auto`; starting too early leaves
+# dunst cached at the default 96 dpi. Poll up to 10 s (0.1 s steps) and fall
+# back to starting dunst anyway so a broken/missing xrdb never blocks login.
+EXPECTED_DPI={{ $s.dpi }}
+WAIT_TICKS="${DUNST_START_WAIT_TICKS:-100}"
+if ! [[ "$WAIT_TICKS" =~ ^[0-9]+$ ]]; then
+    WAIT_TICKS=100
+fi
+
+if ! command -v xrdb >/dev/null 2>&1; then
+    echo "dunst-start: warning: xrdb not found; cannot wait for Xft.dpi=${EXPECTED_DPI}, starting dunst now" >&2
+    exec dunst "$@"
+fi
+
+current_dpi=""
+for ((i = 0; i < WAIT_TICKS; i++)); do
+    current_dpi=$(xrdb -query 2>/dev/null | awk '/^Xft\.dpi:/ {print $2; exit}' | cut -d. -f1)
+    if [[ "$current_dpi" == "$EXPECTED_DPI" ]]; then
+        exec dunst "$@"
+    fi
+    sleep 0.1
+done
+
+echo "dunst-start: warning: timed out after ${WAIT_TICKS} ticks waiting for Xft.dpi=${EXPECTED_DPI} (last=${current_dpi:-unset}); starting dunst anyway" >&2
+exec dunst "$@"
