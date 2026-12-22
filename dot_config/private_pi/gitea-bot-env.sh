@@ -1,0 +1,19 @@
+# Agent-only Gitea bot identity for the coding agent (pi).
+# Sourced by ~/.local/bin/pi-gitea-bot; never source from interactive shell rc files.
+unset GITEA_TOKEN
+if [ -r "$HOME/.config/pi/gitea-bot.env" ]; then
+    set -a
+    . "$HOME/.config/pi/gitea-bot.env"
+    set +a
+fi
+if [ -z "${GITEA_TOKEN:-}" ]; then
+    echo "gitea-bot-env: missing GITEA_TOKEN in ~/.config/pi/gitea-bot.env" >&2
+fi
+export GITEA_INSTANCE_URL="https://git.yuez.me"
+export GITEA_URL="https://git.yuez.me"
+export GIT_CONFIG_GLOBAL="$HOME/.config/pi/gitea-bot.gitconfig"
+export GIT_AUTHOR_NAME="pi-bot"
+export GIT_AUTHOR_EMAIL="pi-bot@yuez.me"
+export GIT_COMMITTER_NAME="pi-bot"
+export GIT_COMMITTER_EMAIL="pi-bot@yuez.me"
+export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_ed25519_pi_bot -o IdentitiesOnly=yes"

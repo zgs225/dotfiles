@@ -1,0 +1,5 @@
+#!/bin/sh
+# Launch pi with the agent-only Gitea pi-bot identity.
+set -e
+. "$HOME/.config/pi/gitea-bot-env.sh"
+exec /usr/bin/pi "$@"

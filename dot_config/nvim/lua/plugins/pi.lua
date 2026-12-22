@@ -30,6 +30,8 @@ return {
       },
     },
     opts = {
+      -- Agent-only Gitea identity (pi-bot) wrapper; see ~/.config/pi/gitea-bot-env.sh.
+      cli = { bin = vim.fn.expand("~/.local/bin/pi-gitea-bot") },
       vision = { model = "cliproxyapi/deepseek-flash", status_message = "描影…" },
       -- 会话标题生成用的模型；长度上限用默认 40（侧栏按真实列宽截断）
       title = { model = "cliproxyapi/siliconflow/deepseek-v3.2" },

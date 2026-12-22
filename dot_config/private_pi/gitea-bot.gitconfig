@@ -1,0 +1,13 @@
+[include]
+    path = ~/.gitconfig
+
+[user]
+    name = pi-bot
+    email = pi-bot@yuez.me
+
+[core]
+    sshCommand = ssh -i ~/.ssh/id_ed25519_pi_bot -o IdentitiesOnly=yes
+
+[credential "https://git.yuez.me"]
+    helper =
+    helper = !/home/yuez/.local/bin/gitea-bot-credential
