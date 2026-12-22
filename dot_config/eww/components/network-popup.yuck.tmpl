@@ -19,7 +19,8 @@
       (literal :content "${wifi_networks}"))
 
     (button :class "list-row nav-row" :onclick "nm-connection-editor &"
-      (box :orientation "h" :valign "center" :space-evenly false
+      (box :orientation "h" :spacing 12 :valign "center" :space-evenly false
+        (box :class "row-rail")
         (label :text "其他网络" :class "row-label" :xalign 0 :hexpand true)
         (label :text "󰅂" :class "row-chevron")))
 
@@ -32,6 +33,7 @@
 
     (button :class "list-row nav-row" :onclick "nm-connection-editor &"
       (box :orientation "h" :spacing 12 :valign "center" :space-evenly false
-        (label :text "󰒓" :class "row-icon")
+        (box :class "row-rail" :orientation "h" :halign "center" :valign "center"
+          (label :text "󰒓" :class "row-icon" :halign "center" :valign "center"))
         (label :text "网络设置" :class "row-label" :xalign 0 :hexpand true)
         (label :text "󰅂" :class "row-chevron")))))

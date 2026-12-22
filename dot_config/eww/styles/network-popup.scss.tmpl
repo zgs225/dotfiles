@@ -26,6 +26,11 @@
   @include transition-fast;
 }
 .list-row:hover .row-chevron { color: $fg-primary; }
+.row-rail,
+.wifi-rail {
+  min-width: 24px;
+  min-height: 24px;
+}
 
 .wifi-list { }
 .wifi-scroll-wrap { padding: 0; }
@@ -37,6 +42,15 @@
   @include transition-fast;
 }
 .wifi-network:hover { background-color: rgba($ink-strong, 0.55); }
+.wifi-tail { min-width: 50px; }
+.wifi-lock-slot {
+  min-width: 20px;
+  min-height: 1px;
+}
+.wifi-signal-slot {
+  min-width: 22px;
+  min-height: 1px;
+}
 .wifi-network.connected,
 .wifi-network.connecting {
   @include glass-accent;
@@ -69,7 +83,7 @@
 .wifi-off-hint {
   color: $fg-secondary;
   font-size: {{ $eww.drawerMetaSize }}px;
-  padding: 12px;
+  padding: 14px 16px 14px 52px;
 }
 
 .wired-row {
@@ -81,6 +95,10 @@
 .wired-row:hover { background-color: rgba($ink-strong, 0.55); }
 .wired-active {
   background-color: rgba($bg-elevated, 0.72);
+}
+.wired-icon-slot {
+  min-width: 24px;
+  min-height: 24px;
 }
 .wired-icon {
   font-family: "Symbols Nerd Font";
@@ -99,5 +117,5 @@
 .wired-empty {
   color: $fg-secondary;
   font-size: {{ $eww.drawerMetaSize }}px;
-  padding: 12px;
+  padding: 14px 16px 14px 52px;
 }

@@ -116,10 +116,13 @@ class Network(PollCollector):
             e_dev, e_name = _esc(device), _esc(name)
             wired_detail = (
                 '(box :class "wired-list" :orientation "v" '
-                '(box :class "wired-row wired-active" :orientation "h" :spacing 12 :valign "center" '
-                f'(label :class "wired-icon" :text "󰈀") '
+                '(box :class "wired-row wired-active" :orientation "h" :spacing 12 :valign "center" :space-evenly false '
+                '(box :class "row-rail") '
+                '(box :class "wired-info" :orientation "v" :spacing 4 :hexpand true :valign "center" '
                 f'(label :class "wired-name" :xalign 0 :hexpand true :text "{e_name}") '
-                f'(label :class "wired-device" :text "{e_dev}")))'
+                f'(label :class "wired-device" :xalign 0 :hexpand true :text "{e_dev}")) '
+                '(box :class "wired-icon-slot" :orientation "h" :halign "center" :valign "center" '
+                '(label :class "wired-icon" :halign "center" :valign "center" :text "󰈀"))))'
             )
         else:
             wired_detail = '(box :class "wired-list" :orientation "v" (label :class "wired-empty" :xalign 0 :text "未接入有线网"))'

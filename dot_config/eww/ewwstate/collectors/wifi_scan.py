@@ -122,25 +122,44 @@ def _build_wifi_networks(
         e_ssid = _esc(ssid)
 
         if ssid == connected_ssid:
-            dot = '(box :class "wifi-dot wifi-dot-on" :valign "center")'
+            dotcls = "wifi-dot wifi-dot-on"
             rowcls = "wifi-network connected"
         elif connecting and ssid == connecting:
-            dot = '(box :class "wifi-dot" :valign "center")'
+            dotcls = "wifi-dot"
             rowcls = "wifi-network connecting"
         else:
-            dot = '(box :class "wifi-dot" :valign "center")'
+            dotcls = "wifi-dot"
             rowcls = "wifi-network"
 
         if connecting and ssid == connecting:
-            tailw = '(label :class "wifi-signal" :text "连接中…")'
+            tailw = (
+                '(box :class "wifi-tail" :orientation "h" :spacing 8 :valign "center" '
+                '(label :class "wifi-signal" :text "连接中…"))'
+            )
         else:
-            lockw = f'(label :class "wifi-lock" :text "{lock}")' if secured else ""
-            tailw = f'{lockw}(label :class "wifi-signal" :text "{sig}")'
+            lockw = (
+                f'(label :class "wifi-lock" :halign "center" :valign "center" :text "{lock}")'
+                if secured else ""
+            )
+            lock_slot = (
+                '(box :class "wifi-lock-slot" :orientation "h" :halign "center" :valign "center"'
+                + (f' {lockw}' if lockw else '')
+                + ')'
+            )
+            tailw = (
+                '(box :class "wifi-tail" :orientation "h" :spacing 8 :valign "center" '
+                f'{lock_slot} '
+                '(box :class "wifi-signal-slot" :orientation "h" :halign "center" :valign "center" '
+                '(label :class "wifi-signal" :halign "center" :valign "center" '
+                f':text "{sig}")))'
+            )
 
         rows += (
-            f'(button :class "{rowcls}" :onclick "~/.config/eww/scripts/wifi-connect.sh \'{e_ssid}\'"'
-            f'(box :orientation "h" :spacing 10 :space-evenly false {dot}'
-            f'(label :class "wifi-ssid" :xalign 0 :hexpand true :limit-width 16 :text "{e_ssid}")'
+            f'(button :class "{rowcls}" :onclick "~/.config/eww/scripts/wifi-connect.sh \'{e_ssid}\'" '
+            '(box :class "wifi-row" :orientation "h" :spacing 12 :valign "center" :space-evenly false '
+            '(box :class "wifi-rail" :orientation "h" :halign "center" :valign "center" '
+            f'(box :class "{dotcls}" :halign "center" :valign "center")) '
+            f'(label :class "wifi-ssid" :xalign 0 :hexpand true :limit-width 16 :text "{e_ssid}") '
             f'{tailw}))'
         )
 

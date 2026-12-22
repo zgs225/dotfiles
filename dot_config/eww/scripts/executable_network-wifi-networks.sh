@@ -38,28 +38,29 @@ while IFS=':' read -r in_use ssid signal security; do
     case "$security" in *WPA*|*WEP*|*802*) lock="󰌾"; secured=1 ;; esac
 
     if [ "$ssid" = "$connected_ssid" ]; then
-        dot="(box :class \"wifi-dot wifi-dot-on\" :valign \"center\")"
+        dot="(box :class \"wifi-dot wifi-dot-on\" :halign \"center\" :valign \"center\")"
         rowcls="wifi-network connected"
     elif [ -n "$connecting" ] && [ "$ssid" = "$connecting" ]; then
-        dot="(box :class \"wifi-dot\" :valign \"center\")"
+        dot="(box :class \"wifi-dot\" :halign \"center\" :valign \"center\")"
         rowcls="wifi-network connecting"
     else
-        dot="(box :class \"wifi-dot\" :valign \"center\")"
+        dot="(box :class \"wifi-dot\" :halign \"center\" :valign \"center\")"
         rowcls="wifi-network"
     fi
 
     e_ssid=$(printf '%s' "$ssid" | sed -e 's/"/\\"/g')
 
     if [ -n "$connecting" ] && [ "$ssid" = "$connecting" ]; then
-        tailw="(label :class \"wifi-signal\" :text \"连接中…\")"
+        tailw="(box :class \"wifi-tail\" :orientation \"h\" :spacing 8 :valign \"center\" (label :class \"wifi-signal\" :text \"连接中…\"))"
     else
-        if [ "$secured" -eq 1 ]; then lockw="(label :class \"wifi-lock\" :text \"$lock\")"; else lockw=""; fi
-        tailw="${lockw}(label :class \"wifi-signal\" :text \"${sig}\")"
+        if [ "$secured" -eq 1 ]; then lockw=" (label :class \"wifi-lock\" :halign \"center\" :valign \"center\" :text \"$lock\")"; else lockw=""; fi
+        tailw="(box :class \"wifi-tail\" :orientation \"h\" :spacing 8 :valign \"center\" (box :class \"wifi-lock-slot\" :orientation \"h\" :halign \"center\" :valign \"center\"${lockw}) (box :class \"wifi-signal-slot\" :orientation \"h\" :halign \"center\" :valign \"center\" (label :class \"wifi-signal\" :halign \"center\" :valign \"center\" :text \"${sig}\")))"
     fi
 
     rows="${rows}(button :class \"${rowcls}\" :onclick \"~/.config/eww/scripts/wifi-connect.sh '${e_ssid}'\""
-    rows="${rows}(box :orientation \"h\" :spacing 10 :space-evenly false ${dot}"
-    rows="${rows}(label :class \"wifi-ssid\" :xalign 0 :hexpand true :limit-width 20 :text \"${e_ssid}\")"
+    rows="${rows}(box :class \"wifi-row\" :orientation \"h\" :spacing 12 :valign \"center\" :space-evenly false"
+    rows="${rows}(box :class \"wifi-rail\" :orientation \"h\" :halign \"center\" :valign \"center\" ${dot})"
+    rows="${rows}(label :class \"wifi-ssid\" :xalign 0 :hexpand true :limit-width 16 :text \"${e_ssid}\")"
     rows="${rows}${tailw}))"
 done < <(nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null | awk -F: 'NF>=2 && $2!="" && !seen[$2]++' | head -6)
 
