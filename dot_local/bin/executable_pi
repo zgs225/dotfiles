@@ -1,0 +1,4 @@
+#!/bin/sh
+# Thin wrapper so bare `pi` (bash/scripts) uses the pi-bot identity.
+set -eu
+exec "$HOME/.local/bin/pi-gitea-bot" "$@"

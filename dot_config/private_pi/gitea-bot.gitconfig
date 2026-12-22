@@ -6,7 +6,7 @@
     email = pi-bot@yuez.me
 
 [core]
-    sshCommand = ssh -i ~/.ssh/id_ed25519_pi_bot -o IdentitiesOnly=yes
+    sshCommand = ssh -F ~/.config/pi/gitea-bot.ssh_config
 
 [credential "https://git.yuez.me"]
     helper =

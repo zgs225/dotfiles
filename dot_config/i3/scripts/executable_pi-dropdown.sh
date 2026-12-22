@@ -29,4 +29,4 @@ fi
 exec ~/.config/wezterm/wezterm-wrap.sh start \
     --class "$CLASS" \
     --cwd "$HOME" \
-    -- tmux new-session -A -s "$SESSION" pi
+    -- tmux new-session -A -s "$SESSION" "$HOME/.local/bin/pi-gitea-bot"

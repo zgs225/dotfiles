@@ -149,7 +149,7 @@ return {
             else
               local buf = vim.api.nvim_create_buf(false, false)
               vim.api.nvim_win_set_buf(0, buf)
-              vim.fn.jobstart("opencode --port", { term = true })
+              vim.fn.jobstart(vim.fn.expand("~/.local/bin/opencode") .. " --port", { term = true })
             end
           end,
         },

@@ -1,6 +1,8 @@
 # Agent-only Gitea bot identity for the coding agent (pi).
-# Sourced by ~/.local/bin/pi-gitea-bot; never source from interactive shell rc files.
+# Loaded by ~/.local/bin/agent-git-exec; never source from interactive shell rc files.
 unset GITEA_TOKEN
+# Ensure inherited overrides cannot bypass the bot ssh config in gitea-bot.gitconfig.
+unset GIT_SSH_COMMAND GIT_SSH
 if [ -r "$HOME/.config/pi/gitea-bot.env" ]; then
     set -a
     . "$HOME/.config/pi/gitea-bot.env"
@@ -16,4 +18,3 @@ export GIT_AUTHOR_NAME="pi-bot"
 export GIT_AUTHOR_EMAIL="pi-bot@yuez.me"
 export GIT_COMMITTER_NAME="pi-bot"
 export GIT_COMMITTER_EMAIL="pi-bot@yuez.me"
-export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_ed25519_pi_bot -o IdentitiesOnly=yes"

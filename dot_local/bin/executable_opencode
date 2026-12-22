@@ -1,0 +1,4 @@
+#!/bin/sh
+# Launch opencode with the agent-only Gitea pi-bot identity.
+set -eu
+exec "$HOME/.local/bin/agent-git-exec" /usr/bin/opencode "$@"

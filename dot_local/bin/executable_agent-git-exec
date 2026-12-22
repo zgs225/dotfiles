@@ -1,0 +1,24 @@
+#!/bin/sh
+# Run a command with the agent-only Gitea pi-bot identity.
+# Fail closed: never fall back to the human git identity.
+set -eu
+
+env_file="$HOME/.config/pi/gitea-bot-env.sh"
+if [ ! -r "$env_file" ]; then
+    echo "agent-git-exec: cannot read $env_file" >&2
+    exit 1
+fi
+. "$env_file"
+
+if [ -z "${GIT_CONFIG_GLOBAL:-}" ] || [ ! -r "${GIT_CONFIG_GLOBAL}" ]; then
+    echo "agent-git-exec: GIT_CONFIG_GLOBAL is missing or unreadable" >&2
+    exit 1
+fi
+if [ -z "${GIT_AUTHOR_NAME:-}" ] || [ -z "${GIT_AUTHOR_EMAIL:-}" ] || \
+    [ -z "${GIT_COMMITTER_NAME:-}" ] || [ -z "${GIT_COMMITTER_EMAIL:-}" ] || \
+    [ -z "${GITEA_TOKEN:-}" ]; then
+    echo "agent-git-exec: incomplete pi-bot identity (GITEA_TOKEN or git author vars missing)" >&2
+    exit 1
+fi
+
+exec "$@"

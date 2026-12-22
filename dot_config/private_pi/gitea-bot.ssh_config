@@ -1,0 +1,7 @@
+# Agent-only Gitea SSH config for pi-bot.
+# Loaded via core.sshCommand in ~/.config/pi/gitea-bot.gitconfig; do not use as ~/.ssh/config.
+Include ~/.ssh/config
+
+Host git.yuez.me
+    IdentityFile ~/.ssh/id_ed25519_pi_bot
+    IdentitiesOnly yes
