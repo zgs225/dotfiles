@@ -7,6 +7,16 @@
         "Authorization": "!echo Bearer $(cat \"$HOME/.pi/agent/trilium-etapi-token\")"
       },
       "description": "Trilium Notes 个人知识库：检索、阅读与写入笔记"
+    },
+    "secgate-vpn": {
+      "command": "python3",
+      "args": [
+        "/home/yuez/Workspace/Misc/secgate-vpn-docker/control/secgate_mcp.py"
+      ],
+      "env": {
+        "SECGATE_CONTAINER": "secgate-gui"
+      },
+      "description": "SecGate VPN 控制：状态、link CRUD、连接/断开、2FA"
     }
   }
 }
