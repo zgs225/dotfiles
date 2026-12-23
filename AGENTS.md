@@ -80,6 +80,13 @@ journalctl --user -u fcitx5         # 或 -u ime-watch；事件流水 ~/.local/s
 # $mod+Shift+i 急救、$mod+Shift+Ctrl+i 强重启；~/.local/bin 不在 PATH，用全路径
 # 假死判定/自愈机制/踩过的坑 → .agents/docs/input-method.md
 
+# 剪贴板（rofi 双栏列表 + 精确 1:1 预览，greenclip）
+# $mod+Shift+v 打开；窗口宽 calc(68% min 60em)，4K 外接屏不过宽
+# 改主题/渲染器/hook 后重新生成 /tmp/rofi-dpi.rasi 并核对 token：
+#   DISPLAYCTL_DPI=168 ~/.config/display/post-switch.d/20-rofi-dpi
+#   grep rofi-clip /tmp/rofi-dpi.rasi   # 168 下 551/549/811/811
+# 架构、token 契约、预览 1:1 原理、踩坑与验证 → .agents/docs/clipboard-picker.md
+
 # Synology NAS
 ssh dsm
 sudo /usr/syno/bin/synopkg status <PkgName>
