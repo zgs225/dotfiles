@@ -5,14 +5,15 @@ configuration {
     disable-history: true;
     hide-scrollbar:  true;
     sidebar-mode:    false;
+    preview-cmd:     "{{ .chezmoi.homeDir }}/.config/rofi/scripts/clipboard.sh --preview {input} {output} {size}";
 }
 
 window {
-    width: @rofi-window-width;
+    width: calc(68% min 60em);
 }
 
 mainbox {
-    children: [inputbar, listview];
+    children: [inputbar, body];
 }
 
 inputbar {
@@ -23,7 +24,37 @@ entry {
     placeholder: "搜索剪贴板…";
 }
 
+body {
+    orientation: horizontal;
+    spacing:     @space-12;
+    children:    [listview, preview];
+}
+
 listview {
     lines:        10;
-    fixed-height: false;
+    fixed-height: true;
+}
+
+preview {
+    expand:           false;
+    width:            @rofi-clip-preview-w;
+    padding:          0px;
+    background-color: @glass-card;
+    border:           @rofi-border;
+    border-color:     @glass-card-border;
+    border-radius:    @radius-md;
+    children:         [icon-current-entry];
+}
+
+icon-current-entry {
+    expand:           true;
+    size:             @rofi-clip-icon-size;
+    squared:          false;
+    padding:          0px;
+    horizontal-align: 0.5;
+    vertical-align:   0.5;
+}
+
+element {
+    children: [element-text];
 }

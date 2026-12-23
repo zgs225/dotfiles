@@ -1,0 +1,690 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+"""rofi clipboard picker: greenclip list modi + exact 1:1 preview renderer.
+
+Mode 1 (ROFI script mode): read `greenclip print` bytes, persist a snapshot,
+emit rofi script rows with a single NUL after the display text:
+    <display>\0info\x1f<idx>\x1ficon\x1fthumbnail://v3-<sig8>-<W>x<H>-<md5>\n
+Content dimensions (W×H) come from the `rofi-clip-content-w/h` tokens in
+/tmp/rofi-dpi.rasi (override with ROFI_DPI_FILE) and are read lazily only in
+list mode. If either token is missing/invalid, fall back to a legacy key
+without W×H (preview then uses the {size} bucket and 0.70 aspect).
+
+Mode 2 (--preview <key> <output> <size>): render the entry referenced by the
+md5 in <key> to a transparent PNG at exactly W×H (no resampling in rofi),
+or at the legacy {size} dimensions for keys without W×H.
+
+Heavy imports (gi/cairo/Pango/GdkPixbuf/Gdk) are deferred to preview mode so
+list mode stays fast (stdlib only).
+"""
+
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import traceback
+
+MAX_ROW_CHARS = 110
+PREVIEW_VERSION = "v3"
+PREVIEW_ASPECT = 0.70  # legacy fallback only (keys without W×H)
+FONT_MODE = "gray_slight_on"
+IMAGE_MODE = "scale_simple_hyper"
+
+FG_PRIMARY = "{{ .colors.fg_primary }}"
+FG_SECONDARY = "{{ .colors.fg_secondary }}"
+FG_MUTED = "{{ .colors.fg_muted }}"
+ACCENT = "{{ .colors.accent }}"
+
+_TOKEN_CACHE = {}
+_SIG_CACHE = {}
+
+
+def _read_clip_tokens():
+    """Return exact preview content (W, H) from DPI tokens, else (None, None).
+
+    Lazily read and cached per path; only invoked in list mode.
+    """
+    path = os.environ.get("ROFI_DPI_FILE", "/tmp/rofi-dpi.rasi")
+    if path in _TOKEN_CACHE:
+        return _TOKEN_CACHE[path]
+    dims = (None, None)
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            txt = fh.read()
+        mw = re.search(r"rofi-clip-content-w:\s*(\d+)\s*px", txt)
+        mh = re.search(r"rofi-clip-content-h:\s*(\d+)\s*px", txt)
+        if mw and mh:
+            w, h = int(mw.group(1)), int(mh.group(1))
+            if w >= 16 and h >= 16:
+                dims = (w, h)
+    except OSError:
+        pass
+    _TOKEN_CACHE[path] = dims
+    return dims
+
+
+def _preview_sig(w, h):
+    """Short cache-invalidation signature: colors + version + W,H + render modes."""
+    key = (w, h)
+    if key in _SIG_CACHE:
+        return _SIG_CACHE[key]
+    src = "|".join(
+        [
+            FG_PRIMARY,
+            FG_SECONDARY,
+            FG_MUTED,
+            ACCENT,
+            str(PREVIEW_ASPECT),
+            PREVIEW_VERSION,
+            FONT_MODE,
+            IMAGE_MODE,
+            str(w),
+            str(h),
+        ]
+    )
+    sig = PREVIEW_VERSION + "-" + hashlib.md5(src.encode("utf-8")).hexdigest()[:8]
+    _SIG_CACHE[key] = sig
+    return sig
+
+IMAGE_MIMES = (
+    (b"image/png", "image/png", ".png"),
+    (b"image/jpeg", "image/jpeg", ".jpeg"),
+    (b"image/bmp", "image/bmp", ".bmp"),
+)
+
+
+def _runtime_dir():
+    base = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    path = os.path.join(base, "rofi-clipboard")
+    try:
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+    return path
+
+
+def _snapshot_path():
+    return os.path.join(_runtime_dir(), "snapshot")
+
+
+def _split_lines(data):
+    lines = data.split(b"\n")
+    if lines and lines[-1] == b"":
+        lines.pop()
+    return lines
+
+
+def greenclip_print():
+    try:
+        proc = subprocess.run(
+            ["greenclip", "print"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            timeout=5,
+        )
+        return _split_lines(proc.stdout or b"")
+    except Exception:
+        return []
+
+
+def _read_snapshot():
+    try:
+        with open(_snapshot_path(), "rb") as fh:
+            return _split_lines(fh.read()), True
+    except OSError:
+        return [], False
+
+
+def _write_snapshot(lines):
+    d = _runtime_dir()
+    target = os.path.join(d, "snapshot")
+    fd, tmp = tempfile.mkstemp(prefix=".snapshot.", dir=d)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(b"\n".join(lines))
+            if lines:
+                fh.write(b"\n")
+        os.replace(tmp, target)
+        os.chmod(target, 0o600)
+    finally:
+        try:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        except OSError:
+            pass
+
+
+def image_info(raw):
+    """Return (mime_str, ext, hash_str) if raw is a greenclip image line."""
+    for prefix, mime, ext in IMAGE_MIMES:
+        if raw.startswith(prefix + b" "):
+            parts = raw.split()
+            if parts:
+                return mime, ext, parts[-1].decode("utf-8", "replace")
+            return mime, ext, ""
+    return None
+
+
+def _cache_dir():
+    cfg = os.path.expanduser("~/.config/greenclip.toml")
+    try:
+        with open(cfg, "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                m = re.match(r'^\s*image_cache_directory\s*=\s*"([^"]*)"', line)
+                if m:
+                    path = m.group(1)
+                    if path:
+                        return path
+    except OSError:
+        pass
+    return "/tmp/greenclip"
+
+
+def _display_text(raw):
+    info = image_info(raw)
+    if info is not None:
+        mime, _ext, digest = info
+        return "图片 " + mime + "  " + digest
+    text = raw.decode("utf-8", "replace")
+    text = text.replace("\u00a0", " ")
+    text = re.sub(r"[\x00-\x1f\x7f\u2028\u2029]+", " ", text)
+    if text == "":
+        return "（空）"
+    if len(text) > MAX_ROW_CHARS:
+        return text[:MAX_ROW_CHARS] + "…"
+    return text
+
+
+def _icon_uri(raw, dims=None):
+    raw_md5 = hashlib.md5(raw).hexdigest()
+    if dims is None:
+        dims = _read_clip_tokens()
+    w, h = dims
+    if w and h:
+        return (
+            "thumbnail://"
+            + _preview_sig(w, h)
+            + "-"
+            + str(w)
+            + "x"
+            + str(h)
+            + "-"
+            + raw_md5
+        )
+    return "thumbnail://" + _preview_sig(None, None) + "-" + raw_md5
+
+
+def _emit_rows(lines, keep=True):
+    out = bytearray()
+    if keep:
+        # rofi 2.1.2 evaluates these flags from the *previous* script output
+        # (it snapshots flags before execute_executor resets/parses them), so
+        # emit them on every listing as well as on delete-reload.
+        out += b"\x00keep-selection\x1ftrue\n"
+        out += b"\x00keep-filter\x1ftrue\n"
+    dims = _read_clip_tokens()
+    for idx, raw in enumerate(lines, 1):
+        display = _display_text(raw).encode("utf-8")
+        icon = _icon_uri(raw, dims).encode("ascii")
+        out += (
+            display
+            + b"\x00info\x1f"
+            + str(idx).encode("ascii")
+            + b"\x1ficon\x1f"
+            + icon
+            + b"\n"
+        )
+    sys.stdout.buffer.write(out)
+    sys.stdout.buffer.flush()
+
+
+def _load_entry(idx):
+    snap, had_snapshot = _read_snapshot()
+    if had_snapshot and 1 <= idx <= len(snap):
+        return snap[idx - 1]
+    fresh = greenclip_print()
+    if not had_snapshot:
+        try:
+            _write_snapshot(fresh)
+        except OSError:
+            pass
+    if 1 <= idx <= len(fresh):
+        return fresh[idx - 1]
+    return None
+
+
+def _copy_entry(raw):
+    info = image_info(raw)
+    if info is not None or len(raw) <= 100000:
+        line = raw.decode("utf-8", "surrogateescape")
+        try:
+            subprocess.run(
+                ["greenclip", "print", line],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                timeout=5,
+            )
+        except Exception:
+            pass
+        return
+
+    # Too long for argv/MAX_ARG_STRLEN: restore NBSP-encoded newlines once and
+    # pipe raw bytes to xclip. (No bash `tr`: it collapses/doubles newlines.)
+    data = raw.replace(b"\xc2\xa0", b"\n")
+    try:
+        subprocess.run(
+            ["xclip", "-selection", "clipboard", "-i"],
+            input=data,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except Exception:
+        pass
+
+
+def _runtime_main():
+    retv = os.environ.get("ROFI_RETV", "0")
+    if retv == "0":
+        lines = greenclip_print()
+        _write_snapshot(lines)
+        _emit_rows(lines, keep=True)
+    elif retv == "3":
+        # Shift+Delete: greenclip has no single-entry delete; keep the picker
+        # open with selection/filter intact and do not touch the clipboard.
+        lines = greenclip_print()
+        _write_snapshot(lines)
+        _emit_rows(lines, keep=True)
+    elif retv == "1":
+        idx_str = os.environ.get("ROFI_INFO", "").strip()
+        try:
+            idx = int(idx_str)
+        except ValueError:
+            return
+        if idx < 1:
+            return
+        raw = _load_entry(idx)
+        if raw is not None:
+            _copy_entry(raw)
+    else:
+        return
+
+
+# ---------------------------------------------------------------------------
+# Preview mode
+# ---------------------------------------------------------------------------
+
+def _hex_rgba(value):
+    h = value.strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    if len(h) < 6:
+        return (1.0, 1.0, 1.0, 1.0)
+    return (
+        int(h[0:2], 16) / 255.0,
+        int(h[2:4], 16) / 255.0,
+        int(h[4:6], 16) / 255.0,
+        1.0,
+    )
+
+
+def _load_gi():
+    import gi
+
+    gi.require_version("Pango", "1.0")
+    gi.require_version("PangoCairo", "1.0")
+    gi.require_version("GdkPixbuf", "2.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GdkPixbuf, Pango, PangoCairo
+
+    return Gdk, GdkPixbuf, Pango, PangoCairo
+
+
+def _make_layout(cr, Pango, PangoCairo, cairo, width_px, font_px):
+    layout = PangoCairo.create_layout(cr)
+    # Explicit grayscale/slight/on hinting: deterministic, no RGB subpixel
+    # fringes; matches rofi native list text rendering on the theme card.
+    try:
+        fo = cairo.FontOptions()
+        fo.set_antialias(cairo.ANTIALIAS_GRAY)
+        fo.set_hint_style(cairo.HINT_STYLE_SLIGHT)
+        fo.set_hint_metrics(cairo.HINT_METRICS_ON)
+        ctx = layout.get_context()
+        PangoCairo.context_set_font_options(ctx, fo)
+        ctx.changed()
+    except Exception:
+        pass
+    fd = Pango.FontDescription()
+    fd.set_family("LXGW WenKai")
+    fd.set_absolute_size(font_px * Pango.SCALE)
+    layout.set_font_description(fd)
+    layout.set_width(max(1, int(width_px)) * Pango.SCALE)
+    layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+    layout.set_alignment(Pango.Alignment.LEFT)
+    layout.set_spacing(int(font_px * 0.16 * Pango.SCALE))
+    try:
+        attrs = Pango.AttrList()
+        attrs.insert(Pango.attr_insert_hyphens_new(False))
+        layout.set_attributes(attrs)
+    except Exception:
+        # Older Pango without attr_insert_hyphens_new: keep default behavior.
+        pass
+    return layout
+
+
+def _draw_message(cr, Pango, PangoCairo, cairo, text, W, H, color_hex, font_px):
+    cr.set_source_rgba(*_hex_rgba(color_hex))
+    pad_x = max(1, int(round(W * 0.075)))
+    layout = _make_layout(cr, Pango, PangoCairo, cairo, max(1, W - 2 * pad_x), font_px)
+    layout.set_alignment(Pango.Alignment.LEFT)
+    layout.set_text(text, -1)
+    ink, _logical = layout.get_pixel_extents()
+    if ink.width > 0 and ink.height > 0:
+        x = max(pad_x, (W - ink.width) // 2 - ink.x)
+        y = max(0, (H - ink.height) // 2 - ink.y)
+    else:
+        tw, th = layout.get_pixel_size()
+        x = max(pad_x, (W - tw) // 2)
+        y = max(0, (H - th) // 2)
+    cr.move_to(x, y)
+    PangoCairo.show_layout(cr, layout)
+
+
+def _render_text_preview(cr, Pango, PangoCairo, cairo, content, W, H):
+    pad_x = max(1, int(round(W * 0.075)))
+    pad_y = max(1, int(round(H * 0.06)))
+    text_w = max(1, W - 2 * pad_x)
+    font_px = max(10, int(round(W * 0.046)))
+
+    if content == "":
+        _draw_message(cr, Pango, PangoCairo, cairo, "（空）", W, H, FG_MUTED, font_px)
+        return
+
+    total_chars = len(content)
+    capped = content[:4000]
+    avail_h = H - 2 * pad_y
+    footer_font = max(9, int(round(font_px * 0.72)))
+
+    layout = _make_layout(cr, Pango, PangoCairo, cairo, text_w, font_px)
+
+    def height_for(s):
+        layout.set_text(s, -1)
+        _w, h = layout.get_pixel_size()
+        return h
+
+    full_h = height_for(capped)
+    footer_text = None
+    if len(content) > len(capped) or full_h > avail_h:
+        footer_h = int(round(footer_font * 1.9))
+        target_h = max(1, avail_h - footer_h)
+        lo, hi = 0, len(capped)
+        best = 0
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            cand = (capped[:mid].rstrip() + "…") if mid > 0 else "…"
+            if height_for(cand) <= target_h:
+                best = mid
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        shown = capped[:best].rstrip()
+        text_to_draw = (shown + "…") if shown else "…"
+        footer_text = "已截断 · 共 " + str(total_chars) + " 字符"
+    else:
+        text_to_draw = capped
+
+    cr.set_source_rgba(*_hex_rgba(FG_PRIMARY))
+    layout.set_text(text_to_draw, -1)
+    cr.move_to(pad_x, pad_y)
+    PangoCairo.show_layout(cr, layout)
+
+    if footer_text:
+        cr.set_source_rgba(*_hex_rgba(FG_MUTED))
+        flayout = _make_layout(cr, Pango, PangoCairo, cairo, W, footer_font)
+        flayout.set_text(footer_text, -1)
+        fw, fh = flayout.get_pixel_size()
+        fx = max(pad_x, W - pad_x - fw)
+        fy = max(pad_y, H - pad_y - fh)
+        cr.move_to(fx, fy)
+        PangoCairo.show_layout(cr, flayout)
+
+
+def _rounded_rect(cr, x, y, w, h, r):
+    if r <= 0:
+        cr.rectangle(x, y, w, h)
+        return
+    r = min(r, w / 2.0, h / 2.0)
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -1.57079632679, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, 1.57079632679)
+    cr.arc(x + r, y + h - r, r, 1.57079632679, 3.14159265359)
+    cr.arc(x + r, y + r, r, 3.14159265359, 4.71238898038)
+    cr.close_path()
+
+
+def _render_image_preview(cr, Gdk, GdkPixbuf, raw, W, H, cairo):
+    info = image_info(raw)
+    if info is None:
+        return False
+    _mime, ext, digest = info
+    if not digest:
+        return False
+    path = os.path.join(_cache_dir(), digest + ext)
+    if not os.path.isfile(path):
+        return False
+    try:
+        pix = GdkPixbuf.Pixbuf.new_from_file(path)
+    except Exception:
+        return False
+    if pix is None:
+        return False
+    pw, ph = pix.get_width(), pix.get_height()
+    if pw <= 0 or ph <= 0:
+        return False
+
+    pad_x = max(1, int(round(W * 0.07)))
+    pad_y = max(1, int(round(H * 0.05)))
+    max_w = max(1, W - 2 * pad_x)
+    max_h = max(1, H - 2 * pad_y)
+    scale = min(max_w / float(pw), max_h / float(ph))
+    dw = max(1, int(round(pw * scale)))
+    dh = max(1, int(round(ph * scale)))
+    dx = (W - dw) // 2
+    dy = (H - dh) // 2
+    radius = max(1, int(round(W * 0.02)))
+
+    # Scale directly to target size with HYPER (Lanczos-like), then draw 1:1
+    # inside the rounded clip. No intermediate large canvas, no cairo scaling.
+    interp = getattr(GdkPixbuf.InterpType, "HYPER", None)
+    if interp is None:
+        interp = GdkPixbuf.InterpType.BILINEAR
+    if (dw, dh) != (pw, ph):
+        try:
+            scaled = pix.scale_simple(dw, dh, interp)
+        except Exception:
+            scaled = None
+        if scaled is None and interp != GdkPixbuf.InterpType.BILINEAR:
+            try:
+                scaled = pix.scale_simple(dw, dh, GdkPixbuf.InterpType.BILINEAR)
+            except Exception:
+                scaled = None
+    else:
+        scaled = pix
+    if scaled is None:
+        return False
+
+    cr.save()
+    _rounded_rect(cr, dx, dy, dw, dh, radius)
+    cr.clip()
+    Gdk.cairo_set_source_pixbuf(cr, scaled, dx, dy)
+    cr.paint()
+    cr.restore()
+    return True
+
+
+def _write_png_atomic(surface, output):
+    parent = os.path.dirname(os.path.abspath(output))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".preview.", suffix=".png", dir=parent)
+    os.close(fd)
+    try:
+        surface.write_to_png(tmp)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, output)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _log_preview_error():
+    try:
+        path = os.path.join(_runtime_dir(), "preview-error.log")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            os.write(fd, traceback.format_exc().encode("utf-8", "replace"))
+            os.write(fd, b"\n")
+        finally:
+            os.close(fd)
+        os.chmod(path, 0o600)
+    except Exception:
+        pass
+
+
+_FALLBACK_PNG_1X1_B64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII="
+)
+
+
+def _write_fallback_png(output, W, H):
+    try:
+        import cairo
+
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+        _write_png_atomic(surface, output)
+        return
+    except Exception:
+        pass
+    try:
+        import base64
+
+        data = base64.b64decode(_FALLBACK_PNG_1X1_B64)
+        parent = os.path.dirname(os.path.abspath(output))
+        os.makedirs(parent, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".fallback.", suffix=".png", dir=parent)
+        try:
+            os.write(fd, data)
+            os.close(fd)
+            fd = -1
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, output)
+        finally:
+            if fd >= 0:
+                os.close(fd)
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+    except Exception:
+        pass
+
+
+def _find_raw_by_hash(digest):
+    snap, had_snapshot = _read_snapshot()
+    if had_snapshot:
+        for raw in snap:
+            if hashlib.md5(raw).hexdigest() == digest:
+                return raw
+    for raw in greenclip_print():
+        if hashlib.md5(raw).hexdigest() == digest:
+            return raw
+    return None
+
+
+def _parse_key(key):
+    """Return (W, H, md5) from a v3 key, or (None, None, md5) for legacy."""
+    k = key.strip()
+    if k.startswith("thumbnail://"):
+        k = k[len("thumbnail://") :]
+    m = re.match(r"^v\d+-[0-9a-f]{8}-(\d+)x(\d+)-([0-9a-f]{32})$", k)
+    if m:
+        w, h = int(m.group(1)), int(m.group(2))
+        if w >= 1 and h >= 1:
+            return w, h, m.group(3)
+    m2 = re.search(r"([0-9a-f]{32})$", k)
+    return None, None, (m2.group(1) if m2 else None)
+
+
+def _preview_main(args):
+    if len(args) < 2:
+        return 1
+    key = args[0]
+    output = args[1]
+    size_match = re.search(r"\d+", args[2] if len(args) > 2 else "512")
+    size = int(size_match.group(0)) if size_match else 512
+    if size <= 0:
+        size = 512
+    kw, kh, digest = _parse_key(key)
+    if kw and kh:
+        W, H = kw, kh
+    else:
+        H = size
+        W = max(1, int(round(H * PREVIEW_ASPECT)))
+
+    try:
+        import cairo
+
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+        cr = cairo.Context(surface)
+        cr.set_operator(cairo.OPERATOR_CLEAR)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        Gdk, GdkPixbuf, Pango, PangoCairo = _load_gi()
+
+        raw = None
+        if digest:
+            raw = _find_raw_by_hash(digest)
+
+        if raw is None:
+            font_px = max(10, int(round(W * 0.046)))
+            _draw_message(
+                cr, Pango, PangoCairo, cairo, "预览不可用", W, H, FG_MUTED, font_px
+            )
+        elif image_info(raw) is not None:
+            if not _render_image_preview(cr, Gdk, GdkPixbuf, raw, W, H, cairo):
+                font_px = max(10, int(round(W * 0.046)))
+                _draw_message(
+                    cr,
+                    Pango,
+                    PangoCairo,
+                    cairo,
+                    "图片预览不可用",
+                    W,
+                    H,
+                    FG_MUTED,
+                    font_px,
+                )
+        else:
+            text = raw.decode("utf-8", "replace").replace("\u00a0", "\n")
+            _render_text_preview(cr, Pango, PangoCairo, cairo, text, W, H)
+
+        _write_png_atomic(surface, output)
+    except Exception:
+        _log_preview_error()
+        _write_fallback_png(output, W, H)
+    return 0
+
+
+def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--preview":
+        sys.exit(_preview_main(sys.argv[2:]))
+    _runtime_main()
+
+
+if __name__ == "__main__":
+    main()
