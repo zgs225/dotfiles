@@ -159,7 +159,66 @@ bw_init() {
         msg_row "本地数据库为空 — 请执行底部「同步」" dialog-information
     else
         printf '%s' "$json" | /usr/bin/python3 -c '
-import sys, json
+import sys, json, re
+
+CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+SCHEME = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$")
+SPLIT = re.compile(r"[^A-Za-z0-9._-]+")
+
+def clean(s):
+    return CTRL.sub(" ", s).strip()
+
+def uri_terms(raw):
+    # Meta search terms: raw uri, scheme-stripped uri, host (with port),
+    # www-stripped host, path/query/fragment tokens (length >= 3), and
+    # lowercase copies. Deduplicated to keep meta short.
+    terms = []
+    seen = set()
+    def add(t):
+        for part in clean(t).split():
+            for v in (part, part.lower()):
+                if v and v not in seen:
+                    seen.add(v)
+                    terms.append(v)
+    uri = clean(raw)
+    if not uri:
+        return terms
+    add(uri)
+    m = SCHEME.match(uri)
+    if m:
+        rest = m.group(2)
+        add(rest)
+        # Unwrap nested schemes such as iosapp://file:///...
+        inner = SCHEME.match(rest)
+        if inner:
+            rest = inner.group(2)
+            add(rest)
+        if rest.startswith("/"):
+            host, tail = "", rest
+        else:
+            cut = len(rest)
+            for ch in "/?#":
+                i = rest.find(ch)
+                if i != -1 and i < cut:
+                    cut = i
+            host, tail = rest[:cut], rest[cut:]
+        if host:
+            host = host.rsplit("@", 1)[-1]
+            add(host)
+            if host.lower().startswith("www."):
+                add(host[4:])
+    else:
+        # Scheme-less values (IP, host:port) act as the host.
+        host, tail = uri.rsplit("@", 1)[-1], ""
+        if host.lower().startswith("www."):
+            add(host[4:])
+    for part in SPLIT.split(tail):
+        if len(part) >= 3:
+            add(part)
+            if part.lower().startswith("www."):
+                add(part[4:])
+    return terms
+
 for it in json.load(sys.stdin):
     iid = it.get("id") or ""
     if not iid:
@@ -167,7 +226,24 @@ for it in json.load(sys.stdin):
     name = it.get("name") or "(未命名)"
     user = it.get("user") or ""
     display = name + " — " + user if user else name
-    print(display + "\0icon\x1fdialog-password\x1finfo\x1fentry:" + iid)
+    uris = it.get("uris") or []
+    if isinstance(uris, str):
+        uris = [uris]
+    meta_terms = []
+    meta_seen = set()
+    for u in uris:
+        if isinstance(u, dict):
+            u = u.get("uri")
+        if not isinstance(u, str) or not u.strip():
+            continue
+        for t in uri_terms(u):
+            if t not in meta_seen:
+                meta_seen.add(t)
+                meta_terms.append(t)
+    line = display + "\0icon\x1fdialog-password\x1finfo\x1fentry:" + iid
+    if meta_terms:
+        line += "\x1fmeta\x1f" + " ".join(meta_terms)
+    print(line)
 '
     fi
     row "锁定保险库" changes-prevent "lock"
