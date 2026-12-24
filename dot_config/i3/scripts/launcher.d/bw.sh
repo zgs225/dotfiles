@@ -77,11 +77,11 @@ bw_bg_flow() {
                     if [ -n "$base_url" ] && curl -fsS --max-time 5 "$base_url/api/config" >/dev/null 2>&1; then
                         out=$("$HOME/.local/bin/rbw-renew-login" </dev/null 2>&1); rrc=$?
                         if [ "$rrc" -eq 0 ]; then
-                            renewed=$(printf '%s\n' "$out" | sed -n 's/^RENEWED //p' | head -n 1)
+                            renewed=$(printf "%s\n" "$out" | sed -n "s/^RENEWED //p" | head -n 1)
                             notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "保险库已解锁，会话已续期至 ${renewed}" >/dev/null 2>&1 || true
                             ok=1
                         else
-                            msg=$(printf '%s\n' "$out" | awk 'NF { line = $0 } END { print line }')
+                            msg=$(printf "%s\n" "$out" | grep -v "^[[:space:]]*$" | tail -n 1)
                             [ -n "$msg" ] || msg="未知错误"
                             msg="${msg#续期失败：}"
                             notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "会话续期失败：${msg}" >/dev/null 2>&1 || true
@@ -117,11 +117,11 @@ bw_bg_flow() {
             renew)
                 out=$("$HOME/.local/bin/rbw-renew-login" </dev/null 2>&1); rrc=$?
                 if [ "$rrc" -eq 0 ]; then
-                    renewed=$(printf '%s\n' "$out" | sed -n 's/^RENEWED //p' | head -n 1)
+                    renewed=$(printf "%s\n" "$out" | sed -n "s/^RENEWED //p" | head -n 1)
                     notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "会话已续期至 ${renewed}" >/dev/null 2>&1 || true
                     ok=1
                 else
-                    msg=$(printf '%s\n' "$out" | awk 'NF { line = $0 } END { print line }')
+                    msg=$(printf "%s\n" "$out" | grep -v "^[[:space:]]*$" | tail -n 1)
                     [ -n "$msg" ] || msg="未知错误"
                     msg="${msg#续期失败：}"
                     notify-send -a Bitwarden -i "$app_icon" "Bitwarden" "会话续期失败：${msg}" >/dev/null 2>&1 || true
