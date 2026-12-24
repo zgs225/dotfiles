@@ -2,7 +2,7 @@
   "theme": "song-liquid-glass",
   "defaultProvider": "cliproxyapi",
   "defaultModel": "deepseek-flash",
-  "defaultThinkingLevel": "max",
+  "defaultThinkingLevel": "high",
   "hideThinkingBlock": false,
   "defaultProjectTrust": "always",
   "collapseChangelog": true,
