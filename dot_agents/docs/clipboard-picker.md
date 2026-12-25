@@ -161,6 +161,11 @@ ls -lt "${XDG_RUNTIME_DIR:-/tmp}/rofi-clipboard/"  # snapshot + 可选 preview-e
   squared: false` 且 `size` 使用几何 token，否则二次缩放模糊/letterbox。
 - `element` 不隐藏 `element-icon` 时，rofi 会给每一行小尺寸触发 preview-cmd，
   一次打开生成一整屏预览；必须 `element { children: [element-text]; }`。
+- greenclip 的 X11 读取遇到 INCR 增量传输会直接丢弃（`xclip` 在 payload
+  > 1,048,575 B 时触发），因此大图/大文本会静默缺失；改 `max_selection_size_bytes`
+  无效（0 已无限制，拦截发生在配置检查之前）。`~/.config/i3/scripts/screenshot.sh`
+  会在写剪贴板前对 >1 MB 的截图做 pngquant 压缩（80-100 → 70-95 → JPEG
+  q90/80/70），磁盘原图仍无损保留。
 - greenclip 忽略 `XDG_CONFIG_HOME`，测试隔离要设 `HOME`（见 skill verification）。
 - 真实桌面/剪贴板不要在探索阶段碰：用私有 Xvfb + 隔离 HOME/XDG + 临时 greenclip
   数据；详见 `.agents/skills/rofi-script-modi-dev/verification.md`。

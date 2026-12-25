@@ -20,7 +20,12 @@ timestamp=$(date +%Y%m%d-%H%M%S)
 tmp=$(mktemp -t screenshot.XXXXXX.png)
 work=""                 # freeze-overlay workspace (select/ocr only)
 pre=""                  # OCR preprocessing image
+clip_tmp=""            # compressed clipboard copy (large images only)
 overlay_pids=()
+
+# greenclip drops X11 selections sent via INCR (> 1,048,575 B), so keep the
+# clipboard copy under 1 MB while the saved original stays untouched.
+CLIP_MAX_BYTES=1000000
 
 cleanup() {
     local p
@@ -29,6 +34,7 @@ cleanup() {
     done
     [[ -n "$work" ]] && rm -rf "$work"
     [[ -n "$pre" ]] && rm -f "$pre"
+    [[ -n "$clip_tmp" ]] && rm -f "$clip_tmp"
     rm -f "$tmp"
 }
 trap cleanup EXIT
@@ -105,7 +111,33 @@ case "$mode" in
 esac
 
 cp "$tmp" "$dir/$timestamp.png"
-xclip -selection clipboard -t image/png < "$tmp"
+
+clip_src="$tmp"
+clip_mime="image/png"
+if (( $(stat -c%s "$tmp") > CLIP_MAX_BYTES )); then
+    clip_tmp=$(mktemp -t screenshot-clip.XXXXXX)
+
+    # pngquant exits 99 without writing when the quality floor cannot be met.
+    if pngquant --force --strip --quality=80-100 --output "$clip_tmp" "$tmp" 2>/dev/null \
+        && [[ -s "$clip_tmp" ]] && (( $(stat -c%s "$clip_tmp") <= CLIP_MAX_BYTES )); then
+        clip_src="$clip_tmp"
+    elif pngquant --force --strip --quality=70-95 --output "$clip_tmp" "$tmp" 2>/dev/null \
+        && [[ -s "$clip_tmp" ]] && (( $(stat -c%s "$clip_tmp") <= CLIP_MAX_BYTES )); then
+        clip_src="$clip_tmp"
+    else
+        # Last resort: full-resolution JPEG (greenclip also accepts image/jpeg).
+        for q in 90 80 70; do
+            if magick "$tmp" -strip -quality "$q" "jpeg:$clip_tmp" \
+                && [[ -s "$clip_tmp" ]] && (( $(stat -c%s "$clip_tmp") <= CLIP_MAX_BYTES )); then
+                clip_src="$clip_tmp"
+                clip_mime="image/jpeg"
+                break
+            fi
+        done
+    fi
+fi
+
+xclip -selection clipboard -t "$clip_mime" < "$clip_src"
 
 if [[ "$mode" == "ocr" ]]; then
     pre="$(mktemp -t screenshot.pre.XXXXXX.png)"
