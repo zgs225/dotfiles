@@ -50,3 +50,15 @@
   config:
     provider: cliproxyapi
     model: opencode/deepseek-v4.1-flash
+- insert:
+    - id: openmotion-workspace
+      name: /Users/yuez/Workspace/Misc/openmotion/integrations/dsh/dist/plugin/lib/index.js
+      config:
+        root: /Users/yuez/Workspace/Misc/openmotion
+        dataDirectory: /Users/yuez/.openmotion-dsh/data
+        node: /Users/yuez/.local/share/mise/installs/node/26.11.1/bin/node
+- insert:
+    - id: action-cards
+      name: "@deepseek-ai/dsh-action-cards"
+    - id: client-ui-action-cards
+      name: "@deepseek-ai/dsh-client-ui-action-cards"
