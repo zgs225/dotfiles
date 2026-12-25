@@ -1,0 +1,31 @@
+{
+  "defaultModelSelection": {
+    "instanceId": "pi",
+    "model": "cliproxyapi/deepseek-flash",
+    "options": [
+      {
+        "id": "thinking",
+        "value": "high"
+      }
+    ]
+  },
+  "projectSettingsFolded": true,
+  "idleCompaction": "onReturn",
+  "providerInstances": {
+    "pi": {
+      "driver": "pi",
+      "enabled": true,
+      "config": {
+        "binaryPath": "/Users/yuez/.pi/agent/bin/pi"
+      }
+    },
+    "claudeAgent": {
+      "driver": "claudeAgent",
+      "enabled": false
+    },
+    "codex": {
+      "driver": "codex",
+      "enabled": false
+    }
+  }
+}
