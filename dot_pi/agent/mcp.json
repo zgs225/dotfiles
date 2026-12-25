@@ -14,9 +14,11 @@
         "/home/yuez/Workspace/Misc/secgate-vpn-docker/control/secgate_mcp.py"
       ],
       "env": {
-        "SECGATE_CONTAINER": "secgate-gui"
+        "SECGATE_CONTAINER": "secgate-gui",
+        "SECGATE_SSH_HOST": "dsm",
+        "SECGATE_DOCKER": "/var/services/homes/yuez/bin/docker-sudo"
       },
-      "description": "SecGate VPN 控制：状态、link CRUD、连接/断开、2FA"
+      "description": "SecGate VPN 控制（DSM 192.168.2.183 上的 secgate-gui 容器，经 ssh dsm + sudo docker 访问）：状态、link CRUD、连接/断开、2FA"
     }
   }
 }
