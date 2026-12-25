@@ -2,7 +2,7 @@
   "lastChangelogVersion": "0.85.1",
   "theme": "song-liquid-glass",
   "defaultProvider": "cliproxyapi",
-  "defaultModel": "muse-ember-1.1",
+  "defaultModel": "deepseek-flash",
   "defaultThinkingLevel": "high",
   "hideThinkingBlock": false,
   "defaultProjectTrust": "always",
