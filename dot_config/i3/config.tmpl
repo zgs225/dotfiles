@@ -188,7 +188,7 @@ bindsym $mod+Shift+t exec --no-startup-id ~/.config/i3/scripts/trash
 # Autostart
 exec --no-startup-id ~/.config/i3/scripts/wallpaper.sh random
 exec_always --no-startup-id ~/.config/i3/scripts/natural-scroll
-{{- if and .useI3 (not .isVM) }}
+{{- if .useI3 }}
 exec --no-startup-id ~/.local/bin/picom-run
 {{- end }}
 exec_always --no-startup-id env PATH=$HOME/.local/share/mise/shims:$PATH displayctl apply auto

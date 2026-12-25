@@ -8,6 +8,11 @@
 #   state=off 或 gsettings enable-animations = false    -> picom-off.conf
 #   picom-off.conf 不存在时回退 picom.conf
 # 用法: picom-run [picom 参数...]（参数原样透传给 picom）
+# 软件渲染兜底: `picom --diagnostics` 报 Accelerated: 0（llvmpipe 等，
+# 常见于无 3D 加速的 VM，如 virtio-gpu 未开 virgl）时，glx 后端不重绘
+# 窗口内容（yshui/picom#1030：新窗口/切换工作区/关闭窗口画面不更新），
+# 自动追加 --backend xrender --blur-method none（dual_kawase 仅 GL）。
+# 硬件加速时（真机 / virtio-gl）保持配置的 glx 后端不变。
 set -uo pipefail
 
 STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/desktop-motion/mode"
@@ -37,4 +42,18 @@ if [ ! -f "$cfg" ]; then
     cfg=$ANIM_CONF
 fi
 
-exec picom --config "$cfg" "$@"
+# Software-renderer fallback: see header. Skip when the caller already
+# picked an explicit backend. Diagnostics failure = keep configured backend.
+extra_args=()
+case " $* " in
+    *" --backend "*) ;;
+    *)
+        if timeout 10 picom --config "$cfg" --diagnostics 2>/dev/null \
+            | grep -q '^\* Accelerated: 0'; then
+            echo "picom-run: software renderer detected, falling back to xrender backend" >&2
+            extra_args=(--backend xrender --blur-method none)
+        fi
+        ;;
+esac
+
+exec picom --config "$cfg" "${extra_args[@]}" "$@"

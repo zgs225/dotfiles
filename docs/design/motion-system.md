@@ -84,8 +84,13 @@ EWW
   边框 / 盒阴影等过渡，时长取 §2 token（fast 120ms / standard 160ms）；不承担窗口级动画
   （弹层 open 由 picom 提供）。禁用状态下取消除 `urgent-pulse` 外的所有 transition /
   animation。当前 EWW 不含动效开关 UI，开关通过 CLI `~/.local/bin/motion-mode`。
-- **i3**：`dot_config/i3/config.tmpl` 的 picom autostart 行改为调用
-  `~/.local/bin/picom-run`，保留 `useI3 && !isVM` 条件与 `--no-startup-id`。
+- **i3**：`dot_config/i3/config.tmpl` 的 picom autostart 行调用
+  `~/.local/bin/picom-run`（`useI3` 即启用，不再排除 VM）。无 3D 加速的 VM
+  （如 virtio-gpu 未开 virgl，`picom --diagnostics` 报 `Accelerated: 0`）
+  由 `picom-run` 自动回退 `--backend xrender --blur-method none`：glx 后端
+  在 llvmpipe 上不重绘窗口内容（yshui/picom#1030），xrender 可正常重绘、
+  仅失去 GL 专属的 dual_kawase blur。硬件加速（真机 / PVE `virtio-gl`）
+  时保持配置的 glx 后端。
 
 ---
 
@@ -137,6 +142,9 @@ EWW
 - 仅当 `gsettings get ...` 输出为 `false` 才视为禁用；gsettings 不可用或报错时按未禁用处理。
 - 选中的 `picom-off.conf` 不存在时回退到 `picom.conf`，保证配置缺失不会让合成器起不来。
 - 传入参数原样追加在 `--config "$cfg"` 之后。
+- 软件渲染回退：`picom --diagnostics` 报 `Accelerated: 0` 且调用方未显式指定
+  `--backend` 时，追加 `--backend xrender --blur-method none`（stderr 一行提示）；
+  诊断本身失败则保持配置后端，不因探测失败而起不来合成器。
 
 ---
 
