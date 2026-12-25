@@ -1,5 +1,6 @@
--- blink.cmp configuration, following the official NvChad v3.0 recipe
--- (nvchad.blink.config) adapted for v2.5, plus the pi.nvim source.
+-- blink.cmp configuration: local spec retained (the upstream
+-- nvchad.blink.lazyspec is an empty stub), menu from upstream nvchad.blink.
+-- Adapted for v2.5 core plus the pi.nvim source.
 
 -- base46's blink integration cache may not exist yet (e.g. first sync on a
 -- new machine before base46 has rebuilt). Rebuild once, else fall back to
@@ -44,6 +45,6 @@ return {
       auto_show_delay_ms = 200,
       window = { border = "single" },
     },
-    menu = require("configs.blink-menu").menu,
+    menu = require("nvchad.blink").menu,
   },
 }

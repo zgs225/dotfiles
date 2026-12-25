@@ -24,7 +24,7 @@ M.nvdash = {
     { txt = "  Themes", keys = button_prepend_leader "t h", cmd = "Telescope themes" },
     { txt = "  Mappings", keys = button_prepend_leader "c h", cmd = "NvCheatsheet" },
 
-    { txt = "─", hl = "NvDashLazy", no_gap = true, rep = true },
+    { txt = "─", hl = "NvDashFooter", no_gap = true, rep = true },
 
     {
       txt = function()
@@ -32,11 +32,11 @@ M.nvdash = {
         local ms = math.floor(stats.startuptime) .. " ms"
         return "  Loaded " .. stats.loaded .. "/" .. stats.count .. " plugins in " .. ms
       end,
-      hl = "NvDashLazy",
+      hl = "NvDashFooter",
       no_gap = true,
     },
 
-    { txt = "─", hl = "NvDashLazy", no_gap = true, rep = true },
+    { txt = "─", hl = "NvDashFooter", no_gap = true, rep = true },
   },
 }
 

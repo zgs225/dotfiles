@@ -1,7 +1,7 @@
 -- blink.cmp as the completion engine, replacing NvChad's nvim-cmp stack.
--- Follows the official NvChad v3.0 recipe (nvchad.blink.lazyspec, BETA)
--- adapted for v2.5. When upgrading to NvChad v3.0, replace this file with
--- { import = "nvchad.blink.lazyspec" }.
+-- Local spec retained: the upstream nvchad.blink.lazyspec is an empty stub
+-- (return {}), so do not import it; menu opts come from nvchad.blink.
+-- Adapted for the v2.5 core (base46/ui pinned to v3.0 separately).
 
 return {
   { "hrsh7th/nvim-cmp", enabled = false },
