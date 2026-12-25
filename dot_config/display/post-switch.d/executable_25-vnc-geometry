@@ -1,0 +1,33 @@
+#!/bin/sh
+# ---------------------------------------------------------------------------
+# VM-only: keep the x0vncserver :0 mirror in sync with the geometry displayctl
+# just applied.
+#
+# Why needed: on Virtual-1, TigerVNC 1.16 x0vncserver logs
+#   "RANDR extension not present - Will not be able to handle session resize"
+# and pins its framebuffer to the geometry present at start-up. displayctl runs
+# after i3 starts (while x0vncserver may already have grabbed the default
+# 1280x800 mode), so a mode change must restart the mirror or RDP clients get
+# a mismatched framebuffer.
+#
+# Only hosts with the x0vncserver user unit (the VM) act; on the workstation
+# `systemctl --user is-enabled` fails and the hook is a no-op. DPI-only
+# refreshes leave the mode empty/unchanged and do not disconnect RDP clients.
+# ---------------------------------------------------------------------------
+[ -n "$DISPLAYCTL_MODE" ] || exit 0
+command -v systemctl >/dev/null 2>&1 || exit 0
+systemctl --user is-enabled --quiet x0vncserver.service 2>/dev/null || exit 0
+
+state_dir="${XDG_RUNTIME_DIR:-/tmp}/displayctl"
+mkdir -p "$state_dir" 2>/dev/null || exit 0
+last_file="$state_dir/x0vnc-mode"
+last=''
+[ -r "$last_file" ] && last=$(cat "$last_file" 2>/dev/null)
+
+printf '%s\n' "$DISPLAYCTL_MODE" > "$last_file.tmp" 2>/dev/null \
+    && mv -f "$last_file.tmp" "$last_file" 2>/dev/null || true
+
+if [ "$last" != "$DISPLAYCTL_MODE" ]; then
+    systemctl --user restart x0vncserver.service >/dev/null 2>&1 || true
+fi
+exit 0

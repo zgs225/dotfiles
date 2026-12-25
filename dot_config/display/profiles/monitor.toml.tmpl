@@ -1,12 +1,21 @@
 {{ if .isVM }}
 default = true
 
+[match]
+# Virtual-1 reports a QEMU EDID (not an EDID-less virtual output), so auto
+# selection only picks this profile when the fingerprint matches.
+id = "18ec9dad54926c52"
+ids = ["2107108a3f7049d4"]
+outputs = ["Virtual-1:acaab049"]
+
 [output]
 name = "Virtual-1"
-mode = "current"
+mode = "1920x1200"
 
 [dpi]
-tiers = true
+# 1.25x: 1920x1200 -> 1536x960 logical; light for virgl+VNC/RDP, close to
+# the 1463x914 logical a 2560x1600@168 panel gives.
+value = 120
 {{ else }}
 default = true
 
