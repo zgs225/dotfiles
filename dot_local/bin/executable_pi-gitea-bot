@@ -1,4 +1,26 @@
 #!/bin/sh
 # Launch pi with the agent-only Gitea pi-bot identity.
+# Resolve the real pi cross-platform: Linux ships /usr/bin/pi, macOS uses
+# the managed installer (~/.pi/agent/bin/pi). Never resolve to this wrapper
+# or ~/.local/bin/pi (that would recurse).
 set -eu
-exec "$HOME/.local/bin/agent-git-exec" /usr/bin/pi "$@"
+
+pi_bin=""
+for cand in "$HOME/.pi/agent/bin/pi" /usr/bin/pi "$HOME/.bin/pi"; do
+    if [ -x "$cand" ]; then
+        pi_bin="$cand"
+        break
+    fi
+done
+if [ -z "$pi_bin" ]; then
+    found=$(command -v pi 2>/dev/null || true)
+    case "$found" in
+        ""|"$HOME/.local/bin/pi"|"$HOME/.local/bin/pi-gitea-bot") ;;
+        *) pi_bin="$found" ;;
+    esac
+fi
+if [ -z "$pi_bin" ] || [ ! -x "$pi_bin" ]; then
+    echo "pi-gitea-bot: real pi executable not found (looked in ~/.pi/agent/bin/pi, /usr/bin/pi, ~/.bin/pi, PATH)" >&2
+    exit 1
+fi
+exec "$HOME/.local/bin/agent-git-exec" "$pi_bin" "$@"

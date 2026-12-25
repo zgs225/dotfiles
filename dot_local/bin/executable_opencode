@@ -1,4 +1,25 @@
 #!/bin/sh
 # Launch opencode with the agent-only Gitea pi-bot identity.
+# Resolve the real opencode cross-platform: Linux ships /usr/bin/opencode,
+# macOS uses Homebrew. Never resolve to this wrapper (that would recurse).
 set -eu
-exec "$HOME/.local/bin/agent-git-exec" /usr/bin/opencode "$@"
+
+oc_bin=""
+for cand in /usr/bin/opencode /opt/homebrew/bin/opencode "$HOME/.opencode/bin/opencode"; do
+    if [ -x "$cand" ]; then
+        oc_bin="$cand"
+        break
+    fi
+done
+if [ -z "$oc_bin" ]; then
+    found=$(command -v opencode 2>/dev/null || true)
+    case "$found" in
+        ""|"$HOME/.local/bin/opencode") ;;
+        *) oc_bin="$found" ;;
+    esac
+fi
+if [ -z "$oc_bin" ] || [ ! -x "$oc_bin" ]; then
+    echo "opencode: real opencode executable not found (looked in /usr/bin/opencode, /opt/homebrew/bin/opencode, ~/.opencode/bin/opencode, PATH)" >&2
+    exit 1
+fi
+exec "$HOME/.local/bin/agent-git-exec" "$oc_bin" "$@"
