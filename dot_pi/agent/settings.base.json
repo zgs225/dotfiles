@@ -35,5 +35,13 @@
   "packages": [
     "npm:pi-web-access",
     "npm:@router-for-me/pi-cliproxyapi-provider"
-  ]
+  ],
+  "compaction": {
+    "modelOverrides": {
+      "cliproxyapi/deepseek-flash": {
+        "reserveTokens": 250000,
+        "keepRecentTokens": 40000
+      }
+    }
+  }
 }
