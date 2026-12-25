@@ -21,7 +21,12 @@ skills-lock.json
 .pi/agent/git/
 .pi/agent/extensions/
 .pi/agent/sessions/
-.pi/agent/npm/
+# agent/npm 的 package.json + package-lock.json 纳入 chezmoi 管理（见
+# dot_pi/agent/npm/）：cliproxyapi 扩展隐式依赖 @earendil-works/pi-ai 的
+# dist/api/openai-codex-responses.js，未声明的依赖不在此会跨机漂移；
+# node_modules 仍为本机下载产物，由 run_onchange pi-npm 脚本 npm ci 重建。
+.pi/agent/npm/node_modules/
+.pi/agent/npm/*.bak*
 .pi/agent/tmp/
 .pi/agent/models-store.json
 .pi/agent/trust.json

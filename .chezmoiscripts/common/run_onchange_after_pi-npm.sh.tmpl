@@ -1,0 +1,21 @@
+#!/bin/sh
+# pi 扩展依赖（~/.pi/agent/npm/package.json + package-lock.json）变更时重建 node_modules。
+# package.json hash: {{ include "dot_pi/agent/npm/package.json" | sha256sum }}
+# package-lock.json hash: {{ include "dot_pi/agent/npm/package-lock.json" | sha256sum }}
+#
+# 背景：@router-for-me/pi-cliproxyapi-provider 只把 @earendil-works/pi-ai 声明为
+# peerDependency，运行时却要读它 dist/api/openai-codex-responses.js 做源码补丁。
+# package.json/lock 纳入 chezmoi 后，apply 落盘只更新清单，必须 npm ci 把
+# node_modules 同步到 lock，否则新依赖（如 pi-ai）不会出现在磁盘上。
+set -e
+
+dir="$HOME/.pi/agent/npm"
+[ -f "$dir/package.json" ] && [ -f "$dir/package-lock.json" ] || exit 0
+
+if ! command -v npm >/dev/null 2>&1; then
+	echo "pi-npm: npm 未安装，跳过 ${dir} 的 npm ci（装好 node/npm 后运行 chezmoi apply 重试）" >&2
+	exit 0
+fi
+
+cd "$dir"
+npm ci --no-audit --no-fund

@@ -1,0 +1,9 @@
+{
+  "name": "pi-extensions",
+  "private": true,
+  "dependencies": {
+    "@earendil-works/pi-ai": "^0.85.1",
+    "@router-for-me/pi-cliproxyapi-provider": "^1.5.3",
+    "pi-web-access": "^0.49.0"
+  }
+}
