@@ -7,6 +7,11 @@
 # peerDependency，运行时却要读它 dist/api/openai-codex-responses.js 做源码补丁。
 # package.json/lock 纳入 chezmoi 后，apply 落盘只更新清单，必须 npm ci 把
 # node_modules 同步到 lock，否则新依赖（如 pi-ai）不会出现在磁盘上。
+#
+# 必须带 --legacy-peer-deps：两个扩展的 peer 还要求 @earendil-works/pi-coding-agent
+# （宿主二进制 /usr/lib/pi/pi 自带，并非 agent/npm 的安装物）。默认严格 peer 解析的
+# npm ci 会因 lock 里没有 pi-coding-agent 而报 EUSAGE；pi 自己安装扩展时用的也是
+# --legacy-peer-deps（strings /usr/lib/pi/pi 可见该选项在 npm 调用路径上）。
 set -e
 
 dir="$HOME/.pi/agent/npm"
@@ -18,4 +23,4 @@ if ! command -v npm >/dev/null 2>&1; then
 fi
 
 cd "$dir"
-npm ci --no-audit --no-fund
+npm ci --legacy-peer-deps --no-audit --no-fund
