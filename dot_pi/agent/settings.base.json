@@ -22,7 +22,20 @@
   "enabledModels": [
     "cliproxyapi/*",
     "cliproxyapi/official/*",
-    "cliproxyapi/opencode/*"
+    "cliproxyapi/opencode/*",
+    "deepseek/deepseek-flash",
+    "deepseek/deepseek-v4-pro",
+    "commandcode/deepseek/deepseek-v4.1-flash",
+    "commandcode/z-ai/glm-5.3-flash",
+    "commandcode/meta/muse-ember-1.1",
+    "opencode-go/deepseek-v4.1-flash",
+    "opencode-go/glm-5.3",
+    "opencode-go/glm-5.3-flash",
+    "opencode-go/muse-ember-1.1",
+    "opencode-go/mimo-v2.6-flash",
+    "siliconflow/deepseek-ai/deepseek-v3.2",
+    "openkodo/deepseek-v4.1-flash-1214",
+    "openkodo/muse-ember-1.1"
   ],
   "retry": {
     "enabled": true,

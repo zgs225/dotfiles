@@ -1,6 +1,10 @@
 {
+  "$schema": "https://pi.dev/schemas/models.schema.json",
   "providers": {
     "deepseek": {
+      "headers": {
+        "User-Agent": "cli-proxy-openai-compat"
+      },
       "modelOverrides": {
         "deepseek-v4-flash": {
           "maxTokens": 131072
@@ -11,6 +15,10 @@
       }
     },
     "opencode-go": {
+      "headers": {
+        "User-Agent": "cli-proxy-openai-compat",
+        "x-opencode-session": "pi-direct-opencode"
+      },
       "modelOverrides": {
         "deepseek-v4-flash": {
           "maxTokens": 131072
@@ -21,8 +29,8 @@
       },
       "models": [
         {
-          "id": "glm-5.3-flash",
-          "name": "GLM-5.3-Flash",
+          "id": "deepseek-v4.1-flash",
+          "name": "DeepSeek V4.1 Flash",
           "api": "openai-completions",
           "baseUrl": "https://opencode.ai/zen/go/v1",
           "reasoning": true,
@@ -33,9 +41,44 @@
           "contextWindow": 1000000,
           "maxTokens": 131072,
           "cost": {
-            "input": 1.4,
-            "output": 4.4,
-            "cacheRead": 0.26,
+            "input": 0.15,
+            "output": 0.6,
+            "cacheRead": 0.003,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true,
+            "thinkingFormat": "deepseek"
+          },
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": null,
+            "medium": null,
+            "high": "high",
+            "xhigh": null,
+            "max": "max"
+          }
+        },
+        {
+          "id": "muse-ember-1.1",
+          "name": "Muse Ember 1.1",
+          "api": "openai-completions",
+          "baseUrl": "https://opencode.ai/zen/go/v1",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 131072,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
             "cacheWrite": 0
           },
           "compat": {
@@ -47,10 +90,43 @@
             "off": null,
             "minimal": null,
             "low": "low",
-            "medium": null,
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "max"
+          }
+        },
+        {
+          "id": "mimo-v2.6-flash",
+          "name": "MiMo V2.6 Flash",
+          "api": "openai-completions",
+          "baseUrl": "https://opencode.ai/zen/go/v1",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 131072,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "maxTokensField": "max_tokens"
+          },
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": "medium",
             "high": "high",
             "xhigh": null,
-            "max": "max"
+            "max": null
           }
         }
       ]
@@ -93,6 +169,9 @@
     "commandcode": {
       "baseUrl": "https://api.commandcode.ai/provider/v1",
       "api": "openai-completions",
+      "headers": {
+        "User-Agent": "cli-proxy-openai-compat"
+      },
       "compat": {
         "supportsStore": false,
         "supportsDeveloperRole": false,
@@ -652,6 +731,32 @@
             "cacheWrite": 0.0
           },
           "reasoning": true
+        },
+        {
+          "id": "meta/muse-ember-1.1",
+          "name": "Muse Ember 1.1",
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 131072,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "max"
+          }
         },
         {
           "id": "MiniMaxAI/MiniMax-M2.5",
@@ -1214,6 +1319,117 @@
             "medium": null,
             "high": "high",
             "xhigh": null,
+            "max": "max"
+          }
+        }
+      ]
+    },
+    "siliconflow": {
+      "name": "SiliconFlow",
+      "baseUrl": "https://api.siliconflow.cn/v1",
+      "api": "openai-completions",
+      "headers": {
+        "User-Agent": "cli-proxy-openai-compat"
+      },
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "maxTokensField": "max_tokens"
+      },
+      "models": [
+        {
+          "id": "deepseek-ai/deepseek-v3.2",
+          "name": "DeepSeek V3.2",
+          "input": [
+            "text"
+          ],
+          "contextWindow": 131072,
+          "maxTokens": 16384,
+          "cost": {
+            "input": 0.29843,
+            "output": 0.447645,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": null,
+            "max": "max"
+          }
+        }
+      ]
+    },
+    "openkodo": {
+      "name": "OpenKodo",
+      "baseUrl": "https://api.openkodo.ai/v1",
+      "api": "openai-completions",
+      "headers": {
+        "User-Agent": "cli-proxy-openai-compat"
+      },
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "maxTokensField": "max_tokens"
+      },
+      "models": [
+        {
+          "id": "deepseek-v4.1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 1000000,
+          "maxTokens": 131072,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "reasoning": true,
+          "compat": {
+            "requiresReasoningContentOnAssistantMessages": true,
+            "thinkingFormat": "deepseek"
+          },
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": null,
+            "medium": null,
+            "high": "high",
+            "xhigh": null,
+            "max": "max"
+          }
+        },
+        {
+          "id": "muse-ember-1.1",
+          "name": "Muse Ember 1.1",
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 131072,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
             "max": "max"
           }
         }
