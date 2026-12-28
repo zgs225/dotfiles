@@ -39,6 +39,7 @@ local HOST_OS = {
    ['pve-253'] = 'debian',
    ['pi-hole'] = 'debian',
    ['192.168.3.3'] = 'arch', -- EndeavourOS
+   ['eos-vm'] = 'arch', -- EndeavourOS VM 30003 on pve, 192.168.3.3
    ['192.168.3.250'] = 'centos', -- CentOS Linux 7 (Core), OpenSSH 7.4
    -- cloud boxes
    jp1 = 'ubuntu', -- Lightsail
