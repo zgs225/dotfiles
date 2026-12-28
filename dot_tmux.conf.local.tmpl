@@ -447,6 +447,7 @@ set -g extended-keys-format csi-u
 # let apps behind tmux use the outer terminal's graphics protocol via DCS
 # passthrough (yazi image previews in WezTerm use the kitty protocol)
 set -g allow-passthrough on
+set -s set-clipboard on
 
 # sysmon daemon (Scheme A) -- owns @sysmon AND the battery options, so the
 # status line needs no `#()` shell scripts at all. Those caused a redraw feedback
