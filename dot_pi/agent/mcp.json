@@ -19,6 +19,14 @@
         "SECGATE_DOCKER": "/var/services/homes/yuez/bin/docker-sudo"
       },
       "description": "SecGate VPN 控制（DSM 192.168.2.183 上的 secgate-gui 容器，经 ssh dsm + sudo docker 访问）：状态、link CRUD、连接/断开、2FA"
+    },
+    "responsively": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@responsively/mcp"
+      ],
+      "description": "Responsively App 响应式测试：多设备预览导航、截图、阅读页面与交互"
     }
   }
 }
