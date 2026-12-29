@@ -41,7 +41,7 @@ deliberately left unshaped (user decision):
   Spike behaviour is dominated by cellular-side capacity dips, not by the router.
 - Raising `sqm.wan.download` above 0 re-enables ingress shaping (creates `ifb4eth0`).
 - Tuning: change `sqm.wan.download`/`upload`, `uci commit sqm`, `/etc/init.d/sqm restart`.
-- Config backups: `/root/sqm.bak.*`, `/root/firewall.bak.*`.
+- Config backups: `~/sqm.bak.*`, `~/firewall.bak.*`.
 
 > **CPU note**: all traffic (LAN + router) goes through the OpenClash TUN, so ~30 Mbit costs
 > roughly 50 % of each of the 4 A55 cores. A single TCP stream tops out around 35 Mbit because

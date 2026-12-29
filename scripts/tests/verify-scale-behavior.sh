@@ -169,9 +169,10 @@ run_wrapper() { # run_wrapper <wrapper-path> <dpi>  -> what the stub app receive
   mkdir -p "$home/.local/bin" "$home/.local/lib"
   cp "$REPO/dot_local/lib/scale-gtk.sh" "$home/.local/lib/scale-gtk.sh"
   dst="$home/.local/bin/$(basename "$w")"
+  dingtalk_dir="/opt/dingtalk/release"  # abs-path-allow: matches DingTalk wrapper install dir in dot_local/bin/executable_dingtalk
   sed -E -e "s#/usr/bin/[A-Za-z0-9._-]+#$TMP/stub-app#g" \
          -e "s#\./com\.alibabainc\.dingtalk#$TMP/stub-app#g" \
-         -e "s#^cd /opt/dingtalk/release \|\| exit 1#true#" "$w" >"$dst"
+         -e "s#^cd ${dingtalk_dir} \|\| exit 1#true#" "$w" >"$dst"
   chmod +x "$dst"
   out="$(HOME="$home" XDG_STATE_HOME="$home/.local/state" sh "$dst" 2>"$TMP/w.err")"
   if [ -z "$out" ]; then

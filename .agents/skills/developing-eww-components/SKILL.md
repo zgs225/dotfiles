@@ -206,8 +206,8 @@ LC_ALL=C grep -Pn '[^\x00-\x7F]' ~/.config/eww/styles/*.scss   # 无输出
 # 2. 注释剥离后括号平衡 + 无断裂注释残片（'*/' 提前闭合后,下半段
 #    注释变成规则外的 '* text' 裸行——误报为零的特征签名)
 python3 - <<'EOF'
-import re, glob
-for f in glob.glob('/home/yuez/.config/eww/styles/*.scss') + ['/home/yuez/.config/eww/eww.scss']:
+import os, re, glob
+for f in glob.glob(os.path.expanduser('~/.config/eww/styles/*.scss')) + [os.path.expanduser('~/.config/eww/eww.scss')]:
     s = re.sub(r'/\*.*?\*/', '', open(f).read(), flags=re.S)
     assert s.count('{') == s.count('}'), f'{f}: brace mismatch'
     stray = [l.strip() for l in s.splitlines()

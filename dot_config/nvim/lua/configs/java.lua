@@ -31,6 +31,17 @@ require("java").setup {
   },
 }
 
+local function resolve_java_home()
+  if vim.fn.has("mac") == 1 then
+    local mac_home = vim.fn.trim(vim.fn.system({ "/usr/libexec/java_home", "-v", "21" }))
+    if mac_home ~= "" and vim.fn.isdirectory(mac_home) == 1 then
+      return mac_home
+    end
+  end
+  local candidates = vim.fn.glob("/usr/lib/jvm/*21*", false, true)
+  return candidates[1] or ""
+end
+
 local on_attach = require("nvchad.configs.lspconfig").on_attach
 local on_init = require("nvchad.configs.lspconfig").on_init
 local capabilities = require("nvchad.configs.lspconfig").capabilities
@@ -55,7 +66,7 @@ require("nvim.lsp").config("jdtls", {
       runtimes = {
         {
           name = "OpenJDK-21",
-          path = "/opt/homebrew/Cellar/openjdk@21/21.0.7/libexec/openjdk.jdk/Contents/Home",
+          path = resolve_java_home(),
           default = true,
         },
       },

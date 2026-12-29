@@ -1168,14 +1168,14 @@ value = 192
 - [ ] **Step 2: Create post-switch.d directory placeholder**
 
 ```bash
-mkdir -p /home/yuez/workspace/dotfiles/dot_config/display/post-switch.d
-touch /home/yuez/workspace/dotfiles/dot_config/display/post-switch.d/.gitkeep
+mkdir -p ~/workspace/dotfiles/dot_config/display/post-switch.d
+touch ~/workspace/dotfiles/dot_config/display/post-switch.d/.gitkeep
 ```
 
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /home/yuez/workspace/dotfiles && git add dot_config/display/ && git commit -m "feat: display profile TOMLs and post-switch.d directory"
+cd ~/workspace/dotfiles && git add dot_config/display/ && git commit -m "feat: display profile TOMLs and post-switch.d directory"
 ```
 
 ---
@@ -1220,7 +1220,7 @@ exec i3
 - [ ] **Step 4: Commit**
 
 ```bash
-cd /home/yuez/workspace/dotfiles && git add dot_config/i3/config.tmpl dot_config/polybar/executable_launch.sh dot_xinitrc && git commit -m "feat: integrate displayctl into i3, polybar, xinitrc"
+cd ~/workspace/dotfiles && git add dot_config/i3/config.tmpl dot_config/polybar/executable_launch.sh dot_xinitrc && git commit -m "feat: integrate displayctl into i3, polybar, xinitrc"
 ```
 
 ---
@@ -1237,14 +1237,14 @@ cd /home/yuez/workspace/dotfiles && git add dot_config/i3/config.tmpl dot_config
 - [ ] **Step 1: Remove old scripts**
 
 ```bash
-cd /home/yuez/workspace/dotfiles
+cd ~/workspace/dotfiles
 git rm dot_bin/executable_set-dpi.sh dot_bin/executable_dpi-mode
 ```
 
 - [ ] **Step 2: Commit**
 
 ```bash
-cd /home/yuez/workspace/dotfiles && git commit -m "chore: remove set-dpi.sh and dpi-mode, replaced by displayctl"
+cd ~/workspace/dotfiles && git commit -m "chore: remove set-dpi.sh and dpi-mode, replaced by displayctl"
 ```
 
 ---

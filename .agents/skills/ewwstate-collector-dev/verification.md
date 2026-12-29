@@ -49,7 +49,7 @@ print(asyncio.run(<C>(StateStore('/tmp/_eq')).collect()))"
 ## Step 4: apply + reload
 
 ```bash
-cd /home/yuez/.local/share/chezmoi
+cd "$(chezmoi source-path)"
 find dot_config/eww/ewwstate -name __pycache__ -exec rm -rf {} + 2>/dev/null
 chezmoi apply --force ~/.config/eww          # 只 apply eww 子树！
 i3-msg exec ~/.config/eww/scripts/launch.sh  # 绝不直接跑 launch.sh

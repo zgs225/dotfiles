@@ -120,7 +120,7 @@ wintypes:
 
 - [ ] **Step 2: Validate config syntax**
 
-Run: `picom --config /home/yuez/.local/share/chezmoi/dot_config/picom/picom.conf --benchmark 2>&1 | head -5`
+Run: `picom --config ~/.local/share/chezmoi/dot_config/picom/picom.conf --benchmark 2>&1 | head -5`
 Expected: No parse errors. Picom may fail to start (no display in this session) but should not report config syntax errors.
 
 - [ ] **Step 3: Commit**

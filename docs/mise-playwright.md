@@ -89,13 +89,13 @@ pnpm store 预热后重试即可（第二次 605ms）。
 
 ```bash
 $ which playwright
-/home/yuez/.local/share/mise/shims/playwright
+~/.local/share/mise/shims/playwright
 $ playwright --version
 Version 1.63.0
 $ playwright install --dry-run | grep "Install location"
-  Install location:    /home/yuez/.cache/ms-playwright/chromium-1243
-  Install location:    /home/yuez/.cache/ms-playwright/firefox-1543
-  Install location:    /home/yuez/.cache/ms-playwright/webkit-2359
+  Install location:    ~/.cache/ms-playwright/chromium-1243
+  Install location:    ~/.cache/ms-playwright/firefox-1543
+  Install location:    ~/.cache/ms-playwright/webkit-2359
 ```
 
 ## 相关

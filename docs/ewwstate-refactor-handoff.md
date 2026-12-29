@@ -20,7 +20,7 @@ eww close bluetooth-popup 2>/dev/null   # 上个窗口验证 U9 时手动开过
 **重载循环（铁律，顺序不可颠倒）**：
 
 ```bash
-cd /home/yuez/.local/share/chezmoi
+cd ~/.local/share/chezmoi
 chezmoi apply --force ~/.config/eww          # 只 apply eww 子树！见踩坑 #12
 i3-msg exec ~/.config/eww/scripts/launch.sh  # 绝不直接跑 launch.sh（会挂住 agent shell）
 ```
@@ -194,11 +194,11 @@ tail -f /tmp/ewwstated.log                         # 采集日志（看 starting
 python3 ~/.config/eww/ewwstate/main.py daemon      # 前台跑看 stderr（调试用）
 
 # 对等校验模板（离线，apply 前）
-cd /home/yuez/.local/share/chezmoi/dot_config/eww/ewwstate
+cd ~/.local/share/chezmoi/dot_config/eww/ewwstate
 python3 -c "import sys,asyncio,json; sys.path.insert(0,'.'); from collectors.<X> import <C>; from store import StateStore; print(asyncio.run(<C>(StateStore('/tmp/_eq')).collect()))"
 
 # 重载
-cd /home/yuez/.local/share/chezmoi
+cd ~/.local/share/chezmoi
 find dot_config/eww/ewwstate -name __pycache__ -exec rm -rf {} + 2>/dev/null
 chezmoi apply --force ~/.config/eww
 i3-msg exec ~/.config/eww/scripts/launch.sh
@@ -211,7 +211,7 @@ maim /tmp/eww-screenshots/<tag>-$(date +%H%M%S).png
 ls -t /tmp/eww-screenshots/<tag>-*.png | grep -v small | head -1 | xargs -I{} convert {} -resize 1280x -strip /tmp/eww-screenshots/<tag>-small.png
 
 # 全树 grep 决定删留
-grep -rn "<脚本名>.sh" /home/yuez/.local/share/chezmoi/dot_config/eww
+grep -rn "<脚本名>.sh" ~/.local/share/chezmoi/dot_config/eww
 ```
 
 ---

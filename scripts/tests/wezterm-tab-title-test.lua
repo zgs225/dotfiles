@@ -45,7 +45,7 @@ check('ssh -i key u@host', d({ 'ssh', '-i', '/k/id_rsa', 'yuez@dsm' }, '/usr/bin
 check('ssh host + remote cmd (first positional)', d({ 'ssh', 'dsm', 'uname -a' }, '/usr/bin/ssh'), 'dsm/synology')
 check('ssh -- host', d({ 'ssh', '--', 'router' }, '/usr/bin/ssh'), 'router/openwrt')
 check('ssh -p22 host (attached value)', d({ 'ssh', '-p22', 'router' }, '/usr/bin/ssh'), 'router/openwrt')
-check('mosh --ssh=... host', d({ 'mosh', '--ssh=ssh -p 2222', 'dsm' }, '/opt/homebrew/bin/mosh'), 'dsm/synology')
+check('mosh --ssh=... host', d({ 'mosh', '--ssh=ssh -p 2222', 'dsm' }, '/usr/local/bin/mosh'), 'dsm/synology')
 check('autossh -M 0 router', d({ 'autossh', '-M', '0', 'router' }, '/usr/bin/autossh'), 'router/openwrt')
 check('ssh unknown host -> fallback', d({ 'ssh', 'sh-prod3' }, '/usr/bin/ssh'), 'sh-prod3/fallback')
 check('ssh k3sagent04-2 -> debian', d({ 'ssh', 'k3sagent04-2' }, '/usr/bin/ssh'), 'k3sagent04-2/debian')

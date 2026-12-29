@@ -1,0 +1,88 @@
+{
+  "entries": [
+    {
+      "file": "docs/design/2026-12-08-hidpi-scale-system.md",
+      "match": "/opt/qqmusic",
+      "platform": "linux",
+      "reason": "Linux app install path documented in the HiDPI scale matrix"
+    },
+    {
+      "file": "docs/superpowers/plans/2026-12-08-hidpi-scale-implementation.md",
+      "match": "/opt/qqmusic",
+      "platform": "linux",
+      "reason": "Linux app install path recorded in the historical HiDPI implementation plan"
+    },
+    {
+      "file": "docs/superpowers/plans/2026-12-08-hidpi-scale-implementation.md",
+      "match": "/opt/wechat",
+      "platform": "linux",
+      "reason": "Linux app install path recorded in the historical HiDPI implementation plan"
+    },
+    {
+      "file": "dot_config/wezterm/config/launch.lua",
+      "match": "/opt/homebrew/bin/",
+      "platform": "darwin",
+      "reason": "Homebrew prefix made explicit because GUI-launched wezterm may not inherit the shell PATH"
+    },
+    {
+      "file": "dot_config/wezterm/config/launch.lua",
+      "match": "C:\\\\Users\\\\kevin\\\\scoop\\\\apps\\\\git\\\\current\\\\bin\\\\bash.exe",
+      "platform": "windows",
+      "reason": "upstream sample Git Bash path for the Windows launch menu (not a managed device path)"
+    },
+    {
+      "file": "dot_local/bin/executable_dingtalk",
+      "match": "/opt/dingtalk/release",
+      "platform": "linux",
+      "reason": "DingTalk AppImage install location on Linux"
+    },
+    {
+      "file": "dot_local/bin/executable_opencode",
+      "match": "/opt/homebrew/bin/opencode",
+      "platform": "darwin",
+      "reason": "Homebrew candidate path for resolving the real opencode binary"
+    },
+    {
+      "file": "dot_local/bin/executable_voice-dictate-llm",
+      "match": "/opt/homebrew/bin",
+      "platform": "darwin",
+      "reason": "Homebrew candidate prefix when probing for real LLM CLI binaries"
+    },
+    {
+      "file": "dot_local/bin/executable_wechat2",
+      "match": "/opt/wechat/wechat",
+      "platform": "linux",
+      "reason": "WeChat AppImage install location on Linux"
+    },
+    {
+      "file": "dot_pi/agent/modify_mcp.json.tmpl",
+      "match": "/opt/responsively",
+      "platform": "linux",
+      "reason": "Responsively App install dir probed for its bundled MCP bridge"
+    },
+    {
+      "file": "dot_zsh/configs/15-path.zsh",
+      "match": "/opt/protoc",
+      "platform": "linux",
+      "reason": "custom protoc toolchain install dir guarded by a directory check"
+    },
+    {
+      "file": "dot_zsh/configs/40-homebrew.zsh",
+      "match": "/home/linuxbrew/.linuxbrew",
+      "platform": "linux",
+      "reason": "standard Linuxbrew prefix guarded by a file check"
+    },
+    {
+      "file": "dot_zsh/configs/40-homebrew.zsh",
+      "match": "/opt/homebrew/bin/brew",
+      "platform": "darwin",
+      "reason": "standard macOS Homebrew prefix guarded by a file check"
+    },
+    {
+      "file": "dot_zsh/configs/45-go.zsh",
+      "match": "/opt/go",
+      "platform": "linux",
+      "reason": "Go toolchain install dir guarded by a directory check"
+    }
+  ]
+}

@@ -33,6 +33,7 @@ import re
 
 from framework import PollCollector, collector
 from util import run, shell, sysfs_glob
+from pathlib import Path
 
 _ICON_MAP = {
     "audio-headphones": "󰋋", "audio-headset": "󰋎", "audio-card": "󰓃",
@@ -177,4 +178,4 @@ class Bluetooth(PollCollector):
         }
 
 
-_SCRIPTS = "/home/yuez/.config/eww/scripts"
+_SCRIPTS = str(Path.home() / ".config/eww/scripts")

@@ -13,6 +13,11 @@ docs/
 cursor/
 scripts/
 skills-lock.json
+# harness & repo tooling: tracked in git, never lands in $HOME
+harness.config.json
+package.json
+package-lock.json
+runs/
 
 # pi: downloaded extension code & runtime state
 # settings.base.json 是 settings.json 的声明式底座，只供

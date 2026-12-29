@@ -1,0 +1,37 @@
+{
+  "base": "origin/master",
+  "areas": [
+    {
+      "id": "docs",
+      "match": ["docs/**", "**/*.md", ".agents/**", "README*.md", "AGENTS.md"],
+      "evidence": ["abs-paths", "abs-paths-test"]
+    },
+    {
+      "id": "managed",
+      "match": ["dot_*/**", "dot_*", ".chezmoiscripts/**"],
+      "evidence": ["abs-paths", "abs-paths-test"]
+    },
+    {
+      "id": "harness",
+      "match": ["scripts/**", "harness.config.json", "package.json"],
+      "evidence": ["abs-paths", "abs-paths-test"]
+    }
+  ],
+  "steps": [
+    {
+      "id": "abs-paths",
+      "stage": "static",
+      "command": "node scripts/tests/lint-abs-paths.mjs",
+      "script": "lint:abs-paths",
+      "always": true,
+      "timeoutMs": 120000
+    },
+    {
+      "id": "abs-paths-test",
+      "stage": "static",
+      "command": "node scripts/tests/test-lint-abs-paths.mjs",
+      "script": "test:abs-paths",
+      "timeoutMs": 180000
+    }
+  ]
+}

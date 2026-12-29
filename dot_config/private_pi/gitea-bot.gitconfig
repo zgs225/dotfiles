@@ -10,4 +10,4 @@
 
 [credential "https://git.yuez.me"]
     helper =
-    helper = !/home/yuez/.local/bin/gitea-bot-credential
+    helper = !$HOME/.local/bin/gitea-bot-credential

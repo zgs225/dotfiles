@@ -8,3 +8,4 @@ dot_zshrc.local
 .superpowers/
 .opencode/
 __pycache__/
+runs/

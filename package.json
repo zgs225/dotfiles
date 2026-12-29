@@ -1,0 +1,11 @@
+{
+  "name": "dotfiles",
+  "private": true,
+  "type": "module",
+  "description": "chezmoi-managed dotfiles with a minimal verification harness",
+  "scripts": {
+    "lint:abs-paths": "node scripts/tests/lint-abs-paths.mjs",
+    "test:abs-paths": "node scripts/tests/test-lint-abs-paths.mjs",
+    "verify": "node scripts/verify.mjs"
+  }
+}

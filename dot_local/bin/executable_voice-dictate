@@ -63,7 +63,7 @@
 #   empty +1.5s、cancelled/idle 立即隐藏。
 set -uo pipefail
 
-HOME_DIR="${HOME:-/home/yuez}"
+HOME_DIR="${HOME:?HOME must be set}"
 BASE="$HOME_DIR/.local/share/voice-dictate"
 BIN="${VD_BIN:-$BASE/transcribe.cpp/build/bin/transcribe-cli}"
 MODEL="${VD_MODEL:-$BASE/models/cohere-transcribe-2.0-nano-Q5_K_M.gguf}"

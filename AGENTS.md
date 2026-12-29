@@ -31,6 +31,7 @@ Boundary rules:
 - chezmoi never installs **system** packages or enables **system** services. User-level actions are fine (e.g. `mise install` for tool versions, `systemctl --user enable` for user timers/services via `.chezmoiscripts/`).
 - k3s-admin is GitOps: push to git → ArgoCD syncs. Do not `kubectl apply` manually.
 - **Home-directory config edits**: before modifying ANY config file under `~`, check `chezmoi managed <path>` first. If chezmoi-managed, edit via the dotfiles workflow (edit live file, then `chezmoi re-add` to sync the source — never leave drift, or edit the source directly). If NOT chezmoi-managed, ask the user for permission before editing.
+- **No absolute paths**: tracked source files (scripts, configs, docs) must not hardcode absolute paths; use `~/`, `$HOME`, `{{ .chezmoi.homeDir }}` or PATH lookups. Exceptions need an entry with `reason` + `platform` in `scripts/tests/abs-path-allowlist.json`. Gate: `node scripts/tests/lint-abs-paths.mjs` (see [abs-path-lint.md](docs/abs-path-lint.md)).
 
 ## Remote Devices
 
