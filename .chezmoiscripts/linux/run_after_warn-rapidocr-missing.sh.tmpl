@@ -1,0 +1,20 @@
+{{ if and .isLinux .useI3 -}}
+#!/bin/sh
+# run_after_warn-rapidocr-missing — warn on every `chezmoi apply` when
+# RapidOCR is not installed (both venv interpreters missing), mirroring
+# screenshot.sh's dual -x check (executable_screenshot.sh: OCR_CPU_PYTHON /
+# OCR_GPU_PYTHON resolution and the `! -x GPU && ! -x CPU` not-installed
+# condition) so the two never drift. Plain run_after_ (not run_onchange_):
+# prints on every apply; silent once either interpreter is executable.
+# Best-effort only: must never fail `chezmoi apply` — always exits 0.
+
+# shellcheck disable=SC1008
+gpu_python="${OCR_GPU_PYTHON:-${HOME:-}/.local/share/ocr/venv-gpu/bin/python}"
+cpu_python="${OCR_CPU_PYTHON:-${HOME:-}/.local/share/ocr/venv-cpu/bin/python}"
+
+if [ ! -x "$gpu_python" ] && [ ! -x "$cpu_python" ]; then
+	printf '⚠ RapidOCR 未安装：截屏 OCR 将回退到 Tesseract。运行 %s/.config/i3/scripts/ocr-install.sh 安装\n' "${HOME:-~}" >&2
+fi
+
+exit 0
+{{ end -}}
