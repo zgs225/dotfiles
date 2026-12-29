@@ -1,0 +1,766 @@
+#!/usr/bin/env bash
+# voice-dictate — 点按切换语音听写（A 薄脚本方案）
+#
+#   $mod+Shift+u ──→ voice-dictate（无参数：切换。未录音则开始；录音中则停止、转写、粘贴）
+#   voice-dictate status     非破坏状态：writing/processing/done + 最近一轮结果
+#   voice-dictate cancel     取消录音（不转写、不动剪贴板）
+#   voice-dictate file <wav> 不录音，直接转写已有 WAV 并粘贴（冒烟/文件转写）
+#   voice-dictate dry <wav>  只转写+L1 后处理，打印不粘贴（无副作用验证）
+#
+# 链路：ffmpeg(pulse @DEFAULT_SOURCE@,16k mono wav) → transcribe-cli
+#       (cohere-transcribe-2.0-nano-Q5_K_M.gguf, -l zh --style clean) → L1 规则
+#       → xclip 写剪贴板 + xdotool 粘贴（终端 Shift+Insert，其余 Ctrl+V）→ 恢复原剪贴板
+#       （录音中 helper 按 Silero VAD 停顿分块并逐块 finalize+VAD 裁剪终稿，
+#        bash 优先消费 .final-raw.txt/meta；缺失/不匹配则整段回退，见下）
+#
+# 设计要点：
+# - 不动 fcitx5/Rime/ime-watch 任何文件；粘贴走剪贴板通道，绕过 IME 预编辑。
+# - toggle 状态用 $STATE_DIR/{recording.pid,recording.meta,processing.pid,result.txt}
+#   落盘，i3 每次 exec 都是新进程，故不能用 shell 变量续命。
+# - 录音开始时记录当前活动窗口；粘贴前校验焦点未变，变了只留结果在剪贴板并由浮层提示手贴，
+#   绝不往错窗口乱贴。
+# - 粘贴前保存原剪贴板，粘完恢复，避免污染 greenclip 历史（与 Handy 的
+#   Don’t-Modify-Clipboard 同思路）。
+# - L1 规则：热词表 ~/.config/voice-dictate/hotwords.txt（每行一个，冒烟文本不依赖它）
+#   + 内置数字/型号常见口语规范化（一点七B→1.7B 等，逐条可预期）+ 中英空格。
+# - 30s 转写上限为 35s 自动分段之下的防呆；失败/超时一律回退「文本留剪贴板 + 浮层提示」，
+#   绝不静默吞字。
+#
+# 环境变量（可选）：VD_MODEL（默认 Nano Q5_K_M 路径）、VD_LANG（默认 zh）、
+#   VD_STYLE（默认 clean）、VD_THREADS（默认空=全核）、VD_HOTWORDS（默认配置路径）、
+#   VD_NO_PASTE=1（只留剪贴板不模拟粘贴）、VD_DEBUG=1（详细日志到 stderr）
+#   VD_INPUT_FILE（测试钩子：代替 pulse 输入，用 ffmpeg -re 读文件）、
+#   VD_WORK_DIR（默认 $BASE/work）、VD_PREVIEW_HOP（默认 2.0s）、
+#   VD_PREVIEW_WINDOW（默认 3.0s）、VD_PREVIEW_THREADS（默认 4）、
+#   VD_CHUNKED_FINAL（默认 1；0=强制旧整段回退做 A/B）、VD_CHUNK_MODE（默认 cohere；vad=旧停顿切块实验）、VD_CHUNK_MIN_S（默认 8，仅 vad）
+#   VD_CHUNK_TARGET_S（默认 25)、VD_CHUNK_MAX_S（默认 35）、
+#   VD_SPEECH_TRIM（默认 0=关；1=开启块首尾静音裁剪）、VD_KEEP_GAP_MS（默认 1e9=不压缩块内 gap，仅裁首尾）、VD_VAD_THRESHOLD（默认 0.5）、
+#   VD_SILENCE_GATE（默认 1；0=关静音门控，纯静音会原样送 Q5 可能幻觉上屏）、
+#   VD_VAD_MODEL（默认 $BASE/models/silero-vad-v6.2-F32.gguf）、
+#   VD_FINAL_THREADS（默认 VD_THREADS 或 8）、
+#   VD_SESSION_HELPER（默认同目录 voice-dictate-session.py）
+#   VD_LLM（默认 1；0=关渐进 LLM 优化，完全回归旧路径）、VD_LLM_HELPER、
+#   VD_LLM_BACKEND/CONFIG/MODEL/THINKING/TIMEOUT_MS/FINAL_WAIT_MS/
+#   CALL_TIMEOUT_MS/WARMUP/PROMPT/PROMPT_TEMPLATE/PROMPT_FILE/
+#   SYSTEM_PROMPT/SYSTEM_PROMPT_FILE/INSTRUCTIONS_FILE/HOTWORDS/
+#   API_BASE/API_KEY/API_MODEL（均透传给 helper→voice-dictate-llm，不回显密钥）
+#   VD_MISSING_WARN_TTL（默认 604800；ASR 未安装时桌面通知节流秒数，0=每次）
+#   VD_BASE（仅安装脚本/告警用；本脚本 BASE 固定 ~/.local/share/voice-dictate，
+#     BIN/MODEL 分别可用 VD_BIN/VD_MODEL 覆盖）
+#
+# 实时预览：start_recording 同步原子写 preview.json（starting）后在后台拉起
+#   voice-dictate-session.py（关闭 flock fd 9），helper 边录边按 VAD 停顿
+#   切块、逐块 finalize（解码前静音裁剪），草稿写 preview.json（committed=已
+#   finalize 块、tentative=当前活跃块预览，starting/recording/processing 时
+#   visible_until=0）；预览阶段绝不粘贴、不动剪贴板。finish 时向 helper
+#   发 SIGTERM 等它补完尾块并写 .final-raw.txt/.final-raw.meta 后退出，再由本脚本
+#   对 meta（session 匹配 + ready + 非空白）采用 chunked 终稿、否则权威整段回退
+#   → L1 → 既有粘贴/焦点校验，最后依次写 preview 的 processing → done/error/
+#   empty（终态带 final/detail/visible_until）。
+#   preview.json 契约（schema=1，字符串字段永不为 null，原子写）：
+#   state/committed/tentative/final/elapsed/error/detail/target_win/
+#   target_cls/session/visible_until/updated_at；done +2.5s、error +4s、
+#   empty +1.5s、cancelled/idle 立即隐藏。
+set -uo pipefail
+
+HOME_DIR="${HOME:-/home/yuez}"
+BASE="$HOME_DIR/.local/share/voice-dictate"
+BIN="${VD_BIN:-$BASE/transcribe.cpp/build/bin/transcribe-cli}"
+MODEL="${VD_MODEL:-$BASE/models/cohere-transcribe-2.0-nano-Q5_K_M.gguf}"
+STATE_DIR="${VD_STATE_DIR:-$HOME_DIR/.local/state/voice-dictate}"
+WORK_DIR="${VD_WORK_DIR:-$BASE/work}"
+# 实时预览参数（helper 读取并做默认值兜底，这里仅透传到其环境）
+PREVIEW_HOP="${VD_PREVIEW_HOP:-2.0}"
+PREVIEW_WINDOW="${VD_PREVIEW_WINDOW:-3.0}"
+PREVIEW_THREADS="${VD_PREVIEW_THREADS:-4}"
+# VAD 分块 finalize 参数（透传给 helper；VD_CHUNKED_FINAL=0 强制旧整段路径做 A/B）
+CHUNKED_FINAL="${VD_CHUNKED_FINAL:-1}"
+CHUNK_MODE="${VD_CHUNK_MODE:-cohere}"
+CHUNK_MIN_S="${VD_CHUNK_MIN_S:-8}"
+CHUNK_TARGET_S="${VD_CHUNK_TARGET_S:-25}"
+CHUNK_MAX_S="${VD_CHUNK_MAX_S:-35}"
+SPEECH_TRIM="${VD_SPEECH_TRIM:-0}"
+# 静音门控（默认开）：VAD 无段 + 峰值极小才判静音走 empty，防 Q5 对纯静音幻觉上屏
+SILENCE_GATE="${VD_SILENCE_GATE:-1}"
+KEEP_GAP_MS="${VD_KEEP_GAP_MS:-1000000000}"
+VAD_THRESHOLD="${VD_VAD_THRESHOLD:-0.5}"
+VAD_MODEL="${VD_VAD_MODEL:-$BASE/models/silero-vad-v6.2-F32.gguf}"
+FINAL_THREADS="${VD_FINAL_THREADS:-${VD_THREADS:-8}}"
+# 渐进 LLM 优化开关（透传 VD_LLM_*；0=关时完全回归旧路径，不产生 .final-llm.*）
+LLM_ENABLED="${VD_LLM:-1}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo "$HOME_DIR/.local/bin")"
+SESSION_HELPER="${VD_SESSION_HELPER:-$SCRIPT_DIR/voice-dictate-session.py}"
+[ -f "$SESSION_HELPER" ] || SESSION_HELPER="$HOME_DIR/.local/bin/voice-dictate-session.py"
+LANG_HINT="${VD_LANG:-zh}"
+STYLE="${VD_STYLE:-clean}"
+HOTWORDS="${VD_HOTWORDS:-$HOME_DIR/.config/voice-dictate/hotwords.txt}"
+LOG="$STATE_DIR/log.txt"
+MAX_SEC="${VD_MAX_SEC:-300}"
+
+say()  { printf '%s\n' "$*"; }
+dbg()  { [ "${VD_DEBUG:-0}" = 1 ] && printf '[voice-dictate] %s\n' "$*" >&2 || true; }
+now()  { date '+%H:%M:%S'; }
+
+# ---------- preview.json 状态契约（冻结，UI collector 依赖；原子写） ----------
+preview_py() {
+  # $1=state $2=committed $3=tentative $4=final $5=elapsed $6=error $7=detail
+  # $8=target_win $9=target_cls ${10}=session ${11}=visible_until（-1=按 state 自动）
+  local st="${1:-idle}" com="${2:-}" ten="${3:-}" fin="${4:-}" ela="${5:-0}" err="${6:-}" det="${7:-}" win="${8:-}" cls="${9:-}" ses="${10:-}" vu="${11:--1}"
+  VD_PREVIEW_DIR="$STATE_DIR" /usr/bin/python3 - "$st" "$com" "$ten" "$fin" "$ela" "$err" "$det" "$win" "$cls" "$ses" "$vu" <<'PYEOF'
+import json, os, sys, time
+[st, com, ten, fin, ela, err, det, win, cls, ses, vu] = sys.argv[1:12]
+try:
+    elapsed = float(ela)
+except ValueError:
+    elapsed = 0.0
+now = time.time()
+try:
+    vu_f = float(vu)
+except ValueError:
+    vu_f = -1.0
+if vu_f < 0:
+    vu_f = now + {"done": 2.5, "error": 4.0, "empty": 1.5}.get(st, 0.0)
+payload = {"schema": 1, "state": st or "idle", "committed": com, "tentative": ten,
+           "final": fin, "elapsed": elapsed, "error": err, "detail": det,
+           "target_win": win, "target_cls": cls, "session": ses,
+           "visible_until": float(vu_f), "updated_at": now}
+sd = os.environ["VD_PREVIEW_DIR"]
+os.makedirs(sd, exist_ok=True)
+tmp = os.path.join(sd, ".preview.json.tmp.%d" % os.getpid())
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(payload, fh, ensure_ascii=False)
+    fh.write("\n")
+    fh.flush()
+    os.fsync(fh.fileno())
+os.replace(tmp, os.path.join(sd, "preview.json"))
+PYEOF
+}
+
+preview_transition() {
+  # $1=state $2=detail $3=error $4=final $5=visible_until（-1=按 state 自动）
+  # $6=target_win $7=target_cls $8=session：保留已有 committed/tentative/elapsed/session。
+  local st="${1:-idle}" det="${2:-}" err="${3:-}" fin="${4:-}" vu="${5:--1}" win="${6:-}" cls="${7:-}" ses="${8:-}"
+  VD_PREVIEW_DIR="$STATE_DIR" /usr/bin/python3 - "$st" "$det" "$err" "$fin" "$vu" "$win" "$cls" "$ses" <<'PYEOF'
+import json, os, sys, time
+[st, det, err, fin, vu, win, cls, ses] = sys.argv[1:9]
+sd = os.environ["VD_PREVIEW_DIR"]
+path = os.path.join(sd, "preview.json")
+cur = {}
+try:
+    with open(path, encoding="utf-8") as fh:
+        cur = json.load(fh)
+except Exception:
+    cur = {}
+now = time.time()
+try:
+    vu_f = float(vu)
+except ValueError:
+    vu_f = -1.0
+if vu_f < 0:
+    vu_f = now + {"done": 2.5, "error": 4.0, "empty": 1.5}.get(st, 0.0)
+try:
+    elapsed = float(cur.get("elapsed") or 0.0)
+except (TypeError, ValueError):
+    elapsed = 0.0
+payload = {"schema": 1, "state": st or "idle",
+           "committed": cur.get("committed") or "", "tentative": cur.get("tentative") or "",
+           "final": fin, "elapsed": elapsed, "error": err, "detail": det,
+           "target_win": win or cur.get("target_win") or "",
+           "target_cls": cls or cur.get("target_cls") or "",
+           "session": ses or cur.get("session") or "",
+           "visible_until": float(vu_f), "updated_at": now}
+os.makedirs(sd, exist_ok=True)
+tmp = os.path.join(sd, ".preview.json.tmp.%d" % os.getpid())
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(payload, fh, ensure_ascii=False)
+    fh.write("\n")
+    fh.flush()
+    os.fsync(fh.fileno())
+os.replace(tmp, path)
+PYEOF
+}
+
+logline() {
+  mkdir -p "$STATE_DIR" 2>/dev/null || true
+  printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG" 2>/dev/null || true
+}
+
+# ---------- ASR 未安装预检（录音前 / file·dry 转写前） ----------
+# 仿 screenshot.sh _ocr_validate_int / _mark_no_venv_warned：TTL 非法值回退默认
+# 并向 stderr 告警（永不求值表达式）；marker 原子写 tmp+mv，mtime 判定新鲜度
+# （TTL=0 永不 fresh = 每次提醒）。VAD 缺失不参与判定（运行时自动降级）。
+_vd_validate_ttl() { # $1=value $2=default $3=min $4=max $5=name
+  local v="$1" def="$2" lo="$3" hi="$4" name="$5"
+  if [[ "$v" =~ ^[0-9]+$ ]] && (( 10#$v >= lo && 10#$v <= hi )); then
+    printf '%s\n' "$((10#$v))"
+  else
+    printf '[voice-dictate] invalid %s=%s (want %s-%s), using %s\n' "$name" "$v" "$lo" "$hi" "$def" >&2
+    printf '%s\n' "$def"
+  fi
+}
+VD_MISSING_WARN_TTL="$(_vd_validate_ttl "${VD_MISSING_WARN_TTL:-604800}" 604800 0 604800 VD_MISSING_WARN_TTL)"
+
+_asr_missing_marker_fresh() {
+  local marker="$STATE_DIR/asr-missing.marker" now mt
+  [ -f "$marker" ] || return 1
+  (( VD_MISSING_WARN_TTL > 0 )) || return 1
+  now=$(date +%s); mt=$(stat -c %Y "$marker" 2>/dev/null || echo 0)
+  (( now - mt < VD_MISSING_WARN_TTL ))
+}
+
+_mark_asr_missing_warned() {
+  mkdir -p "$STATE_DIR" 2>/dev/null || return 0
+  local tmpm="$STATE_DIR/.asr-missing.marker.tmp.$$"
+  if printf '%s\n' "$(date +%s)" >"$tmpm" 2>/dev/null; then
+    mv -f "$tmpm" "$STATE_DIR/asr-missing.marker" 2>/dev/null || rm -f "$tmpm" 2>/dev/null || true
+  fi
+  return 0
+}
+
+# 检查 BIN 可执行且 MODEL 存在；齐全返回 0（行为与改造前完全一致）。
+# 缺失：写 preview.json error 浮层（复用 preview_py 通道）+ 节流桌面通知，
+# 并向 stderr 说明原因/预期路径/安装命令，返回 1（调用方据此不启动录音/转写）。
+asr_precheck() {
+  local missing=""
+  [ -x "$BIN" ] || missing="${missing}缺二进制 transcribe-cli（预期路径：$BIN）。"
+  [ -f "$MODEL" ] || missing="${missing}缺模型（预期路径：$MODEL）。"
+  [ -n "$missing" ] || return 0
+  local reason="ASR 未安装：${missing}运行 ~/.local/bin/voice-dictate-install.sh 安装"
+  mkdir -p "$STATE_DIR" 2>/dev/null || true
+  printf 'error' >"$STATE_DIR/state" 2>/dev/null || true
+  preview_py error "" "" "" 0 "$reason" "$reason" "" "" "" -1 || true
+  logline "asr-missing: $reason"
+  say "$reason" >&2
+  if ! _asr_missing_marker_fresh; then
+    if command -v notify-send >/dev/null 2>&1; then
+      notify-send -u critical -t 8000 "voice-dictate: ASR 未安装" "$missing 安装：~/.local/bin/voice-dictate-install.sh（见浮层）" 2>/dev/null || true
+    fi
+    _mark_asr_missing_warned
+  fi
+  return 1
+}
+
+beep() { # $1=freq $2=dur_ms；失败不挡道
+  (command -v paplay >/dev/null 2>&1 && paplay /usr/share/sounds/freedesktop/stereo/message.oga >/dev/null 2>&1) || true
+}
+
+# ---------- L1 后处理（纯文本变换，幂等） ----------
+l1_process() {
+  # $1=转写原文 → stdout=后处理文本。文本经环境变量传入（heredoc 占用 stdin 作脚本源）。
+  local input="${1:-}"
+  VD_IN="$input" /usr/bin/python3 - "$HOTWORDS" <<'PYEOF'
+import os, re, sys
+
+hotwords_path = sys.argv[1] if len(sys.argv) > 1 else ""
+text = os.environ.get("VD_IN", "").rstrip("\n")
+if not text.strip():
+    sys.stdout.write(text)
+    raise SystemExit(0)
+
+# 1) 热词：文件每行一个词，命中的同音/近音别名统一替换。
+#    格式：一行一个目标词，或 错字=>正字。空行/# 开头跳过。
+try:
+    with open(hotwords_path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if "=>" in line:
+                wrong, right = [p.strip() for p in line.split("=>", 1)]
+                if wrong:
+                    text = text.replace(wrong, right)
+            else:
+                # 热词本身无替换语义，仅登记（未来 beam 词表）；此处跳过替换
+                pass
+except FileNotFoundError:
+    pass
+
+# 2) 常见口语数字/型号规范化（只动明确口语形态，避免误改正常数字）
+rules = [
+    (r"一点七\s*(B|b)\b", "1.7B"), (r"零点六\s*(B|b)\b", "0.6B"),
+    (r"四\s*(B|b)\s*参数", "4B 参数"), (r"([0-9]+(?:\.[0-9]+)?)\s*(B|G|M)\b", r"\1\2"),
+    (r"([一二两三四五六七八九十])\s*点\s*(零一二三四五六七八九)\s*(B|G|M)\b",
+        lambda m: f"{'一二三四五六七八九十'.index(m.group(1))+1 if m.group(1)!='十' else 10}." if False else m.group(0)),
+]
+# 上一条 lambda 不做真换算（避免误伤），只做下方确定性映射：
+digit_map = {"零":0,"一":1,"二":2,"两":2,"三":3,"四":4,"五":5,"六":6,"七":7,"八":8,"九":9}
+def cn_dec(m):
+    a = digit_map.get(m.group(1)); b = digit_map.get(m.group(2))
+    if a is None or b is None: return m.group(0)
+    return f"{a}.{b}{m.group(3)}"
+text = re.sub(r"([一二两三四五六七八九])点(零一二两三四五六七八九)(B|G|M)\b", cn_dec, text)
+for pat, rep in rules[:4]:
+    text = re.sub(pat, rep, text)
+
+# 3) 中英之间加空格、标点后空格收敛（中文文本为主，英文专名不断）
+text = re.sub(r"([\u4e00-\u9fff])([A-Za-z0-9])", r"\1 \2", text)
+text = re.sub(r"([A-Za-z0-9])([\u4e00-\u9fff])", r"\1 \2", text)
+text = re.sub(r" {2,}", " ", text)
+text = re.sub(r"\s+([，。！？、；：,.!?:;])", r"\1", text)
+
+sys.stdout.write(text.strip())
+PYEOF
+}
+
+# ---------- 剪贴板 ----------
+clip_get() { xclip -selection clipboard -o 2>/dev/null || true; }
+clip_set() { printf '%s' "$1" | xclip -selection clipboard -i >/dev/null 2>&1; }
+primary_get() { xclip -selection primary -o 2>/dev/null || true; }
+primary_set() { printf '%s' "$1" | xclip -selection primary -i >/dev/null 2>&1; }
+# 双写：GUI 应用读 CLIPBOARD，xterm 等终端 Shift+Insert 读 PRIMARY，两边都要写。
+clip_set_all() { clip_set "$1"; primary_set "$1"; }
+
+active_window() { xdotool getactivewindow 2>/dev/null || echo ""; }
+window_class()  { xdotool getwindowclassname "$1" 2>/dev/null || echo ""; }
+
+is_terminal_window() {
+  local c; c="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  case "$c" in
+    *wezterm*|*kitty*|*Alacritty*|*alacritty*|*gnome-terminal*|*ghostty*|*xterm*|*URxvt*|*st-*|*foot*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# ---------- 转写 ----------
+transcribe_wav() {
+  # $1=wav 输出到 stdout（纯文本）；失败非 0。日志走 stderr 文件由调用方留存。
+  local wav="$1" out="$STATE_DIR/.raw.txt"
+  rm -f "$out" 2>/dev/null || true
+  local args=(-q -m "$MODEL" -l "$LANG_HINT" --style "$STYLE" --timestamps none -o "$out")
+  [ -n "${VD_THREADS:-}" ] && args+=(--threads "$VD_THREADS")
+  timeout 120 "$BIN" "${args[@]}" "$wav" >/dev/null 2>"$STATE_DIR/.transcribe.err"
+  local rc=$?
+  if [ $rc -ne 0 ]; then return $rc; fi
+  cat "$out" 2>/dev/null || true
+}
+
+# ---------- 粘贴 ----------
+paste_text() {
+  # $1=文本。成功返回 0；焦点漂移/无窗口返回 3，文本此时已在剪贴板。
+  # $2=录音开始时的窗口 _meta 为空则录音时未知当前窗口：调用方传空表示不校验。
+  local text="$1" expect_win="${2:-}"
+  local cur; cur="$(active_window)"
+  if [ -n "$expect_win" ] && [ -n "$cur" ] && [ "$cur" != "$expect_win" ]; then
+    clip_set_all "$text"
+    return 3
+  fi
+  # 保存原 CLIPBOARD + PRIMARY（可能是空）
+  local saved saved_primary; saved="$(clip_get)"; saved_primary="$(primary_get)"
+  clip_set_all "$text"
+  sleep 0.25
+  local key="ctrl+v"
+  local cls; cls="$(window_class "${cur:-}")"
+  if is_terminal_window "$cls"; then key="shift+Insert"; fi
+  dbg "paste key=$key class=$cls win=$cur expect=$expect_win"
+  xdotool key --window "${cur:-}" "$key" >/dev/null 2>&1 || xdotool key "$key" >/dev/null 2>&1 || true
+  sleep 0.35
+  # 恢复原 CLIPBOARD + PRIMARY，避免污染 greenclip 历史与主选区
+  if [ -n "$saved" ]; then clip_set "$saved"; else printf '' | xclip -selection clipboard -i >/dev/null 2>&1 || true; fi
+  if [ -n "$saved_primary" ]; then primary_set "$saved_primary"; else printf '' | xclip -selection primary -i >/dev/null 2>&1 || true; fi
+  return 0
+}
+
+# 静音门控：纯静音录音直接走 empty（不转写、不粘贴）。可用 VD_SILENCE_GATE=0 关闭。
+# 音频峰值探针（python stdlib 读 PCM 算 peak/rms，极快）+ Silero VAD 辅助；
+# 双条件门控避免小声真话被误杀，判静音后写 state=empty 文件 + preview empty。
+silence_gate_check() {
+  # $1=wav 返回 0=判静音；stdout 含 peak=/rms=/vad= 诊断（仅日志用）。
+  local wav="$1" stats peak rms
+  stats="$(/usr/bin/python3 - "$wav" <<'PYEOF' 2>/dev/null || echo 'peak=1 rms=1'
+import math, struct, sys, wave
+try:
+    w = wave.open(sys.argv[1]); raw = w.readframes(w.getnframes())
+    vals = struct.unpack("<%dh" % (len(raw) // 2), raw)
+    peak = (max((abs(v) for v in vals), default=0) / 32768.0)
+    rms = (math.sqrt(sum(v * v for v in vals) / len(vals)) / 32768.0) if vals else 0.0
+    print("peak=%.6f rms=%.6f" % (peak, rms))
+except Exception:
+    print("peak=1 rms=1")
+PYEOF
+)"
+  peak="$(printf '%s' "$stats" | sed -n 's/.*peak=\([0-9.]*\).*/\1/p')"
+  rms="$(printf '%s' "$stats" | sed -n 's/.*rms=\([0-9.]*\).*/\1/p')"
+  # 峰值探针失败/不可读（peak=1）绝不判静音，走正常转写。
+  if [ -z "$peak" ] || [ -z "$rms" ]; then return 1; fi
+  local vad_state="unavailable"
+  if [ -f "$VAD_MODEL" ] && [ -x "$BIN" ]; then
+    local vad_out
+    vad_out="$(timeout 30 "$BIN" -m "$VAD_MODEL" --vad-threshold "$VAD_THRESHOLD" "$wav" 2>/dev/null || true)"
+    if printf '%s' "$vad_out" | grep -q 'speech segments:'; then
+      if printf '%s' "$vad_out" | grep -q 'speech segments: *0$'; then vad_state="none"; else vad_state="some"; fi
+    fi
+  fi
+  printf '%s vad=%s' "$stats" "$vad_state"
+  # 双条件：VAD 无段 + 峰值极小（-54dBFS）→ 静音；VAD 不可用时更严（-60dBFS 且 RMS 极小）。
+  if [ "$vad_state" = "none" ] && /usr/bin/python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) < 0.002 else 1)" "$peak" 2>/dev/null; then
+    return 0
+  fi
+  if [ "$vad_state" = "unavailable" ] && /usr/bin/python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) < 0.001 and float(sys.argv[2]) < 0.0002 else 1)" "$peak" "$rms" 2>/dev/null; then
+    return 0
+  fi
+  return 1
+}
+
+# ---------- 录音状态 ----------
+pid_alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
+
+recording_pid() {
+  local p=""
+  if [ -f "$STATE_DIR/session.pid" ]; then
+    p="$(cat "$STATE_DIR/session.pid" 2>/dev/null || true)"
+    pid_alive "$p" && { printf '%s' "$p"; return 0; }
+  fi
+  local f="$STATE_DIR/recording.pid"
+  [ -f "$f" ] || return 1
+  p="$(cat "$f" 2>/dev/null || true)"
+  pid_alive "$p" && printf '%s' "$p" || return 1
+}
+
+start_recording() {
+  # 预检必须在拉起 ffmpeg/helper 之前：BIN/MODEL 缺失不录音、不转写。
+  asr_precheck || return 1
+  mkdir -p "$STATE_DIR" "$WORK_DIR"
+  local wav="$WORK_DIR/rec-$(date '+%Y%m%d-%H%M%S').wav"
+  local win; win="$(active_window)"
+  local cls; cls="$(window_class "$win")"
+  # 先试旧会话残留：session.pid 活着才算在录（兼容旧版 recording.pid）。
+  if recording_pid >/dev/null 2>&1; then
+    say "已在处理中（忽略重复启动）"
+    return 0
+  fi
+  # 无全局锁：防重复启动（快速双击/连按）。锁随本进程退出释放，helper 侧关闭 fd 9。
+  exec 9>"$STATE_DIR/lock"
+  if ! flock -n 9; then
+    say "已在处理中（忽略重复启动）"
+    return 0
+  fi
+  local session="$(date '+%Y%m%d-%H%M%S')-$$"
+  rm -f "$STATE_DIR/cancel.flag" 2>/dev/null || true
+  rm -f "$STATE_DIR/.final-raw.txt" "$STATE_DIR/.final-raw.meta" 2>/dev/null || true
+  rm -f "$STATE_DIR/.final-llm.txt" "$STATE_DIR/.final-llm.meta" 2>/dev/null || true
+  rm -f "$STATE_DIR/result.txt" 2>/dev/null || true
+  # 同步原子写 starting（visible_until=0 持续显示），浮层可立刻出现；
+  # committed/tentative 先清空，避免残留上一轮草稿。
+  preview_py starting "" "" "" 0 "" "" "$win" "$cls" "$session" 0 || true
+  if [ -f "$SESSION_HELPER" ]; then
+    # 后台 helper 负责录音 + 边录边预览解码；nohup 后 9>&- 关闭 flock fd 9，
+    # 否则 helper 会永久持锁导致后续 start/finish 死等或被误判忙碌。
+    local helper_out="$STATE_DIR/.session.log"
+    # LLM 环境显式透传（只导出已设置项，不打印密钥；VD_LLM 默认 1）。
+    local llm_env=("VD_LLM=${LLM_ENABLED}")
+    local _v _k
+    for _k in VD_LLM VD_LLM_BACKEND VD_LLM_CONFIG VD_LLM_HELPER VD_LLM_MODEL \
+      VD_LLM_THINKING VD_LLM_TIMEOUT_MS VD_LLM_FINAL_WAIT_MS VD_LLM_CALL_TIMEOUT_MS \
+      VD_LLM_WARMUP VD_LLM_PROMPT VD_LLM_PROMPT_TEMPLATE VD_LLM_PROMPT_FILE \
+      VD_LLM_SYSTEM_PROMPT VD_LLM_SYSTEM_PROMPT_FILE VD_LLM_INSTRUCTIONS_FILE \
+      VD_LLM_HOTWORDS VD_LLM_API_BASE VD_LLM_API_KEY VD_LLM_API_MODEL VD_HOTWORDS; do
+      _v="${!_k:-}"
+      [ -n "$_v" ] && llm_env+=("$_k=$_v")
+    done
+    env "${llm_env[@]}" \
+    VD_PREVIEW_HOP="$PREVIEW_HOP" VD_PREVIEW_WINDOW="$PREVIEW_WINDOW" \
+    VD_PREVIEW_THREADS="$PREVIEW_THREADS" \
+    VD_CHUNKED_FINAL="$CHUNKED_FINAL" VD_CHUNK_MODE="$CHUNK_MODE" VD_CHUNK_MIN_S="$CHUNK_MIN_S" \
+    VD_CHUNK_TARGET_S="$CHUNK_TARGET_S" VD_CHUNK_MAX_S="$CHUNK_MAX_S" \
+    VD_SPEECH_TRIM="$SPEECH_TRIM" VD_KEEP_GAP_MS="$KEEP_GAP_MS" \
+    VD_VAD_THRESHOLD="$VAD_THRESHOLD" VD_VAD_MODEL="$VAD_MODEL" \
+    VD_FINAL_THREADS="$FINAL_THREADS" \
+    nohup /usr/bin/python3 "$SESSION_HELPER" --session "$session" --wav "$wav" \
+      --target-win "$win" --target-cls "$cls" \
+      >>"$helper_out" 2>&1 9>&- < /dev/null &
+    local pid=$!
+    printf '%s' "$pid" >"$STATE_DIR/session.pid"
+    printf '%s' "$pid" >"$STATE_DIR/recording.pid"
+    printf '%s\n%s\n%s\n%s\n' "$wav" "$win" "$cls" "$session" >"$STATE_DIR/recording.meta"
+    logline "start session=$session pid=$pid wav=$wav win=$win class=$cls input=${VD_INPUT_FILE:-(pulse)}"
+    say "recording pid=$pid wav=$wav win=$win class=$cls session=$session"
+    return 0
+  fi
+  # 无 helper 时退回旧的裸 ffmpeg 录音路径（兼容，避免录音完全不可用）。
+  dbg "session helper not found ($SESSION_HELPER), fallback to bare ffmpeg"
+  ffmpeg -nostdin -y -f pulse -i @DEFAULT_SOURCE@ -ar 16000 -ac 1 "$wav" \
+    >/dev/null 2>"$STATE_DIR/.ffmpeg.log" & 9>&-
+  local pid=$!
+  printf '%s' "$pid" >"$STATE_DIR/recording.pid"
+  printf '%s\n%s\n%s\n%s\n' "$wav" "$win" "$cls" "$session" >"$STATE_DIR/recording.meta"
+  logline "start (no helper) pid=$pid wav=$wav win=$win class=$cls"
+  say "recording pid=$pid wav=$wav win=$win class=$cls"
+}
+
+# 优雅停掉当前录音进程并等它退出。
+# $1=信号（TERM/INT）$2=等待秒数（整数，×0.25）$3=pid。成功返回 0。
+wait_pid_dead() {
+  local pid="$1" tries="${2:-40}"
+  local i
+  for i in $(seq 1 "$tries"); do
+    pid_alive "$pid" || return 0
+    sleep 0.25
+  done
+  pid_alive "$pid" && return 1 || return 0
+}
+
+finish_recording() {
+  local wav="" win="" cls="" session=""
+  { IFS= read -r wav; IFS= read -r win; IFS= read -r cls; IFS= read -r session || true; } <"$STATE_DIR/recording.meta" || true
+  local hpid; hpid="$(cat "$STATE_DIR/session.pid" 2>/dev/null || true)"
+  local pid; pid="$(cat "$STATE_DIR/recording.pid" 2>/dev/null || true)"
+  [ -n "$hpid" ] || hpid="$pid"
+  # meta 只有 3 行（旧会话）时 session 为空：从 preview.json 兜底取。
+  if [ -z "$session" ] && [ -f "$STATE_DIR/preview.json" ]; then
+    session="$(/usr/bin/python3 -c 'import json,sys
+try:
+    print(json.load(open(sys.argv[1], encoding="utf-8")).get("session") or "")
+except Exception:
+    print("")' "$STATE_DIR/preview.json" 2>/dev/null || true)"
+  fi
+  # 1) 停 helper（SIGTERM）：它会停 ffmpeg、杀未完成解码、把完整 PCM 落 wav、
+  #    写 state=processing 后退出。先写 processing（保留草稿文本，持续显示）。
+  if pid_alive "$hpid"; then
+    preview_transition processing "" "" "" -1 "$win" "$cls" "$session" || true
+    kill -TERM "$hpid" 2>/dev/null || true
+    wait_pid_dead "$hpid" 160 || kill -KILL "$hpid" 2>/dev/null || true
+    wait_pid_dead "$hpid" 8 || true
+  elif pid_alive "$pid"; then
+    # 旧版裸 ffmpeg 会话（无 helper）：SIGINT 等 wav 头写完，最多 5s，超时 TERM。
+    kill -INT "$pid" 2>/dev/null || true
+    wait_pid_dead "$pid" 20 || { kill -TERM "$pid" 2>/dev/null || true; wait_pid_dead "$pid" 8 || true; }
+  fi
+  rm -f "$STATE_DIR/recording.pid" "$STATE_DIR/session.pid" "$STATE_DIR/recording.meta" "$STATE_DIR/ffmpeg.pid" 2>/dev/null || true
+  if [ -z "$wav" ] || [ ! -s "$wav" ]; then
+    say "无录音文件"
+    logline "finish: no wav session=$session"
+    printf 'error' >"$STATE_DIR/state" 2>/dev/null || true
+    preview_transition error "未生成录音文件" "未生成录音文件" "" -1 "$win" "$cls" "$session" || true
+    return 1
+  fi
+
+  # 静音门控（bash 权威终态路径之前）：无论 chunked ready 还是整段回退，
+  # 先对落盘 wav 判静音——命中直接走现有 empty 路径，不读 final-raw、不转写。
+  if [ "$SILENCE_GATE" != "0" ]; then
+    local gate_t0 gate_ms gate_diag=""
+    gate_t0="$(date +%s%3N)"
+    if gate_diag="$(silence_gate_check "$wav")"; then
+      gate_ms=$(( $(date +%s%3N) - gate_t0 ))
+      say "无语音内容（静音门控），未做任何粘贴"
+      logline "empty reason=silence-gate gate_ms=$gate_ms $gate_diag session=$session"
+      printf 'empty' >"$STATE_DIR/state" 2>/dev/null || true
+      preview_py empty "" "" "" 0 "未检测到语音" "" "$win" "$cls" "$session" -1 || true
+      return 0
+    fi
+    gate_ms=$(( $(date +%s%3N) - gate_t0 ))
+    dbg "silence-gate: speech gate_ms=$gate_ms $gate_diag"
+  fi
+  # 标记处理中（防 status 误读中间态）
+  printf 'processing' >"$STATE_DIR/state" 2>/dev/null || true
+  logline "stop wav=$wav win=$win class=$cls session=$session"
+  # 终稿开始前确保预览解码已停：helper 退出时已终止其解码子进程；这里再确认
+  # ffmpeg.pid 残留进程不在（防御性清理，避免与权威整段转写抢 CPU）。
+  if [ -f "$STATE_DIR/ffmpeg.pid" ]; then
+    local fpid; fpid="$(cat "$STATE_DIR/ffmpeg.pid" 2>/dev/null || true)"
+    pid_alive "$fpid" && kill -TERM "$fpid" 2>/dev/null || true
+    rm -f "$STATE_DIR/ffmpeg.pid" 2>/dev/null || true
+  fi
+  # 2) 权威终稿：优先用 helper 已逐块 finalize 的 raw（meta.session 匹配且 ready
+  #    且文本非空白才采用）；否则回退权威整段转写（与改动前配置完全一致）。
+  #    LLM 开启时优先于 raw 采用 .final-llm.*（schema=1/session 匹配/ready/非空白
+  #    且 .final-llm.txt 非空白）；校验失败绝不吞字，落回 raw/整段逻辑。
+  local raw text rc=0 final_source="" fin_chunks="" fin_chars="" fin_elapsed=""
+  local llm_ok=0 llm_chars="" llm_segments="" llm_backend="" llm_model="" llm_degraded="" llm_elapsed=""
+  if [ "$LLM_ENABLED" != "0" ] && [ -f "$STATE_DIR/.final-llm.meta" ] && [ -f "$STATE_DIR/.final-llm.txt" ]; then
+    eval "$(/usr/bin/python3 - "$STATE_DIR/.final-llm.meta" "$session" <<'PYEOF' 2>/dev/null || true
+import json, shlex, sys
+path, expect = sys.argv[1], sys.argv[2]
+try:
+    m = json.load(open(path, encoding="utf-8"))
+except Exception:
+    m = {}
+ok = (m.get("schema") == 1 and m.get("ready") is True
+      and m.get("session") == expect and (m.get("chars") or 0) > 0)
+print("llm_ok=%d" % (1 if ok else 0))
+print("llm_chars=%s" % shlex.quote(str(m.get("chars") or "")))
+print("llm_segments=%s" % shlex.quote("%s/%s" % (m.get("segments_ok"), m.get("segments_total"))))
+print("llm_backend=%s" % shlex.quote(str(m.get("backend") or "")))
+print("llm_model=%s" % shlex.quote(str(m.get("model") or "")))
+print("llm_degraded=%s" % shlex.quote(str(m.get("degraded") or "")))
+print("llm_elapsed=%s" % shlex.quote(str(m.get("elapsed_ms") or "")))
+PYEOF
+)"
+    if [ "${llm_ok:-0}" = 1 ] && grep -q '[^[:space:]]' "$STATE_DIR/.final-llm.txt" 2>/dev/null; then
+      raw="$(cat "$STATE_DIR/.final-llm.txt")"
+      final_source="llm"
+      logline "finalize source=llm chars=${llm_chars:-?} segments=${llm_segments:-?} backend=${llm_backend:-?} model=${llm_model:-?} degraded=${llm_degraded:-?} elapsed_ms=${llm_elapsed:-?} session=$session"
+    else
+      logline "finalize source=llm-rejected session=$session"
+    fi
+  fi
+  if [ -z "$final_source" ] && [ "$CHUNKED_FINAL" != "0" ] && [ -f "$STATE_DIR/.final-raw.meta" ] && [ -f "$STATE_DIR/.final-raw.txt" ]; then
+    eval "$(/usr/bin/python3 - "$STATE_DIR/.final-raw.meta" "$session" <<'PYEOF' 2>/dev/null || true
+import json, shlex, sys
+path, expect = sys.argv[1], sys.argv[2]
+try:
+    m = json.load(open(path, encoding="utf-8"))
+except Exception:
+    m = {}
+ok = (m.get("schema") == 1 and m.get("ready") is True
+      and m.get("session") == expect and (m.get("raw_chars") or 0) > 0)
+print("fin_ok=%d" % (1 if ok else 0))
+print("fin_chunks=%s" % shlex.quote(str(m.get("chunks") or "")))
+print("fin_chars=%s" % shlex.quote(str(m.get("raw_chars") or "")))
+print("fin_elapsed=%s" % shlex.quote(str(m.get("elapsed_ms") or "")))
+PYEOF
+)"
+    if [ "${fin_ok:-0}" = 1 ] && grep -q '[^[:space:]]' "$STATE_DIR/.final-raw.txt" 2>/dev/null; then
+      raw="$(cat "$STATE_DIR/.final-raw.txt")"
+      final_source="chunks"
+      logline "finalize source=chunks chunks=${fin_chunks:-?} raw_chars=${fin_chars:-?} elapsed_ms=${fin_elapsed:-?} session=$session vad=true"
+    fi
+  fi
+  if [ -z "$final_source" ]; then
+    logline "finalize fallback source=whole session=$session"
+    raw="$(transcribe_wav "$wav")" || rc=$?
+  fi
+  if [ $rc -ne 0 ]; then
+    say "转写失败 rc=$rc"
+    logline "transcribe fail rc=$rc wav=$wav err=$(head -c 300 "$STATE_DIR/.transcribe.err" 2>/dev/null)"
+    printf 'error' >"$STATE_DIR/state" 2>/dev/null || true
+    preview_transition error "转写失败，见日志" "转写失败 rc=$rc" "" -1 "$win" "$cls" "$session" || true
+    return 1
+  fi
+  if [ -z "$(printf '%s' "${raw:-}" | tr -d '[:space:]')" ]; then
+    say "无语音内容（静音/过短），未做任何粘贴"
+    logline "empty wav=$wav"
+    printf 'empty' >"$STATE_DIR/state" 2>/dev/null || true
+    preview_py empty "" "" "" 0 "未检测到语音" "" "$win" "$cls" "$session" -1 || true
+    return 0
+  fi
+  text="$(l1_process "$raw")"
+  printf '%s' "$text" >"$STATE_DIR/result.txt"
+  printf 'done' >"$STATE_DIR/state" 2>/dev/null || true
+  logline "ok text=$(printf '%s' "$text" | head -c 120)"
+
+  if [ "${VD_NO_PASTE:-0}" = 1 ]; then
+    clip_set_all "$text"
+    say "clipboard-only: $text"
+    preview_transition done "已入剪贴板" "" "$text" -1 "$win" "$cls" "$session" || true
+    return 0
+  fi
+  local prc=0
+  paste_text "$text" "$win"; prc=$?
+  if [ $prc -eq 3 ]; then
+    say "焦点已漂移，未自动粘贴；文本已在剪贴板：$text"
+    preview_transition done "焦点已变，文本已入剪贴板" "" "$text" -1 "$win" "$cls" "$session" || true
+  elif [ $prc -eq 0 ]; then
+    say "pasted: $text"
+    preview_transition done "已上屏" "" "$text" -1 "$win" "$cls" "$session" || true
+  else
+    clip_set_all "$text"
+    say "paste rc=$prc，已保留在剪贴板：$text"
+    preview_transition done "已入剪贴板" "" "$text" -1 "$win" "$cls" "$session" || true
+  fi
+}
+
+cancel_recording() {
+  # 空闲取消：静默 no-op（不死锁、不通知、不动任何状态文件）。
+  if ! recording_pid >/dev/null 2>&1; then
+    dbg "cancel while idle: noop"
+    return 0
+  fi
+  mkdir -p "$STATE_DIR"
+  # 先写 cancel.flag 再 SIGTERM：helper 检测到 flag 后丢弃音频、写 cancelled 退出。
+  local pid; pid="$(cat "$STATE_DIR/session.pid" 2>/dev/null || true)"
+  [ -n "$pid" ] || pid="$(cat "$STATE_DIR/recording.pid" 2>/dev/null || true)"
+  : >"$STATE_DIR/cancel.flag" 2>/dev/null || true
+  if pid_alive "$pid"; then
+    kill -TERM "$pid" 2>/dev/null || true
+    wait_pid_dead "$pid" 40 || kill -KILL "$pid" 2>/dev/null || true
+    wait_pid_dead "$pid" 8 || true
+  fi
+  rm -f "$STATE_DIR/recording.pid" "$STATE_DIR/session.pid" "$STATE_DIR/recording.meta" "$STATE_DIR/ffmpeg.pid" 2>/dev/null || true
+  rm -f "$STATE_DIR/.final-llm.txt" "$STATE_DIR/.final-llm.meta" "$STATE_DIR/.final-raw.txt" "$STATE_DIR/.final-raw.meta" 2>/dev/null || true
+  printf 'cancelled' >"$STATE_DIR/state" 2>/dev/null || true
+  # helper 可能已写 cancelled(vu=now)；若超时被 KILL 则由这里补写（保留已有字段语义）。
+  /usr/bin/python3 - "$STATE_DIR/preview.json" <<'PYEOF' || true
+import json, os, sys, time
+path = sys.argv[1]
+cur = {}
+try:
+    with open(path, encoding="utf-8") as fh:
+        cur = json.load(fh)
+except Exception:
+    cur = {}
+if cur.get("state") != "cancelled":
+    now = time.time()
+    payload = {"schema": 1, "state": "cancelled",
+               "committed": cur.get("committed") or "", "tentative": cur.get("tentative") or "",
+               "final": cur.get("final") or "", "elapsed": float(cur.get("elapsed") or 0.0),
+               "error": cur.get("error") or "", "detail": "已取消",
+               "target_win": cur.get("target_win") or "", "target_cls": cur.get("target_cls") or "",
+               "session": cur.get("session") or "", "visible_until": now, "updated_at": now}
+    sd = os.path.dirname(path)
+    os.makedirs(sd, exist_ok=True)
+    tmp = os.path.join(sd, ".preview.json.tmp.%d" % os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh, ensure_ascii=False)
+        fh.write("\n")
+    os.replace(tmp, path)
+PYEOF
+  logline "cancel"
+  say "cancelled"
+}
+
+show_status() {
+  local st="idle"
+  if recording_pid >/dev/null 2>&1; then st="recording"
+  elif [ -f "$STATE_DIR/state" ]; then st="$(cat "$STATE_DIR/state" 2>/dev/null)"; fi
+  say "state=$st"
+  # 附加输出 preview 状态（不破坏原有行格式：state= 之后单行 preview=）。
+  if [ -f "$STATE_DIR/preview.json" ]; then
+    /usr/bin/python3 - "$STATE_DIR/preview.json" <<'PYEOF' 2>/dev/null || true
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+    print("preview=%s elapsed=%.1f committed=%s tentative=%s" % (
+        d.get("state") or "", float(d.get("elapsed") or 0.0),
+        d.get("committed") or "", d.get("tentative") or ""))
+except Exception:
+    pass
+PYEOF
+  fi
+  [ -f "$STATE_DIR/result.txt" ] && { printf 'last: '; cat "$STATE_DIR/result.txt"; echo; }
+  [ -f "$LOG" ] && { echo "--- log tail ---"; tail -5 "$LOG"; }
+}
+
+
+# ---------- 入口 ----------
+case "${1:-toggle}" in
+  status) show_status ;;
+  cancel) mkdir -p "$STATE_DIR"; cancel_recording ;;
+  file)
+    [ -n "${2:-}" ] && [ -s "$2" ] || { say "用法: voice-dictate file <wav>"; exit 2; }
+    mkdir -p "$STATE_DIR" "$WORK_DIR"
+    asr_precheck || exit 1
+    raw="$(transcribe_wav "$2")" || { say "转写失败"; exit 1; }
+    text="$(l1_process "$raw")"
+    printf '%s' "$text" >"$STATE_DIR/result.txt"
+    if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then
+      preview_py empty "" "" "" 0 "未检测到语音" "" "" "" "" -1 || true
+    fi
+    if [ "${VD_NO_PASTE:-0}" = 1 ]; then clip_set_all "$text"; say "clipboard-only: $text"; preview_transition done "已入剪贴板" "" "$text" -1 "" "" "" || true;
+    else paste_text "$text" ""; prc=$?; [ $prc -eq 0 ] && { say "pasted: $text"; preview_transition done "已上屏" "" "$text" -1 "" "" "" || true; } || { clip_set_all "$text"; say "clipboard: $text"; preview_transition done "已入剪贴板" "" "$text" -1 "" "" "" || true; }; fi
+    ;;
+  dry)
+    [ -n "${2:-}" ] && [ -s "$2" ] || { say "用法: voice-dictate dry <wav>"; exit 2; }
+    mkdir -p "$STATE_DIR"
+    asr_precheck || exit 1
+    raw="$(transcribe_wav "$2")" || { say "转写失败"; exit 1; }
+    printf 'raw: %s\n' "$raw"
+    printf 'l1 : %s\n' "$(l1_process "$raw")"
+    ;;
+  toggle|record|stop|"")
+    mkdir -p "$STATE_DIR" "$WORK_DIR"
+    if recording_pid >/dev/null 2>&1; then finish_recording; else start_recording; fi
+    ;;
+  *)
+    say "用法: voice-dictate [toggle|status|cancel|file <wav>|dry <wav>]"
+    exit 2 ;;
+esac

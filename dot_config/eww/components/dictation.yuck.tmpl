@@ -1,0 +1,58 @@
+{{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
+;; ============================================ DICTATION PREVIEW ============================================
+;; Bottom-center HUD for live voice-dictation preview (plan B).
+;; Fixed geometry is baked from eww-sizes at the 168dpi frame; position is
+;; supplied by the dictate collector via pos_x/pos_y (anchor top left, pixel
+;; placement like rec-controls, so multi-monitor placement is under collector
+;; control instead of :anchor center). Pure display: :focusable false and no
+;; buttons -- keyboard-only interaction, the window must never steal focus.
+;; The `dictate` JSON topic (collectors/dictate.py.tmpl) carries the derived
+;; display fields; the collector also opens/closes this window.
+
+(deflisten dictate
+  :initial `{"state":"idle","status_label":"","status_tone":"accent","elapsed":"0:00","hint":"","committed":"","tentative":"","final":"","detail":"","error":"","text_mode":"empty"}`
+  "~/.config/eww/scripts/ewwstate listen dictate")
+
+(defwindow dictation [pos_x pos_y]
+  :stacking "overlay"
+  :windowtype "dialog"
+  :focusable false
+  :wm-ignore true
+  :class "eww-dictation"
+  :geometry (geometry :width "{{ $eww.dictateW }}px" :height "{{ $eww.dictateH }}px"
+             :x { pos_x } :y { pos_y } :anchor "top left")
+  (box :class "dictate-card motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "v" :space-evenly false :spacing {{ $eww.dictateGap }}
+    ;; status row: dot + label + timer, hint pushed to the right edge
+    (box :orientation "h" :space-evenly false :spacing {{ $eww.dictateGap }} :valign "center"
+      (box :class "dictate-dot dictate-dot-${dictate.status_tone}" :valign "center")
+      (label :text "${dictate.status_label}" :class "dictate-status dictate-status-${dictate.status_tone}" :valign "center")
+      (label :text "${dictate.elapsed}" :class "dictate-timer" :valign "center"
+             :visible "${dictate.state == 'recording' || dictate.state == 'starting' || dictate.state == 'processing'}")
+      (box :hexpand true)
+      (label :text "${dictate.hint}" :class "dictate-hint" :valign "center"
+             :visible "${dictate.hint != ''}"))
+    ;; body text: committed in primary color, tentative secondary; done shows
+    ;; final; error/empty show their own lines. The collector tail-trims
+    ;; committed+tentative combined (single leading ellipsis when trimmed),
+    ;; so labels only need full-width wrapping here.
+    (box :orientation "v" :space-evenly false :spacing 4 :hexpand true :halign "fill"
+      ;; live preview: committed and tentative stacked, each full-width so
+      ;; GTK gives the label a width constraint and :wrap really wraps
+      (label :text "${dictate.committed}" :class "dictate-body dictate-committed" :xalign 0 :wrap true :hexpand true :halign "fill"
+             :visible "${dictate.text_mode == 'live' && dictate.committed != ''}")
+      (label :text "${dictate.tentative}" :class "dictate-body dictate-tentative" :xalign 0 :wrap true :hexpand true :halign "fill"
+             :visible "${dictate.text_mode == 'live' && dictate.tentative != ''}")
+      ;; nothing yet: per-state placeholder (starting/recording wait for
+      ;; speech, processing waits for the ASR result; empty terminal state
+      ;; keeps just the status line)
+      (label :text "${dictate.state == 'processing' ? '稍候，正在转写…' : '等候语音…'}" :class "dictate-body dictate-placeholder" :xalign 0 :hexpand true :halign "fill"
+             :visible "${dictate.text_mode == 'empty' && dictate.state != 'empty'}")
+      ;; finished: final text, then detail line if any (never echo the
+      ;; status label twice)
+      (label :text "${dictate.final}" :class "dictate-body dictate-final" :xalign 0 :wrap true :hexpand true :halign "fill"
+             :visible "${dictate.text_mode == 'final'}")
+      (label :text "${dictate.detail}" :class "dictate-detail" :xalign 0 :wrap true :hexpand true :halign "fill"
+             :visible "${dictate.text_mode == 'final' && dictate.detail != '' && dictate.detail != dictate.status_label}")
+      ;; failure line
+      (label :text "${dictate.error}" :class "dictate-body dictate-error" :xalign 0 :wrap true :hexpand true :halign "fill"
+             :visible "${dictate.text_mode == 'error'}"))))

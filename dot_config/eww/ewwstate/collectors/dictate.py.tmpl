@@ -1,0 +1,522 @@
+{{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
+"""Dictation preview collector (real-time voice-dictation HUD).
+
+Polls the backend single-source state file
+``${VD_STATE_DIR:-$HOME/.local/state/voice-dictate}/preview.json`` every
+0.15s, publishes the derived display topic ``dictate`` (JSON object string,
+consumed by a deflisten in components/dictation.yuck.tmpl), and drives the
+``dictation`` eww window: opens it on the monitor holding the dictation
+target window (bottom-center), closes it when the state expires.
+
+Backend contract (frozen; this collector only reads it)::
+
+    {"schema":1,"state":"starting|recording|processing|done|error|empty|
+    cancelled|idle","committed":"","tentative":"","final":"","elapsed":0.0,
+    "error":"","detail":"","target_win":"<decimal id or empty>",
+    "target_cls":"","session":"","visible_until":0.0,"updated_at":0.0}
+
+``visible_until`` is a Unix epoch: 0 while active (starting/recording/
+processing), a future timestamp for the terminal states (done/error/empty),
+past/now for cancelled/idle. Missing file or bad JSON degrades to idle.
+
+Window control hardening (skill: eww client auto-spawn = socket hijack):
+every eww call goes through ``timeout 3 eww ... --no-daemonize`` as a
+non-blocking await; open/close are gated on ``eww active-windows`` so a
+repeat open (which would spawn an imposter if the daemon wedged) never
+happens while the window is already up, and a close never fires blind.
+Close pre-hides via _NET_WM_WINDOW_OPACITY 0 so picom skips the dying
+window (no destroy-frame flash), same trick as open-popup.sh.
+
+Position: bottom-center of the monitor containing ``target_win`` (falls
+back to the focused window, then the pointer monitor, then primary).
+W/H/margin below are baked from eww-sizes dictate* tokens -- single source
+for both the yuck geometry and this collector.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import time
+
+from framework import PollCollector, collector
+from util import run
+
+# Geometry -- baked from .chezmoitemplates/eww-sizes dictate* tokens.
+W = {{ $eww.dictateW }}
+H = {{ $eww.dictateH }}
+MARGIN = {{ $eww.dictateMargin }}
+
+ACTIVE_STATES = ("starting", "recording", "processing")
+TERMINAL_STATES = ("done", "error", "empty")
+KNOWN_STATES = ACTIVE_STATES + TERMINAL_STATES + ("cancelled", "idle")
+
+# Status label + tone per state. Tone drives dot/status colors in yuck/SCSS;
+# the label text is always shown too (never color alone).
+LABELS = {
+    "starting": ("准备中", "accent"),
+    "recording": ("聆听中", "seal"),
+    "processing": ("正在识别…", "ochre"),
+    "done": ("已上屏", "success"),
+    "error": ("转写失败", "error"),
+    "empty": ("未检测到语音", "ochre"),
+    "cancelled": ("已取消", "accent"),
+    "idle": ("", "accent"),
+}
+HINTS = {
+    "starting": "",
+    "recording": "再次按 $mod+Shift+u 结束",
+    "processing": "正在整理文字…",
+    "done": "",
+    "error": "",
+    "empty": "",
+    "cancelled": "",
+    "idle": "",
+}
+
+# Long preview text keeps only the tail of committed+tentative *combined*
+# (most recent ~90 chars, so the fixed-height card holds ~3 lines); a single
+# leading ellipsis is added only when the combined text was actually trimmed.
+TAIL_LIVE = 90
+TAIL_FINAL = 95
+
+# How many collect() rounds to retry a non-empty target_win geometry
+# before falling back to the focused window (L2: never open on the wrong
+# screen just because the first xdotool raced the window creation).
+TARGET_RETRIES = 4
+
+# Monitors list is cached for this long (xrandr itself takes ~1.6s cold
+# on this host -- measured -- so it must never sit on the open path;
+# stale cache is harmless because geometry is re-clamped per open).
+MONS_TTL = 300.0
+# full-width :wrap label ellipsizes after the first line, because eww sets
+# an ellipsize mode and the fixed window gives the label no real width
+# constraint). So the collector pre-wraps CJK text with explicit newlines:
+# ~26 chars per line fits the 760px card at the 168dpi frame (measured:
+# 28 chars shown before the GTK ellipsis, minus a safety margin). Lines
+# beyond MAX_LINES are dropped from the head (tail kept, one ellipsis).
+WRAP_CHARS = 26
+MAX_LINES = 3
+
+
+def wrap_lines(text: str, width: int = WRAP_CHARS, max_lines: int = MAX_LINES,
+               mark: bool = True) -> str:
+    """Hard-wrap ``text`` to <= ``width`` chars/line, keep the last lines.
+
+    CJK dictation text has no spaces to break on, so this inserts literal
+    newlines every ``width`` chars. Only the last ``max_lines`` lines
+    survive; a leading ellipsis marks dropped head lines unless ``mark``
+    is False (the caller already put the single trim ellipsis elsewhere).
+    Returns the text unchanged when it already fits on one line.
+    """
+    if len(text) <= width:
+        return text
+    lines = [text[i:i + width] for i in range(0, len(text), width)]
+    if len(lines) > max_lines:
+        head = ("…" if mark else "") + lines[-max_lines]
+        lines = [head] + lines[-max_lines + 1:]
+    return "\n".join(lines)
+
+
+def state_path() -> str:
+    base = os.environ.get("VD_STATE_DIR") or os.path.join(
+        os.path.expanduser("~"), ".local", "state", "voice-dictate"
+    )
+    return os.path.join(base, "preview.json")
+
+
+def read_preview() -> dict:
+    """Read preview.json; missing/corrupt/non-object degrades to idle."""
+    try:
+        with open(state_path(), "rb") as f:
+            data = json.loads(f.read().decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return {"state": "idle"}
+    if not isinstance(data, dict):
+        return {"state": "idle"}
+    state = data.get("state")
+    if state not in KNOWN_STATES:
+        data["state"] = "idle"
+    return data
+
+
+def as_float(value) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def is_visible(state: str, visible_until: float, now: float) -> bool:
+    """Active states always show; terminal states show until visible_until."""
+    if state in ACTIVE_STATES:
+        return True
+    if state in TERMINAL_STATES:
+        return now < visible_until
+    return False
+
+
+def fmt_elapsed(seconds: float) -> str:
+    """m:ss timer text (minutes not zero-padded, seconds always two digits)."""
+    total = max(0, int(seconds))
+    minutes, secs = divmod(total, 60)
+    return "%d:%02d" % (minutes, secs)
+
+
+def tail_live(committed: str, tentative: str, limit: int = TAIL_LIVE) -> tuple[str, str]:
+    """Tail-trim committed+tentative combined; at most one leading ellipsis.
+
+    The split point is preserved: if the combined text fits, both segments
+    pass through untouched. If it overflows, the oldest chars drop off the
+    *combined* head (committed shrinks or vanishes first, tentative -- the
+    newest speech -- always survives intact); the ellipsis goes on whichever
+    segment keeps the head of the surviving tail.
+    """
+    combined = committed + tentative
+    if len(combined) <= limit:
+        return committed, tentative
+    keep = combined[-limit:]
+    # How much of `committed` survives the cut (0 == fully trimmed away).
+    cut = len(combined) - limit
+    survives = max(0, len(committed) - cut)
+    if survives:
+        return "…" + committed[-survives:], tentative
+    return "", "…" + tentative
+
+
+def tail_text(text: str, limit: int = TAIL_FINAL) -> str:
+    """Keep the last ``limit`` chars of final text, prefixed with an ellipsis."""
+    if len(text) <= limit:
+        return text
+    return "…" + text[-limit:]
+
+
+def derive(data: dict) -> dict:
+    """Backend preview.json -> display fields for dictation.yuck."""
+    state = data.get("state") or "idle"
+    label, tone = LABELS.get(state, LABELS["idle"])
+    committed = str(data.get("committed") or "")
+    tentative = str(data.get("tentative") or "")
+    final = str(data.get("final") or "")
+    detail = str(data.get("detail") or "")
+    error = str(data.get("error") or "")
+
+    if state in ("starting", "recording"):
+        mode = "live" if (committed or tentative) else "empty"
+    elif state == "processing":
+        mode = "live" if (committed or tentative) else "empty"
+        # nothing heard yet: placeholder line under the status label
+        # (yuck picks per-state wording: processing waits for ASR)
+        if not committed and not tentative and not final:
+            mode = "empty"
+    elif state == "done":
+        mode = "final" if final else "empty"
+    elif state == "error":
+        mode = "error" if (error or detail) else "empty"
+    elif state == "empty":
+        mode = "empty"
+    else:  # cancelled / idle: window is closed, fields are inert
+        mode = "empty"
+
+    committed, tentative = tail_live(committed, tentative)
+    # One ellipsis total: tail_live already marked the surviving head;
+    # wrap truncation must not add a second one.
+    marked = committed.startswith("…") or tentative.startswith("…")
+    committed = wrap_lines(committed, mark=not marked)
+    tentative = wrap_lines(tentative, mark=not marked)
+    final = wrap_lines(tail_text(final))
+
+    # L3: clean field semantics. `error` carries the backend error only
+    # (the error state falls back to detail -- that IS an error line, not
+    # a copy of the status label); `detail` never echoes the status label,
+    # so the yuck guard stays a second line of defence, not the only one.
+    if detail == label:
+        detail = ""
+    error_field = error if state == "error" else ""
+    if state == "error" and not error_field:
+        error_field = detail
+
+    return {
+        "state": state,
+        "status_label": label,
+        "status_tone": tone,
+        "elapsed": fmt_elapsed(as_float(data.get("elapsed"))),
+        "hint": HINTS.get(state, ""),
+        "committed": committed,
+        "tentative": tentative,
+        "final": final,
+        "detail": detail,
+        "error": error_field,
+        "text_mode": mode,
+    }
+
+
+# ----------------------------------------------------------------------
+# Monitor geometry (xrandr --listactivemonitors) + target window center
+# ----------------------------------------------------------------------
+
+_MON_RE = re.compile(
+    r"^\s*\d+:\s+(?P<primary>\+)?(?:\*+)?.*\s+(?P<w>\d+)/(?P<mmw>\d+)x(?P<h>\d+)/(?P<mmh>\d+)\+(?P<x>-?\d+)\+(?P<y>-?\d+)",
+    re.MULTILINE,
+)
+
+
+def parse_monitors(text: str) -> list[dict]:
+    """Parse ``xrandr --listactivemonitors`` into monitor rectangles."""
+    mons = []
+    for m in _MON_RE.finditer(text or ""):
+        mons.append(
+            {
+                "x": int(m.group("x")),
+                "y": int(m.group("y")),
+                "w": int(m.group("w")),
+                "h": int(m.group("h")),
+                "primary": bool(m.group("primary")),
+            }
+        )
+    return mons
+
+
+def pick_monitor(mons: list[dict], cx: float = None, cy: float = None) -> dict:
+    """Monitor containing (cx, cy); else the primary; else the first."""
+    if mons and cx is not None and cy is not None:
+        for mon in mons:
+            if (mon["x"] <= cx < mon["x"] + mon["w"]
+                    and mon["y"] <= cy < mon["y"] + mon["h"]):
+                return mon
+    for mon in mons:
+        if mon["primary"]:
+            return mon
+    return mons[0] if mons else {"x": 0, "y": 0, "w": 1920, "h": 1080,
+                                  "primary": True}
+
+
+def clamp(value: int, lo: int, hi: int) -> int:
+    return max(lo, min(hi, value))
+
+
+def bottom_center(mon: dict) -> tuple[int, int]:
+    """Bottom-center pixel position of the card on ``mon``, clamped in-screen."""
+    x = clamp(mon["x"] + (mon["w"] - W) // 2, mon["x"],
+              max(mon["x"], mon["x"] + mon["w"] - W))
+    y = clamp(mon["y"] + mon["h"] - H - MARGIN, mon["y"],
+              max(mon["y"], mon["y"] + mon["h"] - H))
+    return x, y
+
+
+async def window_center(wid: str) -> tuple[float, float]:
+    """Center of window ``wid`` via xdotool; (None, None) on any failure."""
+    if not wid:
+        return None, None
+    out = await run(
+        ["xdotool", "getwindowgeometry", "--shell", str(wid)], timeout=2.0
+    )
+    fields = {}
+    for line in out.splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            fields[key.strip()] = value.strip()
+    try:
+        x = int(fields["X"]) + int(fields["WIDTH"]) // 2
+        y = int(fields["Y"]) + int(fields["HEIGHT"]) // 2
+        return float(x), float(y)
+    except (KeyError, TypeError, ValueError):
+        return None, None
+
+
+async def pointer_xy() -> tuple[float, float]:
+    out = await run(["xdotool", "getmouselocation", "--shell"], timeout=2.0)
+    fields = {}
+    for line in out.splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            fields[key.strip()] = value.strip()
+    try:
+        return float(fields["X"]), float(fields["Y"])
+    except (KeyError, TypeError, ValueError):
+        return None, None
+
+
+async def focused_window_center() -> tuple[float, float]:
+    wid = await run(["xdotool", "getactivewindow"], timeout=2.0)
+    if wid.isdigit():
+        return await window_center(wid)
+    return None, None
+
+
+class _CollectorState:
+    """Mutable per-collector cache (monitors TTL + position signature)."""
+
+    __slots__ = ("mons", "mons_at", "sig", "pos", "open", "tries")
+
+    def __init__(self) -> None:
+        self.mons: list[dict] = []
+        self.mons_at: float = 0.0
+        self.sig: tuple[str, str] | None = None  # (session, target_win)
+        self.pos: tuple[int, int] | None = None
+        self.open: bool = False
+        self.tries: int = 0  # consecutive target-geometry failures
+
+
+async def monitors(st: _CollectorState) -> list[dict]:
+    """Cached monitor list (TTL); refreshes only when stale/empty."""
+    now = time.time()
+    if st.mons and now - st.mons_at < MONS_TTL:
+        return st.mons
+    mons = parse_monitors(await run(["xrandr", "--listactivemonitors"],
+                                     timeout=3.0))
+    if mons:
+        st.mons, st.mons_at = mons, now
+        return mons
+    return st.mons  # stale-but-usable beats none; [] only before first success
+
+
+async def resolve_position(st: _CollectorState, target_win: str,
+                           retry: bool = True) -> tuple[int, int] | None:
+    """Bottom-center on the target window's monitor, or None to wait.
+
+    L2: a non-empty target_win is authoritative -- while its geometry is
+    (briefly) unresolvable we return None and the caller defers opening
+    instead of flashing the card on the focused window's screen. Only
+    after TARGET_RETRIES failed rounds (or when target_win is empty) do
+    we fall back focused-window -> pointer -> primary. xrandr (cached)
+    and the target geometry run concurrently on a cold cache.
+    """
+    need_mons = not (st.mons and time.time() - st.mons_at < MONS_TTL)
+    if need_mons and target_win:
+        mons, (cx, cy) = await asyncio.gather(
+            monitors(st), window_center(target_win)
+        )
+    elif target_win:
+        mons, (cx, cy) = st.mons, await window_center(target_win)
+    else:
+        mons, (cx, cy) = await monitors(st), (None, None)
+
+    if cx is None and target_win and retry and st.tries < TARGET_RETRIES:
+        st.tries += 1
+        return None  # defer: next poll retries, no wrong-screen flash
+    st.tries = 0
+    if cx is None:
+        cx, cy = await focused_window_center()
+    if cx is None:
+        cx, cy = await pointer_xy()
+    return bottom_center(pick_monitor(mons, cx, cy))
+
+
+# ----------------------------------------------------------------------
+# eww window control (spawn-proof, timeout-bounded, open-state gated)
+# ----------------------------------------------------------------------
+
+async def _eww(*args: str, timeout: float = 3.0) -> str:
+    """One eww client call: always ``timeout N eww ... --no-daemonize``."""
+    return await run(["timeout", str(int(timeout)), "eww", *args,
+                      "--no-daemonize"], timeout=timeout + 1.0)
+
+
+async def eww_window_open() -> bool:
+    out = await _eww("active-windows")
+    return any(line.strip().endswith(": dictation")
+               for line in out.splitlines())
+
+
+async def eww_open(pos: tuple[int, int]) -> bool:
+    """Open the window at ``pos``; True if eww accepted the command.
+
+    No pre-probe: the caller owns the open-state (seeded once in setup(),
+    then tracked locally), so steady state costs zero eww forks. A wedged
+    daemon makes the call time out (empty output, no spawn thanks to
+    --no-daemonize); the caller leaves _open=False and retries next poll
+    instead of believing a phantom open forever.
+    """
+    x, y = pos
+    await _eww("open", "dictation",
+               "--arg", "pos_x=%dpx" % x, "--arg", "pos_y=%dpx" % y)
+    # Success criterion: the card is actually up afterwards. eww prints
+    # nothing on a successful open (measured), so stdout is useless here;
+    # one active-windows probe per open attempt is the reliable signal.
+    # Steady state never reaches this (caller tracks _open locally).
+    return await eww_window_open()
+
+
+async def ensure_closed() -> None:
+    if not await eww_window_open():
+        return
+    # Pre-hide so picom skips the dying window's destroy frames (no flash).
+    wid = await run(["xdotool", "search", "--name", "^Eww - dictation$"],
+                    timeout=2.0)
+    wid = wid.splitlines()[0].strip() if wid.splitlines() else ""
+    if wid:
+        await run(["xprop", "-id", wid, "-f", "_NET_WM_WINDOW_OPACITY",
+                   "32c", "-set", "_NET_WM_WINDOW_OPACITY", "0"],
+                  timeout=2.0)
+    await _eww("close", "dictation")
+
+
+@collector
+class Dictate(PollCollector):
+    name = "dictate"
+    topics = ("dictate",)
+    interval = 0.15
+
+    def __init__(self, store):
+        super().__init__(store)
+        self._st = _CollectorState()
+
+    async def setup(self) -> None:
+        # Seed open-state once (daemon restart may leave a stale card up);
+        # steady state afterwards is tracked locally, zero forks per poll.
+        # Also warm the monitors cache here: xrandr costs ~1.6s cold on
+        # this host, and the first dictation of a session must not pay it.
+        self._st.open = await eww_window_open()
+        await monitors(self._st)
+
+    async def collect(self):
+        data = read_preview()
+        state = data.get("state") or "idle"
+        visible_until = as_float(data.get("visible_until"))
+        now = time.time()
+        visible = is_visible(state, visible_until, now)
+        target_win = str(data.get("target_win") or "").strip()
+        session = str(data.get("session") or "")
+        sig = (session, target_win)
+        st = self._st
+
+        # Window drive, zero subprocess forks in steady state:
+        # * position is (re)resolved only when (session, target_win)
+        #   changes or the card is not open yet -- never per poll;
+        # * a None position (target geometry not ready yet, L2) defers
+        #   opening to a later poll instead of flashing the wrong screen;
+        # * on a position change we resolve FIRST, then close+open once.
+        if visible:
+            if sig != st.sig:
+                st.sig = sig
+                st.tries = 0
+                pos = await resolve_position(st, target_win)
+                if pos is not None:
+                    if st.open and pos != st.pos:
+                        await ensure_closed()
+                        st.open = await eww_open(pos)
+                        st.pos = pos if st.open else None
+                    elif not st.open:
+                        st.open = await eww_open(pos)
+                        st.pos = pos if st.open else None
+                    else:
+                        st.pos = pos
+            elif not st.open:
+                # Previous open failed (or setup found it closed): retry
+                # with a fresh resolve -- never stuck believing phantom-open.
+                pos = await resolve_position(st, target_win, retry=True)
+                if pos is not None:
+                    st.open = await eww_open(pos)
+                    st.pos = pos if st.open else None
+        elif st.open:
+            await ensure_closed()
+            st.open = False
+            st.pos = None
+            st.sig = None
+            st.tries = 0
+
+        payload = derive(data)
+        return {"dictate": json.dumps(payload, ensure_ascii=False,
+                                      separators=(",", ":"))}

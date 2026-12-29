@@ -213,6 +213,11 @@ exec --no-startup-id systemctl --user start fcitx5.service
 # 退出 Rime 英文态 / 重载配置，不惊动任何客户端）；$mod+Shift+Ctrl+i 强制重启。
 bindsym $mod+Shift+i exec --no-startup-id ~/.local/bin/ime-fix
 bindsym $mod+Shift+Control+i exec --no-startup-id ~/.local/bin/ime-fix --hard
+# 语音听写（薄脚本，见 ~/.local/bin/voice-dictate）：$mod+Shift+u 点按切换，
+# 录音中再按则转写（Nano Q5_K_M）+ L1 后处理并粘贴到录音时的活动窗口；
+# 录音中按 $mod+Shift+Escape 取消（丢弃本次录音，不转写、不动剪贴板）。
+bindsym $mod+Shift+u exec --no-startup-id ~/.local/bin/voice-dictate
+bindsym $mod+Shift+Escape exec --no-startup-id ~/.local/bin/voice-dictate cancel
 exec --no-startup-id nm-applet
 # polkit authentication agent — GUI prompt for polkit checks (Bitwarden
 # "Unlock with system authentication", pkexec, etc.). Package: polkit-gnome.

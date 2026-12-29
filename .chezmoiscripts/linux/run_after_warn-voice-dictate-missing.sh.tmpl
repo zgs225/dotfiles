@@ -1,0 +1,20 @@
+{{ if and .isLinux .useI3 -}}
+#!/bin/sh
+# run_after_warn-voice-dictate-missing — warn on every `chezmoi apply` when
+# the ASR engine binary or the default model is missing, mirroring
+# voice-dictate's VD_BIN/VD_MODEL defaults so the two never drift. Plain
+# run_after_ (not run_onchange_): prints on every apply; silent once both
+# exist. VAD absence does NOT warn (runtime degrades gracefully).
+# Best-effort only: must never fail `chezmoi apply` — always exits 0.
+
+# shellcheck disable=SC1008
+base="${VD_BASE:-${HOME:-}/.local/share/voice-dictate}"
+vd_bin="${VD_BIN:-$base/transcribe.cpp/build/bin/transcribe-cli}"
+vd_model="${VD_MODEL:-$base/models/cohere-transcribe-2.0-nano-Q5_K_M.gguf}"
+
+if [ ! -x "$vd_bin" ] || [ ! -f "$vd_model" ]; then
+	printf '⚠ voice-dictate ASR 未安装：BIN=%s MODEL=%s。运行 ~/.local/bin/voice-dictate-install.sh 安装\n' "$vd_bin" "$vd_model" >&2
+fi
+
+exit 0
+{{ end -}}

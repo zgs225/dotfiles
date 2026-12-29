@@ -1,0 +1,80 @@
+{{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
+
+/* ============================================================ DICTATION PREVIEW ============================================================ */
+/* Bottom-center dictation HUD (plan B). Glass popup shell, tone-colored
+ * status dot/label (always paired with text, never color alone), live body
+ * text with committed vs tentative contrast, mono timer. All sizes come
+ * from the eww-sizes dictate* tokens rendered for the active DPI. */
+
+.eww-dictation { background-color: transparent; }
+
+.dictate-card {
+  @include glass-shell($glass-popup);
+  border-radius: {{ $eww.dictateRadius }}px;
+  padding: {{ mulf $eww.dictatePad 0.9 | int }}px {{ $eww.dictatePad }}px;
+}
+
+.dictate-dot {
+  border-radius: $radius-full;
+  min-width: {{ $eww.dictateDot }}px;
+  min-height: {{ $eww.dictateDot }}px;
+}
+.dictate-dot-accent  { background-color: $accent; }
+.dictate-dot-seal    { background-color: $seal; }
+.dictate-dot-ochre   { background-color: $ochre; }
+.dictate-dot-success { background-color: $success; }
+.dictate-dot-error   { background-color: $error; }
+
+.dictate-status {
+  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-size: {{ $eww.dictateMetaFont }}px;
+  font-weight: bold;
+  letter-spacing: 0.6px;
+}
+.dictate-status-accent  { color: $accent; }
+.dictate-status-seal    { color: $seal; }
+.dictate-status-ochre   { color: $ochre; }
+.dictate-status-success { color: $success; }
+.dictate-status-error   { color: $error; }
+
+.dictate-timer {
+  color: $fg-secondary;
+  font-family: "JetBrains Mono", monospace;
+  font-size: {{ $eww.dictateTimerFont }}px;
+}
+
+.dictate-hint {
+  color: $fg-muted;
+  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-size: {{ $eww.dictateMetaFont }}px;
+}
+
+.dictate-body {
+  color: $fg-primary;
+  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-size: {{ $eww.dictateBodyFont }}px;
+}
+.dictate-tentative {
+  color: $fg-secondary;
+}
+.dictate-placeholder {
+  color: $fg-muted;
+}
+.dictate-error {
+  color: $error;
+}
+.dictate-detail {
+  color: $fg-secondary;
+  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-size: {{ $eww.dictateMetaFont }}px;
+}
+
+/* Recording pulse (disabled under .motion-off by the global rule). */
+@keyframes dictate-pulse {
+  0%   { opacity: 1; }
+  50%  { opacity: 0.35; }
+  100% { opacity: 1; }
+}
+.dictate-dot-seal {
+  animation: dictate-pulse 1.6s ease-in-out infinite;
+}
