@@ -101,6 +101,11 @@ handle_transition() {
     keepawake_policy
     sig="$KW_MODE:$new_state"
     [ "$sig" = "$applied_sig" ] && return 1
+    if [ "$(kw_get locked)" = "1" ]; then
+        # Locked: defer. Never touch xset while the lock screen is up, and
+        # leave applied_sig stale so the unlock poke re-applies.
+        return 1
+    fi
     apply_for_state "$new_state"
     applied_sig="$sig"
     return 0
@@ -134,8 +139,14 @@ wait_for_x || exit 1
 
 if on_ac; then current_state="ac"; else current_state="bat"; fi
 keepawake_policy
-apply_for_state "$current_state"
-applied_sig="$KW_MODE:$current_state"
+if [ "$(kw_get locked)" = "1" ]; then
+    # Started while locked: skip the first apply; applied_sig stays empty
+    # so the unlock poke applies the real policy via handle_transition.
+    applied_sig=""
+else
+    apply_for_state "$current_state"
+    applied_sig="$KW_MODE:$current_state"
+fi
 
 # Start at 0 so the very first real event is never swallowed by debounce.
 last_transition=0

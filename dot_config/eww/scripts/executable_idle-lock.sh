@@ -133,7 +133,10 @@ apply_for_state() {  # $1 = ac|bat ; uses KW_MODE as computed by keepawake_polic
 
 # Respawn if child died without changing power state (X-auth race, crash).
 ensure_xidlehook() {
-    if [ "$current_mode" = "none" ]; then
+    if [ "$current_mode" = "none" ] || [ "$current_mode" = "locked" ]; then
+        return 0
+    fi
+    if [ "$(kw_get locked)" = "1" ]; then
         return 0
     fi
     if [ -n "$XIDLE_PID" ] && kill -0 "$XIDLE_PID" 2>/dev/null; then
@@ -153,6 +156,14 @@ handle_transition() {
     keepawake_policy
     sig="$KW_MODE:$new_state"
     [ "$sig" = "$applied_sig" ] && return 1
+    if [ "$(kw_get locked)" = "1" ]; then
+        # Locked: defer. Keep the pre-lock xidlehook running as-is, do not
+        # touch xidlehook/xset, and leave applied_sig stale so the unlock
+        # poke (USR1 from _lock_exit) re-applies. Mark mode=locked only so
+        # ensure_xidlehook never respawns a new xidlehook while locked.
+        current_mode="locked"
+        return 1
+    fi
     apply_for_state "$new_state"
     applied_sig="$sig"
     return 0
@@ -189,8 +200,16 @@ wait_for_x || exit 1
 
 if on_ac; then current_state="ac"; else current_state="bat"; fi
 keepawake_policy
-apply_for_state "$current_state"
-applied_sig="$KW_MODE:$current_state"
+if [ "$(kw_get locked)" = "1" ]; then
+    # Started while locked: no xidlehook at all, applied_sig stays empty so
+    # the unlock poke applies the real policy via handle_transition.
+    current_mode="locked"
+    XIDLE_LOCKCMD=""
+    applied_sig=""
+else
+    apply_for_state "$current_state"
+    applied_sig="$KW_MODE:$current_state"
+fi
 
 # Start at 0 so the very first real event is never swallowed by debounce.
 last_transition=0

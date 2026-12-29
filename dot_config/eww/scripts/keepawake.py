@@ -109,10 +109,10 @@ PYTHON = sys.executable or "/usr/bin/python3"
 # preset -> (screen, sleep, lid)
 PRESETS = {"full": (1, 1, 1), "noscreen": (0, 1, 1), "lockonly": (0, 0, 0)}
 AXIS_KEYS = ("screen", "sleep", "lid")
-INT_KEYS = ("active", "gen", "deadline", "screen", "sleep", "lid", "holder_pid", "since")
+INT_KEYS = ("active", "gen", "deadline", "screen", "sleep", "lid", "holder_pid", "since", "locked", "lock_pid")
 # Written in this exact order — readers do not care, diffs do.
 KEYS = ("active", "gen", "preset", "deadline", "screen", "sleep", "lid",
-        "holder_pid", "since", "reason")
+        "holder_pid", "since", "reason", "locked", "lock_pid")
 
 USAGE = """usage: keepawake status [--json]
        keepawake on [--preset full|noscreen|lockonly]
@@ -188,7 +188,7 @@ def kill_pid(pid: int) -> None:
 
 DEFAULT_STATE = {
     "active": 0, "gen": 0, "preset": "full", "deadline": 0,
-    "screen": 0, "sleep": 0, "lid": 0, "holder_pid": 0, "since": 0, "reason": "",
+    "screen": 0, "sleep": 0, "lid": 0, "holder_pid": 0, "since": 0, "reason": "", "locked": 0, "lock_pid": 0,
 }
 
 
@@ -443,6 +443,8 @@ def parse_xset(out: str) -> dict:
 
 def apply_display() -> None:
     """Keep the display awake. A dead X must never abort the state change."""
+    if read_state().get("locked", 0) == 1:
+        return  # locked: never force-on the lock screen; _lock_exit replays
     if not os.path.exists(DISPLAY_PATH):
         saved = parse_xset(run_out([XSET, "q"]))
         try:
@@ -455,6 +457,8 @@ def apply_display() -> None:
 
 def restore_display() -> None:
     """Replay display.json exactly, then drop it. Never guess."""
+    if read_state().get("locked", 0) == 1:
+        return  # locked: keep snapshot; _lock_exit restores after unlock
     try:
         with open(DISPLAY_PATH) as f:
             saved = json.load(f)
@@ -582,10 +586,32 @@ def cmd_hold() -> int:
 # ── reconcile ───────────────────────────────────────────────────────────────
 
 def reconcile() -> bool:
-    """active==1 with a dead holder == a lost session (suspend, crash, kill)."""
+    """active==1 with a dead holder == a lost session (suspend, crash, kill).
+
+    Also self-heals a stale lock: locked==1 whose lock_pid is dead/<=0 is
+    cleared (and services poked) without any force-on — if the screen is
+    in fact still locked the next _lock_enter will re-assert it, and the
+    holder-loss path below (do_off) still runs restore/poke as usual.
+    """
+    changed = False
     st = read_state()
+    if st.get("locked", 0) == 1 and (st.get("lock_pid", 0) <= 0
+                                     or not pid_alive(st["lock_pid"])):
+        warn("lock pid %s is gone; clearing stale locked state" % st.get("lock_pid", 0))
+        st = dict(st, locked=0, lock_pid=0)
+        write_state(st)
+        st = read_state()
+        # Replay only when the desired display is NOT keepawake-screen-on:
+        # restoring a deferred display.json is safe (no force on), whereas
+        # applying active/screen=1 here could force-on a lock screen if the
+        # killed lock.sh left an orphaned i3lock still holding the grab.
+        if st["active"] != 1 or st["screen"] != 1:
+            restore_display()
+        poke_services()
+        changed = True
+        st = read_state()
     if st["active"] != 1 or pid_alive(st["holder_pid"]):
-        return False
+        return changed
     warn("holder is gone; turning off")
     do_off("lost")
     return True
@@ -697,6 +723,7 @@ def activate(st: dict, preset: str, deadline: int, axes=None, reason: str = "cli
         "active": 1, "gen": st["gen"] + 1, "preset": preset,
         "deadline": int(deadline), "screen": screen, "sleep": sleep_axis,
         "lid": lid, "holder_pid": 0, "since": since, "reason": reason,
+        "locked": st.get("locked", 0), "lock_pid": st.get("lock_pid", 0),
     }
     write_state(new)                     # the holder must see its own session first
     install_holder(old_pid, new)
@@ -850,6 +877,75 @@ def cmd_toggle(_argv: list[str]) -> int:
     return activate(st, st["preset"] or "full", 0)
 
 
+def _parse_lock_pid(argv: list[str]):
+    """Parse ``--pid PID`` for _lock_enter/_lock_exit; None on usage error."""
+    pid = None
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--pid":
+            if i + 1 >= len(argv):
+                return None
+            pid = argv[i + 1]
+            i += 2
+        elif arg.startswith("--pid="):
+            pid = arg.split("=", 1)[1]
+            i += 1
+        else:
+            return None
+    if pid is None:
+        return None
+    try:
+        pid_int = int(pid)
+    except ValueError:
+        return None
+    if str(pid_int) != pid.strip() and not (pid.strip().isdigit()):
+        return None
+    if pid_int <= 0:
+        return None
+    return pid_int
+
+
+def cmd_lock_enter(argv: list[str]) -> int:
+    """Internal: the lock screen is up. Only touches locked/lock_pid."""
+    pid = _parse_lock_pid(argv)
+    if pid is None:
+        return usage_error("bad --pid for _lock_enter")
+    st = read_state()
+    if st.get("locked", 0) == 1 and st.get("lock_pid", 0) == pid:
+        return 0
+    cur = st.get("lock_pid", 0)
+    if st.get("locked", 0) == 1 and cur > 0 and cur != pid and pid_alive(cur):
+        warn("lock already held by pid %d; refusing _lock_enter from pid %d" % (cur, pid))
+        return 1
+    new = dict(st, locked=1, lock_pid=pid)
+    write_state(new)
+    poke_services()
+    return 0
+
+
+def cmd_lock_exit(argv: list[str]) -> int:
+    """Internal: the lock screen is down. Replay the deferred display."""
+    pid = _parse_lock_pid(argv)
+    if pid is None:
+        return usage_error("bad --pid for _lock_exit")
+    st = read_state()
+    if st.get("locked", 0) != 1:
+        return 0
+    cur = st.get("lock_pid", 0)
+    if cur != pid and pid_alive(cur):
+        warn("lock held by pid %d; refusing _lock_exit from pid %d" % (cur, pid))
+        return 1
+    write_state(dict(st, locked=0, lock_pid=0))
+    st = read_state()
+    if st["active"] == 1 and st["screen"] == 1:
+        apply_display()
+    else:
+        restore_display()
+    poke_services()
+    return 0
+
+
 def cmd_status(argv: list[str]) -> int:
     as_json = False
     for arg in argv:
@@ -881,6 +977,8 @@ MUTATORS = {
     "for": cmd_for,
     "extend": cmd_extend,
     "set": cmd_set,
+    "_lock_enter": cmd_lock_enter,
+    "_lock_exit": cmd_lock_exit,
 }
 
 

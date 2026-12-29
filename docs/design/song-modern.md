@@ -437,6 +437,16 @@
 - 解锁环：常态/验证中 `accent #9ec8c0`（透明层级按既有），退格 `warn #d8a23c`，
   错误 `error #cc6650`；无填充纯线环。
 - 静态画面，无动画；`lock-render.py` 的题跋/诗句色彩、`lock.sh` 的缓存与兜底同步更新。
+- **锁屏生命周期行为**（与上条并列，不改视觉）：`lock.sh` 在 i3lock 后台化后
+  best-effort 调用 `timeout 2 keepawake _lock_enter --pid $$`（失败不影响锁屏），
+  EXIT trap 顺序为 stop_esc_blank → `_lock_exit --pid $$` → 恢复 dunst，主路径与
+  fallback 均覆盖，`flock` 第二实例不触发钩子；导出 `LOCK_BLANK_SEC`（默认 30，可覆盖）。
+  锁屏期 `keepawake` 进入 quiet/defer（`locked=1` 时 `apply_display`/`restore_display`
+  no-op、电源栈 defer，X 更改解锁后由 `_lock_exit` 落地），熄屏权独占转移给
+  `esc-blank.py` + 纯状态机 `esc_blank_state.LockDisplay`（lit/dark）：ESC 切换熄屏、
+  空闲 `LOCK_BLANK_SEC=30` 秒在 `active==1 && screen==1` 时熄屏一次（非无限 watchdog，
+  select ≤1s、disabled 时推迟一个周期再查），ESC 去重按 per-device、release 不动状态。
+  细节契约见 §10 第 8 条与 `dot_agents/docs/keepawake.md`。
 
 ### 9.10 壁纸 / 默认底图
 
@@ -475,7 +485,14 @@
    必须单引号（如 `'(box)'`）；collector 不得阻塞、不得让子进程继承锁 fd；不直接编辑生成的 pyc。
 8. **keepawake 状态契约**：唯一状态文件 `${XDG_RUNTIME_DIR:-/run/user/$UID}/keepawake/state`
    （`key=value`，原子写 + `flock`，0600），字段 `active/gen/preset/deadline/screen/sleep/lid/
-   holder_pid/since/reason`；CLI `keepawake status --json` 是 UI 数据源；`preset` 仅
+   holder_pid/since/reason/locked/lock_pid`；尾部 `locked=1|0`、`lock_pid=<pid>` 为**内部**
+   锁屏生命周期字段（append、默认 0、旧文件缺字段默认 0；不进 `status --json`/eww topic，
+   人读 `status` 可见；`locked` 变化不 bump `gen`、不重启持有者，`activate`/`do_off`/`set`/
+   `extend` 均保留）：`locked=1` 表示 i3lock 在场、显示链路 quiet/defer，X 更改延迟到解锁由
+   内部命令 `keepawake _lock_exit --pid <lock.sh pid>` 按当前 `active/screen` 一次性落地；
+   锁屏期 `idle-lock`/`dpms-auto` 的 `handle_transition` defer（不 apply、不更新 `applied_sig`、
+   不碰 xset/xidlehook，idle-lock 不 respawn xidlehook），启动时已锁则跳过首次 apply、
+   `applied_sig=""`，解锁 USR1 后正常 apply。CLI `keepawake status --json` 是 UI 数据源；`preset` 仅
    `full|noscreen|lockonly`；bar 图标纯字形无文字、倒计时只在 rofi 菜单；`lid` 已无效（合盖由
    lid-watchdog 强制挂起，常亮不得否决合盖）；不要在别处另存第二份状态。
 9. **锁屏 flock / socket 协议**：`$XDG_RUNTIME_DIR/i3-lock.$UID.lock` 上 `flock -n` 保证单实例；

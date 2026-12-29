@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""esc-blank.py — turn the panel off when ESC is pressed on the lock screen.
+"""esc-blank.py — ESC/idle panel blanking on the lock screen.
 
 Started by lock.sh for the lifetime of i3lock (it exits when its parent dies),
 so it can never blank the screen in an unlocked session.
@@ -20,29 +20,28 @@ at the device layer and are exempt from grabs, so XI_RawKeyPress on the root
 window still reports every key i3lock swallows. Verified on this machine
 against a real i3lock grab: RawKeyPress detail=9 / keysym=Escape arrives.
 
-Why the `blanked` bookkeeping
------------------------------
-Any input wakes a DPMS-off panel *before* the key is delivered, so by the time
-the raw event reaches us the panel is already lit again. The press that wakes
-a dark lock screen must therefore not blank it, or ESC would look broken
-(screen flashes, goes dark, and pressing ESC "does nothing"). `blanked` tracks
-"we blanked it and no other input has arrived since", which is exactly the
-condition under which this ESC is the waking press:
+Behaviour (state machine: esc_blank_state.LockDisplay)
+-------------------------------------------------------
+* ESC press on a lit lock screen -> ``xset dpms force off`` (independent
+  subprocess) and stay dark until the next input.
+* Any input on a dark lock screen only *wakes* it (X already woke the DPMS
+  panel before delivering the raw event): it never re-blanks.  An ESC
+  release never changes state, so the release/repeat tail of the press that
+  blanked the panel cannot flip it straight back.
+* While keepawake holds the screen on (state file ``active=1, screen=1``),
+  manual lock auto-blanks after ``LOCK_BLANK_SEC`` idle seconds (default
+  30; ``0`` = immediately due).  The state file is re-read on every check —
+  read-only, never written, no shell fork.
 
-    ESC on a lit panel   -> xset dpms force off, blanked = True
-    ESC on our dark panel-> leave it lit (the press just woke it)
-    any other input      -> blanked = False (that input woke the panel)
+Long-connection hygiene: this client issues *no* request/reply round-trip
+after setup (DPMS goes through a separate ``xset`` process, the keepawake
+state is a plain file read) — python-xlib is known to desync its
+request/reply matching over a long session, and a wedged watcher would
+silently lose the feature.
 
-A panel blanked by somebody else (idle-lock.sh's "30s after auto-lock" timer,
-dpms-auto.sh on battery) cannot be detected reliably — the wake races our
-state query and wins — so ESC there just re-blanks it: press any other key to
-wake. That matches the classic i3lock behaviour of "ESC = go dark".
-
-DPMS is driven through `xset` (its own X connection, same idiom as
-idle-lock.sh) so this client issues *no* request/reply round-trip on its
-long-lived connection: python-xlib is known to desync its request/reply
-matching over a long session (see the patched keyd-application-mapper note in
-eos-bootstrap), and a wedged watcher would silently lose the feature.
+Test seams (env): ``ESC_BLANK_XSET`` (xset path, default ``xset``),
+``ESC_BLANK_KA_STATE`` (keepawake state path override),
+``LOCK_BLANK_SEC`` (idle blank seconds; invalid/negative falls back to 30).
 
 Tested with a /dev/uinput virtual keyboard (real input path, so the DPMS wake
 behaves exactly like a physical key) against i3lock -n, plus SIGTERM/SIGKILL
@@ -50,19 +49,29 @@ of lock.sh to confirm the watcher never outlives the lock.
 """
 
 import ctypes
+import datetime
 import os
 import select
 import signal
 import struct
 import subprocess
 import sys
+import time
+
+# lock.sh runs this script by path; make the sibling state module importable
+# regardless of the caller's cwd / PYTHONPATH.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from Xlib import XK, display
 from Xlib.ext import xinput
 
+from esc_blank_state import LockDisplay
+
 
 def log(msg):
-    print(f"esc-blank: {msg}", file=sys.stderr, flush=True)
+    now = datetime.datetime.now()
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}"
+    print(f"{stamp} esc-blank: {msg}", file=sys.stderr, flush=True)
 
 
 def die_with_parent():
@@ -77,15 +86,105 @@ def die_with_parent():
         sys.exit(0)
 
 
-def force_off():
+def parse_blank_sec(raw):
+    """LOCK_BLANK_SEC: default 30; invalid/negative -> 30; 0 allowed."""
+    if raw is None or raw == "":
+        return 30.0
     try:
-        return subprocess.run(
-            ["xset", "dpms", "force", "off"],
-            capture_output=True,
-            timeout=5,
-        ).returncode == 0
-    except (OSError, subprocess.SubprocessError):
+        value = float(raw)
+    except (TypeError, ValueError):
+        return 30.0
+    if value != value or value in (float("inf"), float("-inf")) or value < 0:
+        return 30.0
+    return value
+
+
+def ka_state_path():
+    """Keepawake state file: ESC_BLANK_KA_STATE override, else the
+    ${XDG_RUNTIME_DIR:-/run/user/$UID}/keepawake/state default."""
+    override = os.environ.get("ESC_BLANK_KA_STATE")
+    if override:
+        return override
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.path.join(runtime, "keepawake", "state")
+
+
+def auto_blank_enabled(state_path=None):
+    """True iff keepawake is holding the screen on (active=1 and screen=1).
+
+    Read-only plain-file parse (``key=value`` lines); a missing/corrupt
+    file or missing keys reads as disabled.  Never writes the file and
+    never forks a shell.
+    """
+    path = state_path or ka_state_path()
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            fields = {}
+            for line in fh:
+                key, sep, value = line.partition("=")
+                if sep:
+                    fields[key.strip()] = value.strip()
+    except OSError:
         return False
+    return fields.get("active") == "1" and fields.get("screen") == "1"
+
+
+def make_force_off(xset_path=None):
+    """DPMS off via an independent ``xset`` subprocess (no request/reply
+    round-trip on this client's long-lived connection)."""
+    xset = xset_path or os.environ.get("ESC_BLANK_XSET") or "xset"
+
+    def force_off():
+        try:
+            return subprocess.run(
+                [xset, "dpms", "force", "off"],
+                capture_output=True,
+                timeout=5,
+            ).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    return force_off
+
+
+def event_deviceid(ev):
+    """Source deviceid of an XI2 raw event.
+
+    python-xlib registers DeviceEventData parsing only for the *non-raw*
+    evtypes (KeyPress/ButtonPress/Motion/...), so a Raw* GenericEvent
+    arrives as opaque ``ev.data`` bytes in the XI2 wire layout:
+    ``deviceid`` (CARD16) at offset 0, ``detail`` (keycode/button) at
+    offset 6.  Fall back to structured attrs if a future python-xlib
+    starts parsing raw events.
+    """
+    for attr in ("deviceid", "sourceid"):
+        value = getattr(ev, attr, None)
+        if isinstance(value, int):
+            return value
+    data = getattr(ev, "data", b"") or b""
+    try:
+        raw = bytes(data)
+    except Exception:
+        return 0
+    if len(raw) >= 2:
+        return struct.unpack_from("<H", raw, 0)[0]
+    return 0
+
+
+def event_code(ev):
+    """Keycode/button detail of an XI2 raw event (CARD32 at data offset 6)."""
+    for attr in ("detail", "code"):
+        value = getattr(ev, attr, None)
+        if isinstance(value, int):
+            return value
+    data = getattr(ev, "data", b"") or b""
+    try:
+        raw = bytes(data)
+    except Exception:
+        return 0
+    if len(raw) >= 10:
+        return struct.unpack_from("<I", raw, 6)[0]
+    return 0
 
 
 def main():
@@ -115,26 +214,30 @@ def main():
         if dsp.keycode_to_keysym(code, 0) == XK.XK_Escape
     }
 
+    state_path = ka_state_path()
+    lock_display = LockDisplay(
+        make_force_off(),
+        blank_sec=parse_blank_sec(os.environ.get("LOCK_BLANK_SEC")),
+        auto_blank_enabled=lambda: auto_blank_enabled(state_path),
+        log=log,
+        clock=time.monotonic,
+    )
+
+    log(f"watching for ESC (escape keycodes: {sorted(escape_codes)}); "
+        f"blank_sec={lock_display.blank_sec:g} ka_state={state_path}")
+
     fds = [dsp.fileno()]
-    esc_down = False
-    blanked = False
-
-    def on_escape():
-        nonlocal blanked
-        if blanked:
-            blanked = False
-            log("ESC on our own blank — leaving the panel awake")
-            return
-        if force_off():
-            blanked = True
-            log("panel off")
-        else:
-            log("xset dpms force off failed")
-
-    log(f"watching for ESC (escape keycodes: {sorted(escape_codes)})")
-
     while True:
-        select.select(fds, [], [], None)
+        timeout = lock_display.next_timeout()
+        if timeout is None:
+            wait = 1.0  # poll so keepawake state changes are noticed
+        else:
+            wait = min(1.0, timeout)
+        try:
+            select.select(fds, [], [], wait)
+        except InterruptedError:
+            pass
+
         while dsp.pending_events():
             ev = dsp.next_event()
             if ev.__class__.__name__ != "GenericEvent":
@@ -142,27 +245,28 @@ def main():
             if ev.extension != info.major_opcode:
                 continue
 
-            if ev.evtype not in (
-                xinput.RawKeyPress,
-                xinput.RawKeyRelease,
-                xinput.RawButtonPress,
-            ):
-                blanked = False  # pointer motion woke the panel
-                continue
+            deviceid = event_deviceid(ev)
+            code = event_code(ev)
+            now = time.monotonic()
+            if ev.evtype == xinput.RawKeyPress:
+                lock_display.handle(
+                    "key_press", deviceid=deviceid, code=code,
+                    is_escape=code in escape_codes, now=now)
+            elif ev.evtype == xinput.RawKeyRelease:
+                lock_display.handle(
+                    "key_release", deviceid=deviceid, code=code,
+                    is_escape=code in escape_codes, now=now)
+            elif ev.evtype == xinput.RawButtonPress:
+                lock_display.handle(
+                    "button_press", deviceid=deviceid, code=code,
+                    is_escape=False, now=now)
+            elif ev.evtype == xinput.RawMotion:
+                lock_display.handle(
+                    "motion", deviceid=deviceid, code=code,
+                    is_escape=False, now=now)
+            # Any other evtype: ignored — never clear display state.
 
-            code = struct.unpack_from("<I", bytes(ev.data), 6)[0]
-            if code in escape_codes:
-                if ev.evtype == xinput.RawKeyPress:
-                    # Press repeats and the slave+master duplicate of a single
-                    # press both land here; only the first counts.
-                    if not esc_down:
-                        esc_down = True
-                        on_escape()
-                else:
-                    esc_down = False
-            elif blanked:
-                blanked = False
-                log("panel woken by other input")
+        lock_display.tick()
 
 
 if __name__ == "__main__":

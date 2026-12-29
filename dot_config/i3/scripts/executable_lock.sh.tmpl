@@ -22,6 +22,30 @@ ESC_BLANK_SCRIPT="$HOME/.config/i3/scripts/esc-blank.py"
 # also arms PR_SET_PDEATHSIG so a SIGKILLed lock.sh cannot orphan it.
 ESC_BLANK_PID=""
 
+# keepawake lock-lifecycle hooks. While locked, keepawake suppresses its
+# `xset dpms force on` holder (state locked=1) so esc-blank.py's ESC/idle
+# blanking is not fought; instead esc-blank.py auto-blanks after
+# LOCK_BLANK_SEC idle seconds when keepawake is actually holding the screen
+# on (active=1, screen=1). Hooks are best-effort and must never delay or
+# break the lock itself: timeout-bounded, failures swallowed, and the
+# `_lock_enter` call happens right after i3lock is backgrounded (i3lock
+# already holds the grab by then, so the desktop is never exposed).
+KEEP_AWAKE_BIN="$HOME/.config/eww/scripts/keepawake"
+LOCK_ENTERED=0
+LOCK_BLANK_SEC="${LOCK_BLANK_SEC:-30}"
+export LOCK_BLANK_SEC
+
+enter_locked() {
+    LOCK_ENTERED=1
+    timeout 2 "$KEEP_AWAKE_BIN" _lock_enter --pid "$$" >/dev/null 2>&1 || true
+}
+
+exit_locked() {
+    [[ "$LOCK_ENTERED" == 1 ]] || return 0
+    LOCK_ENTERED=0
+    timeout 2 "$KEEP_AWAKE_BIN" _lock_exit --pid "$$" >/dev/null 2>&1 || true
+}
+
 start_esc_blank() {
     [[ -n "$ESC_BLANK_PID" ]] && return 0
     python3 "$ESC_BLANK_SCRIPT" &
@@ -35,7 +59,7 @@ stop_esc_blank() {
 }
 
 dunstctl set-paused true 2>/dev/null || true
-trap 'stop_esc_blank; dunstctl set-paused false 2>/dev/null || true' EXIT
+trap 'stop_esc_blank; exit_locked; dunstctl set-paused false 2>/dev/null || true' EXIT
 
 COMPOSE="$CACHE_DIR/_compose.jpg"
 SOCK="$CACHE_DIR/sock"
@@ -66,6 +90,7 @@ else
     start_esc_blank
     i3lock -n -c {{ .colors.bg_base | trimPrefix "#" }} &
     lock_pid=$!
+    enter_locked
     trap 'kill "$lock_pid" 2>/dev/null || true' TERM INT
     wait "$lock_pid" || true
     exit 0
@@ -112,6 +137,7 @@ i3lock \
     --wrong-color=00000000 \
     --separator-color=00000000 &
 lock_pid=$!
+enter_locked
 # Propagate TERM/INT to i3lock: killing lock.sh must not leave an orphaned
 # i3lock holding the screen and input grab (observed during testing).
 trap 'kill "$lock_pid" 2>/dev/null || true' TERM INT
