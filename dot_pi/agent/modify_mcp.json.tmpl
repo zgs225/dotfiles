@@ -1,0 +1,94 @@
+#!/bin/sh
+# chezmoi modify_ 脚本：按设备能力生成 pi 的 mcp.json，而不是无条件整文件覆盖。
+#
+# 为什么是 modify_：
+#   1. pi 的 /mcp 面板会把 enabled / exposure / toolExposure 回写到同一个文件，
+#      直接模板覆盖会让 chezmoi apply 卡在 "has changed since chezmoi last
+#      wrote it?"，与 settings.json 是同一类漂移（见 docs/chezmoi-runtime-drift.md）。
+#   2. 不是每台设备都装了对应的 App / 工具：本机不满足条件的 server 就不该出现。
+#
+# 做法：
+#   - 模板在每次 apply 时实时探测本机能力（lookPath / stat），得出"本机应有的
+#     server 集合" desired（Linux / macOS 都适用）。
+#   - 用 jq 与现有文件合并：
+#       * 结构字段（command/args/env/url/headers/description/...）以 desired 为准；
+#       * 面板字段（enabled/exposure/toolExposure）若 desired 未声明则保留现状；
+#       * desired 里没有的 server 直接删除（没装应用的设备上不留条目）；
+#       * 顶层其它键原样保留。
+#
+# 探测条件：
+#   trilium     ~/.pi/agent/trilium-etapi-token 存在（chezmoi 解密后才会有）
+#   secgate-vpn ~/Workspace/Misc/secgate-vpn-docker/control/secgate_mcp.py 存在 + python3
+#   responsively 本机装了 Responsively App（Linux: PATH 里的 responsively 或
+#               /opt/responsively/AppRun；macOS: /Applications 或 ~/Applications 下的 .app）
+
+set -e
+
+{{- $home := .chezmoi.homeDir -}}
+{{- $token := joinPath $home ".pi/agent/trilium-etapi-token" -}}
+{{- $secgateScript := joinPath $home "Workspace/Misc/secgate-vpn-docker/control/secgate_mcp.py" -}}
+{{- $hasTrilium := ne (stat $token) nil -}}
+{{- $hasSecgate := and (ne (stat $secgateScript) nil) (ne (lookPath "python3") "") -}}
+{{- $hasResp := ne (lookPath "responsively") "" -}}
+{{- range list (joinPath $home "Applications/Responsively.app") "/Applications/Responsively.app" "/opt/responsively/AppRun" -}}
+{{- if ne (stat .) nil }}{{ $hasResp = true }}{{ end -}}
+{{- end -}}
+{{- $servers := dict -}}
+{{- if $hasTrilium -}}
+{{- $_ := set $servers "trilium" (dict
+      "type" "http"
+      "url" "https://notes.yuez.me/mcp"
+      "headers" (dict "Authorization" "!echo Bearer $(cat \"$HOME/.pi/agent/trilium-etapi-token\")")
+      "description" "Trilium Notes 个人知识库：检索、阅读与写入笔记") -}}
+{{- end -}}
+{{- if $hasSecgate -}}
+{{- $_ := set $servers "secgate-vpn" (dict
+      "command" "python3"
+      "args" (list "~/Workspace/Misc/secgate-vpn-docker/control/secgate_mcp.py")
+      "env" (dict
+        "SECGATE_CONTAINER" "secgate-gui"
+        "SECGATE_SSH_HOST" "dsm"
+        "SECGATE_DOCKER" "/var/services/homes/yuez/bin/docker-sudo")
+      "description" "SecGate VPN 控制（DSM 192.168.2.183 上的 secgate-gui 容器，经 ssh dsm + sudo docker 访问）：状态、link CRUD、连接/断开、2FA") -}}
+{{- end -}}
+{{- if $hasResp -}}
+{{- $_ := set $servers "responsively" (dict
+      "command" "npx"
+      "args" (list "-y" "@responsively/mcp")
+      "description" "Responsively App 响应式测试：多设备预览导航、截图、阅读页面与交互") -}}
+{{- end }}
+desired=$(cat <<'MCP_JSON'
+{{ toPrettyJson (dict "mcpServers" $servers) }}
+MCP_JSON
+)
+
+current=$(cat)
+
+# 没有 jq 就退回声明式内容（面板字段会丢，但不至于写坏文件）
+if ! command -v jq >/dev/null 2>&1; then
+	printf 'modify_mcp: jq 未安装，写入声明式内容\n' >&2
+	printf '%s\n' "$desired"
+	exit 0
+fi
+
+# 首次部署或文件已损坏：直接写声明式内容
+if [ -z "$current" ] || ! printf '%s' "$current" | jq -e . >/dev/null 2>&1; then
+	printf '%s\n' "$desired"
+	exit 0
+fi
+
+out=$(printf '%s' "$current" | jq --argjson desired "$desired" '
+	. as $cur
+	| ($desired.mcpServers // {}) as $want
+	| .mcpServers = (
+		reduce ($want | keys_unsorted[]) as $k ({};
+			.[$k] = (
+				(($cur.mcpServers[$k] // {}) | {enabled, exposure, toolExposure}
+					| with_entries(select(.value != null)))
+				+ $want[$k]
+			)
+		)
+	)
+')
+
+printf '%s\n' "$out"

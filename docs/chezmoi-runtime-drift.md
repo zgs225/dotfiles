@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | `~/.config/mimeapps.list` | `xdg-mime`（手动）、百度网盘（Electron）、clash-verge（Tauri） | `baidunetdisk` 的 `x-scheme-handler/baiduyunguanjia`；clash-verge 在 `[Added Associations]` 另写一份 `x-scheme-handler/clash{,-verge}` | 每次这两个 app 启动（幂等，re-add 后不再漂） | re-add |
 | `~/.pi/agent/settings.json` | pi 自身 | `lastChangelogVersion`（已看过的 changelog 版本） | 每次 pi 升级 | re-add，接受周期性一行漂移 |
-| `~/.pi/agent/mcp.json` | pi 的 `/mcp` 面板 | 在面板里改 exposure 或启用/禁用 server 时回写该条目 | 仅在面板里改设置时 | re-add；想保留仓库里的写法就别在面板里改这两项 |
+| `~/.pi/agent/mcp.json` | pi 的 `/mcp` 面板 | 在面板里改 exposure 或启用/禁用 server 时回写该条目（`enabled`/`exposure`/`toolExposure`） | 仅在面板里改设置时 | 已由 `dot_pi/agent/modify_mcp.json.tmpl` 合并托管（结构字段以仓库为准，面板字段保留，设备缺应用时自动删条目）——无需 re-add；想改结构配置就改模板 |
 | `~/.config/gtk-3.0/bookmarks` | Thunar 侧栏（Add Bookmark / 拖拽 / rename / remove-bookmark）、GTK 文件对话框（Ctrl+B）、XDG portal 文件框 | XDG 书签行 `file:///path`（可选 `\t名称`），行序即侧栏顺序 | 每次在 Thunar 侧栏或任何 GTK 文件对话框里增删/改书签 | re-add（应用写的即"事实"）；想让仓库做权威就改源文件后 `chezmoi apply` |
 | `~/.config/user-dirs.dirs` + `user-dirs.locale` | `xdg-user-dirs-update`（登录时 systemd user unit `xdg-user-dirs.service`，挂在 `graphical-session-pre.target`） | `XDG_*_DIR="$HOME/..."`；仍有默认值的条目会按当前 locale 重新翻译 | 仅当 `user-dirs.locale` 与当前 LANG 不一致时 | re-add；注意本仓库把 Desktop/Music/Templates/Public/Projects 有意设为 `$HOME`（=禁用，GLib 返回 `$HOME`、GTK/Thunar 不展示），不要当错误改回默认路径 |
 
