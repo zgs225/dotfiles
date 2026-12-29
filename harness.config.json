@@ -32,6 +32,12 @@
       "command": "node scripts/tests/test-lint-abs-paths.mjs",
       "script": "test:abs-paths",
       "timeoutMs": 180000
+    },
+    {
+      "id": "voice-dictate-waveform",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-voice-dictate-waveform.sh",
+      "timeoutMs": 120000
     }
   ]
 }

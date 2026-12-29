@@ -3,10 +3,15 @@
 
 Polls the backend single-source state file
 ``${VD_STATE_DIR:-$HOME/.local/state/voice-dictate}/preview.json`` every
-0.15s, publishes the derived display topic ``dictate`` (JSON object string,
-consumed by a deflisten in components/dictation.yuck.tmpl), and drives the
-``dictation`` eww window: opens it on the monitor holding the dictation
-target window (bottom-center), closes it when the state expires.
+0.05s (20Hz, for the pill waveform), publishes the derived display topic
+``dictate`` (JSON object string, consumed by a deflisten in
+components/dictation.yuck.tmpl) plus ``dictate_bars`` (JSON int array,
+the 12 waveform bar pixel heights old->new), and drives the dictation
+eww windows (plan C dual-state): the compact ``dictation-pill`` window
+while starting/recording/processing, and the expanded ``dictation``
+card for the visible terminal states (done/error/empty). Cancelled and
+idle show neither. Windows open on the monitor holding the dictation
+target window (bottom-center), and close when the state expires.
 
 Backend contract (frozen; this collector only reads it)::
 
@@ -14,6 +19,23 @@ Backend contract (frozen; this collector only reads it)::
     cancelled|idle","committed":"","tentative":"","final":"","elapsed":0.0,
     "error":"","detail":"","target_win":"<decimal id or empty>",
     "target_cls":"","session":"","visible_until":0.0,"updated_at":0.0}
+
+A sibling ``levels.json`` in the same state dir carries the live mic
+levels (frozen contract, read-only here)::
+
+    {"schema":1,"session":"<preview.session>","ts":<epoch float>,
+     "level":0..1,"peak":0..1,"bars":[0..1 x N, old->new]}
+
+``bars`` length is normalized to the pill's 12 bars: longer arrays keep
+only the last 12 entries (newest samples, old->new order preserved),
+shorter arrays are left-padded with 0.0 (floor height). Per-entry values
+must be real finite numbers (bool/str/NaN/Inf entries degrade that entry
+to 0.0, not the whole payload); a non-finite ts likewise invalidates
+the payload.
+
+Only starting/recording consume it; anything missing, corrupt, stale
+(age > 0.5s, or > 0.5s in the future), or session-mismatched degrades
+to all-floor bars -- never an exception.
 
 ``visible_until`` is a Unix epoch: 0 while active (starting/recording/
 processing), a future timestamp for the terminal states (done/error/empty),
@@ -30,12 +52,14 @@ window (no destroy-frame flash), same trick as open-popup.sh.
 Position: bottom-center of the monitor containing ``target_win`` (falls
 back to the focused window, then the pointer monitor, then primary).
 W/H/margin below are baked from eww-sizes dictate* tokens -- single source
-for both the yuck geometry and this collector.
+for both the yuck geometry and this collector. The pill uses its own
+dictatePillW/H tokens with the same bottom margin and monitor logic.
 """
 from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import re
 import time
@@ -47,6 +71,13 @@ from util import run
 W = {{ $eww.dictateW }}
 H = {{ $eww.dictateH }}
 MARGIN = {{ $eww.dictateMargin }}
+PILL_W = {{ $eww.dictatePillW }}
+PILL_H = {{ $eww.dictatePillH }}
+WAVE_H = {{ $eww.dictateWaveH }}
+WAVE_FLOOR = {{ $eww.dictateWaveFloor }}
+
+# Window name -> (width, height) for bottom-center placement.
+WIN_SIZES = {"dictation": (W, H), "dictation-pill": (PILL_W, PILL_H)}
 
 ACTIVE_STATES = ("starting", "recording", "processing")
 TERMINAL_STATES = ("done", "error", "empty")
@@ -80,6 +111,17 @@ HINTS = {
 # leading ellipsis is added only when the combined text was actually trimmed.
 TAIL_LIVE = 90
 TAIL_FINAL = 95
+# Pill live-tail: collapsed committed+tentative, last N chars.
+LIVE_TAIL_CHARS = 16
+# Waveform: 12 bars (old->new) from levels.json.
+BARS_N = 12
+# levels.json normalization: accept any non-empty bars array up to this
+# length (the helper allows VD_LEVEL_BARS=4..32); longer payloads are
+# rejected whole (-> all floor) rather than silently truncated, so a
+# runaway producer cannot pin the pill to its newest tail forever.
+BARS_MAX = 64
+# levels.json freshness window (seconds); future skew tolerated equally.
+LEVELS_MAX_AGE = 0.5
 
 # How many collect() rounds to retry a non-empty target_win geometry
 # before falling back to the focused window (L2: never open on the wrong
@@ -124,6 +166,78 @@ def state_path() -> str:
         os.path.expanduser("~"), ".local", "state", "voice-dictate"
     )
     return os.path.join(base, "preview.json")
+
+
+def levels_path() -> str:
+    base = os.environ.get("VD_STATE_DIR") or os.path.join(
+        os.path.expanduser("~"), ".local", "state", "voice-dictate"
+    )
+    return os.path.join(base, "levels.json")
+
+
+def read_levels(session: str, now: float) -> list[float] | None:
+    """12 normalized bars from levels.json, or None -> all floor.
+
+    Valid only when: object, schema==1, session matches preview.session,
+    |now-ts| <= 0.5s (ts must be a finite number), and bars is a list
+    of length 1..BARS_MAX. Lengths are normalized to BARS_N: >12 keeps
+    the last 12 (newest), <12 is left-padded with 0.0. Per entry: only
+    real int/float (bool excluded) and finite values count, clamped to
+    0..1; anything else (str/bool/NaN/Inf/None/object) degrades that
+    entry to 0.0 -- never the whole payload, never an exception.
+    """
+    try:
+        with open(levels_path(), "rb") as f:
+            data = json.loads(f.read().decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema") != 1:
+        return None
+    if str(data.get("session") or "") != session:
+        return None
+    ts_raw = data.get("ts")
+    if isinstance(ts_raw, bool) or not isinstance(ts_raw, (int, float)) \
+            or not math.isfinite(float(ts_raw)):
+        return None
+    ts = float(ts_raw)
+    if not ts or abs(now - ts) > LEVELS_MAX_AGE:
+        return None
+    bars = data.get("bars")
+    if not isinstance(bars, list) or not bars or len(bars) > BARS_MAX:
+        return None
+    out = []
+    for v in bars:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) \
+                or not math.isfinite(float(v)):
+            fv = 0.0
+        else:
+            fv = float(v)
+        out.append(min(1.0, max(0.0, fv)))
+    if len(out) > BARS_N:
+        out = out[-BARS_N:]
+    elif len(out) < BARS_N:
+        out = [0.0] * (BARS_N - len(out)) + out
+    return out
+
+
+def bars_px(state: str, bars: list[float] | None) -> list[int]:
+    """Levels -> pixel heights (DPI-baked WAVE_FLOOR..WAVE_H, linear).
+
+    Only starting/recording carry real data; processing/terminal/idle
+    and any invalid levels payload render all-floor bars.
+    """
+    if state not in ("starting", "recording") or bars is None:
+        return [WAVE_FLOOR] * BARS_N
+    span = max(0, WAVE_H - WAVE_FLOOR)
+    return [WAVE_FLOOR + int(round(span * v)) for v in bars]
+
+
+def live_tail(committed: str, tentative: str) -> str:
+    """Pill one-liner: whitespace-collapsed combined tail (<=16 chars)."""
+    text = " ".join((committed + tentative).split())
+    if len(text) <= LIVE_TAIL_CHARS:
+        return text
+    return "…" + text[-LIVE_TAIL_CHARS:]
 
 
 def read_preview() -> dict:
@@ -243,6 +357,8 @@ def derive(data: dict) -> dict:
         "status_tone": tone,
         "elapsed": fmt_elapsed(as_float(data.get("elapsed"))),
         "hint": HINTS.get(state, ""),
+        "live_tail": live_tail(str(data.get("committed") or ""),
+                                 str(data.get("tentative") or "")),
         "committed": committed,
         "tentative": tentative,
         "final": final,
@@ -296,12 +412,22 @@ def clamp(value: int, lo: int, hi: int) -> int:
     return max(lo, min(hi, value))
 
 
-def bottom_center(mon: dict) -> tuple[int, int]:
-    """Bottom-center pixel position of the card on ``mon``, clamped in-screen."""
-    x = clamp(mon["x"] + (mon["w"] - W) // 2, mon["x"],
-              max(mon["x"], mon["x"] + mon["w"] - W))
-    y = clamp(mon["y"] + mon["h"] - H - MARGIN, mon["y"],
-              max(mon["y"], mon["y"] + mon["h"] - H))
+def desired_window(state: str, visible_until: float, now: float) -> str | None:
+    """Plan C dual-state: pill while active, card for visible terminals."""
+    if state in ACTIVE_STATES:
+        return "dictation-pill"
+    if state in TERMINAL_STATES and now < visible_until:
+        return "dictation"
+    return None
+
+
+def bottom_center(mon: dict, win: str = "dictation") -> tuple[int, int]:
+    """Bottom-center pixel position of ``win`` on ``mon``, clamped in-screen."""
+    w, h = WIN_SIZES.get(win, (W, H))
+    x = clamp(mon["x"] + (mon["w"] - w) // 2, mon["x"],
+              max(mon["x"], mon["x"] + mon["w"] - w))
+    y = clamp(mon["y"] + mon["h"] - h - MARGIN, mon["y"],
+              max(mon["y"], mon["y"] + mon["h"] - h))
     return x, y
 
 
@@ -353,9 +479,13 @@ class _CollectorState:
     def __init__(self) -> None:
         self.mons: list[dict] = []
         self.mons_at: float = 0.0
-        self.sig: tuple[str, str] | None = None  # (session, target_win)
+        # (session, target_win, desired_window); window included so a
+        # pill<->card switch re-resolves geometry and reopens once.
+        self.sig: tuple[str, str, str] | None = None
         self.pos: tuple[int, int] | None = None
-        self.open: bool = False
+        # window name -> bool, tracked locally after seeding in setup()
+        self.open: dict[str, bool] = {"dictation": False,
+                                      "dictation-pill": False}
         self.tries: int = 0  # consecutive target-geometry failures
 
 
@@ -373,6 +503,7 @@ async def monitors(st: _CollectorState) -> list[dict]:
 
 
 async def resolve_position(st: _CollectorState, target_win: str,
+                           win: str = "dictation",
                            retry: bool = True) -> tuple[int, int] | None:
     """Bottom-center on the target window's monitor, or None to wait.
 
@@ -401,7 +532,7 @@ async def resolve_position(st: _CollectorState, target_win: str,
         cx, cy = await focused_window_center()
     if cx is None:
         cx, cy = await pointer_xy()
-    return bottom_center(pick_monitor(mons, cx, cy))
+    return bottom_center(pick_monitor(mons, cx, cy), win)
 
 
 # ----------------------------------------------------------------------
@@ -414,13 +545,12 @@ async def _eww(*args: str, timeout: float = 3.0) -> str:
                       "--no-daemonize"], timeout=timeout + 1.0)
 
 
-async def eww_window_open() -> bool:
+async def eww_window_open(name: str = "dictation") -> bool:
     out = await _eww("active-windows")
-    return any(line.strip().endswith(": dictation")
-               for line in out.splitlines())
+    return any(line.strip().endswith(": " + name) for line in out.splitlines())
 
 
-async def eww_open(pos: tuple[int, int]) -> bool:
+async def eww_open(name: str, pos: tuple[int, int]) -> bool:
     """Open the window at ``pos``; True if eww accepted the command.
 
     No pre-probe: the caller owns the open-state (seeded once in setup(),
@@ -430,45 +560,48 @@ async def eww_open(pos: tuple[int, int]) -> bool:
     instead of believing a phantom open forever.
     """
     x, y = pos
-    await _eww("open", "dictation",
+    await _eww("open", name,
                "--arg", "pos_x=%dpx" % x, "--arg", "pos_y=%dpx" % y)
     # Success criterion: the card is actually up afterwards. eww prints
     # nothing on a successful open (measured), so stdout is useless here;
     # one active-windows probe per open attempt is the reliable signal.
     # Steady state never reaches this (caller tracks _open locally).
-    return await eww_window_open()
+    return await eww_window_open(name)
 
 
-async def ensure_closed() -> None:
-    if not await eww_window_open():
+async def ensure_closed(name: str = "dictation") -> None:
+    if not await eww_window_open(name):
         return
     # Pre-hide so picom skips the dying window's destroy frames (no flash).
-    wid = await run(["xdotool", "search", "--name", "^Eww - dictation$"],
+    # Window title is "Eww - <name>" (verified for both windows in Xvfb).
+    wid = await run(["xdotool", "search", "--name", "^Eww - %s$" % name],
                     timeout=2.0)
     wid = wid.splitlines()[0].strip() if wid.splitlines() else ""
     if wid:
         await run(["xprop", "-id", wid, "-f", "_NET_WM_WINDOW_OPACITY",
                    "32c", "-set", "_NET_WM_WINDOW_OPACITY", "0"],
                   timeout=2.0)
-    await _eww("close", "dictation")
+    await _eww("close", name)
 
 
 @collector
 class Dictate(PollCollector):
     name = "dictate"
-    topics = ("dictate",)
-    interval = 0.15
+    topics = ("dictate", "dictate_bars")
+    interval = 0.05
 
     def __init__(self, store):
         super().__init__(store)
         self._st = _CollectorState()
 
     async def setup(self) -> None:
-        # Seed open-state once (daemon restart may leave a stale card up);
-        # steady state afterwards is tracked locally, zero forks per poll.
-        # Also warm the monitors cache here: xrandr costs ~1.6s cold on
-        # this host, and the first dictation of a session must not pay it.
-        self._st.open = await eww_window_open()
+        # Seed both windows' open-state once (daemon restart may leave a
+        # stale pill and/or card up); steady state afterwards is tracked
+        # locally, zero forks per poll. Also warm the monitors cache
+        # here: xrandr costs ~1.6s cold on this host, and the first
+        # dictation of a session must not pay it.
+        for win in ("dictation", "dictation-pill"):
+            self._st.open[win] = await eww_window_open(win)
         await monitors(self._st)
 
     async def collect(self):
@@ -476,47 +609,65 @@ class Dictate(PollCollector):
         state = data.get("state") or "idle"
         visible_until = as_float(data.get("visible_until"))
         now = time.time()
-        visible = is_visible(state, visible_until, now)
+        desired = desired_window(state, visible_until, now)
         target_win = str(data.get("target_win") or "").strip()
         session = str(data.get("session") or "")
-        sig = (session, target_win)
+        sig = (session, target_win, desired or "")
         st = self._st
 
         # Window drive, zero subprocess forks in steady state:
-        # * position is (re)resolved only when (session, target_win)
-        #   changes or the card is not open yet -- never per poll;
+        # * position is (re)resolved only when (session, target_win,
+        #   desired) changes or the desired window is not open yet --
+        #   never per poll;
         # * a None position (target geometry not ready yet, L2) defers
         #   opening to a later poll instead of flashing the wrong screen;
-        # * on a position change we resolve FIRST, then close+open once.
-        if visible:
+        # * on a switch we resolve FIRST, then close the other window
+        #   and open the desired one once; same-window updates publish
+        #   topics only and never reopen.
+        if desired is not None:
+            other = ("dictation-pill" if desired == "dictation"
+                     else "dictation")
             if sig != st.sig:
                 st.sig = sig
                 st.tries = 0
-                pos = await resolve_position(st, target_win)
+                pos = await resolve_position(st, target_win, desired)
                 if pos is not None:
-                    if st.open and pos != st.pos:
-                        await ensure_closed()
-                        st.open = await eww_open(pos)
-                        st.pos = pos if st.open else None
-                    elif not st.open:
-                        st.open = await eww_open(pos)
-                        st.pos = pos if st.open else None
+                    if st.open[other]:
+                        await ensure_closed(other)
+                        st.open[other] = False
+                    if st.open[desired] and pos != st.pos:
+                        await ensure_closed(desired)
+                        st.open[desired] = await eww_open(desired, pos)
+                        st.pos = pos if st.open[desired] else None
+                    elif not st.open[desired]:
+                        st.open[desired] = await eww_open(desired, pos)
+                        st.pos = pos if st.open[desired] else None
                     else:
                         st.pos = pos
-            elif not st.open:
+            elif not st.open[desired]:
                 # Previous open failed (or setup found it closed): retry
                 # with a fresh resolve -- never stuck believing phantom-open.
-                pos = await resolve_position(st, target_win, retry=True)
+                pos = await resolve_position(st, target_win, desired,
+                                             retry=True)
                 if pos is not None:
-                    st.open = await eww_open(pos)
-                    st.pos = pos if st.open else None
-        elif st.open:
-            await ensure_closed()
-            st.open = False
+                    if st.open[other]:
+                        await ensure_closed(other)
+                        st.open[other] = False
+                    st.open[desired] = await eww_open(desired, pos)
+                    st.pos = pos if st.open[desired] else None
+        else:
+            for win in ("dictation-pill", "dictation"):
+                if st.open[win]:
+                    await ensure_closed(win)
+                    st.open[win] = False
             st.pos = None
             st.sig = None
             st.tries = 0
 
         payload = derive(data)
-        return {"dictate": json.dumps(payload, ensure_ascii=False,
-                                      separators=(",", ":"))}
+        bars = bars_px(state, read_levels(session, now))
+        return {
+            "dictate": json.dumps(payload, ensure_ascii=False,
+                                    separators=(",", ":")),
+            "dictate_bars": json.dumps(bars, separators=(",", ":")),
+        }

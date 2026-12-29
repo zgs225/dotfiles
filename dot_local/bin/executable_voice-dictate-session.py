@@ -4,7 +4,15 @@
 职责：
 - 以 ffmpeg 输出 raw s16le 16k mono 到 stdout 为标准输入（真实麦克风用 pulse
   @DEFAULT_SOURCE@；测试钩子 VD_INPUT_FILE 用 `ffmpeg -nostdin -re -i FILE ...`）。
-- 持续把 PCM 攒进内存缓冲。默认 VD_CHUNK_MODE=cohere：按 transcribe.cpp
+- 持续把 PCM 攒进内存缓冲，并由独立电平线程（默认 VD_LEVELS=1）以
+  VD_LEVEL_FPS（默认 20Hz）对最新 32ms 窗口算 RMS 电平、平滑后原子写
+  `$STATE_DIR/levels.json`（供 eww HUD 波形渲染；不 fsync，失败不影响录音）。
+  电平默认经混合门控（VD_LEVEL_GATE=1）：启动校准估自适应底噪 floor，
+  仅当电平超 floor+VD_LEVEL_OPEN_DB 且超 VD_LEVEL_ABS_DBFS 时开门，活跃期
+  由独立 Silero VAD 慢线程确认（VD_LEVEL_VAD=1 且模型可用时，latch 保持
+  开门；未确认超 VD_LEVEL_ONSET_GRACE_MS 强制关门压误开），非语音恒 0；
+  VD_LEVEL_GATE=0 恢复旧裸电平。
+  默认 VD_CHUNK_MODE=cohere：按 transcribe.cpp
   Cohere v2 longform 的固定能量切块（35s/5s context/100ms 窗、严格 < 取最早
   最小、切点为窗起点）切块——边界与整段解码内部切分逐字一致，逐片单独解码
   拼接即与整段输出一致（实测 149.6s 完全一致）。活跃块可用音频 >35s 即可
@@ -37,6 +45,17 @@ helper 只写 recording/processing/cancelled（starting 由 bash 写）。
   VD_VAD_THRESHOLD=0.5 VD_VAD_MODEL=<默认 silero 路径> VD_VAD_PAD_MS=500
   VD_FINAL_THREADS（默认 VD_THREADS 或 8）VD_PREVIEW_THREADS=4
   VD_CHUNK_TIMEOUT_S=60 VD_FINAL_TIMEOUT_S=90 VD_PREVIEW_HOP/WINDOW 同旧版。
+  VD_LEVELS=1 VD_LEVEL_FPS=20（钳制 5..60） VD_LEVEL_BARS=12（钳制 4..32）
+  VD_LEVEL_DECAY=0.8（0<v<=1）：每帧向 target 指数靠拢的保留系数，按
+  50ms 帧标定、按实际 FPS 换算为 decay**(20/fps)；peak 按 0.95**(20/fps) 慢衰减。
+  VD_LEVEL_GATE=1 VD_LEVEL_OPEN_DB=12 VD_LEVEL_CLOSE_DB=7（<OPEN） VD_LEVEL_HANGOVER_MS=350
+  VD_LEVEL_ABS_DBFS=-50 VD_LEVEL_CALIB_MS=200（钳 100..2000，仅统计有效帧） VD_LEVEL_VAD=1 VD_LEVEL_VAD_THRESHOLD=0.5
+  VD_LEVEL_VAD_WINDOW_MS=500 VD_LEVEL_VAD_HOP_MS=250 VD_LEVEL_VAD_LATCH_MS=750
+  VD_LEVEL_ONSET_GRACE_MS=1000（上限 1200）。底噪 floor 钳 [-75,上限]，上限随模式：
+  VAD 有效时 -45dBFS、纯能量降级时 -35dBFS（保护噪声安全）。
+  VD_LEVEL_BARS_MODE=spectral（或 history 回退旧 RMS 历史，未知回退 spectral）
+  VD_LEVEL_BAND_MINHZ=100 VD_LEVEL_BAND_MAXHZ=6000（对数等分频段；原始值无效回退默认） VD_LEVEL_BAND_SPAN_DB=35（钳 10..80）；频谱为 512 点 Hann FFT 带内 bin 平均功率（非单点 Goertzel）
+  VD_LEVEL_BAND_FLOOR_LO=-75 VD_LEVEL_BAND_FLOOR_HI=-40 VD_LEVEL_BAND_REL=0.85（50ms 标定）。
 """
 import argparse
 import array
@@ -196,6 +215,108 @@ def write_text_atomic(path: str, text: str) -> None:
 
 def write_json_atomic(path: str, payload: dict) -> None:
     write_text_atomic(path, json.dumps(payload, ensure_ascii=False) + "\n")
+
+
+def _write_levels_json(state_dir, session: str, level: float, peak: float,
+                       bars, logged_once, speech: bool = False) -> None:
+    """原子写 levels.json（紧凑 JSON + 尾随换行，无 fsync）。失败只 log 一次。
+
+    高频（默认 20Hz）写盘：临时文件 `.levels.json.tmp.<pid>` + os.replace；
+    不 fsync、不 makedirs（state_dir 已在 main 建好），任何异常吞掉。
+    logged_once 为单元素 list 哨兵，线程内共享以保证只记一次。
+    """
+    try:
+        payload = {
+            "schema": 1,
+            "session": session or "",
+            "ts": time.time(),
+            "level": round(float(level), 3),
+            "peak": round(float(peak), 3),
+            "bars": [round(float(b), 3) for b in bars],
+            "speech": bool(speech),
+        }
+        tmp = os.path.join(state_dir, f".levels.json.tmp.{os.getpid()}")
+        target = os.path.join(state_dir, "levels.json")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload, ensure_ascii=False,
+                                    separators=(",", ":")))
+            fh.write("\n")
+        os.replace(tmp, target)
+    except Exception:
+        if not logged_once[0]:
+            logged_once[0] = True
+            log("levels write failed (further suppressed):\n"
+                + traceback.format_exc())
+
+
+def _pcm_dbfs(pcm: bytes) -> float:
+    """s16le PCM → RMS dBFS（无样本/静音 → -120 地板）。"""
+    n = len(pcm) // SW
+    if n <= 0:
+        return -120.0
+    a = array.array("h")
+    a.frombytes(pcm[: n * SW])
+    if sys.byteorder == "big":
+        a.byteswap()
+    acc = 0.0
+    for v in a:
+        x = v / 32768.0
+        acc += x * x
+    rms = math.sqrt(acc / n) if n else 0.0
+    return 20.0 * math.log10(max(rms, 1e-6))
+
+
+def _level_target_from_pcm(pcm: bytes) -> float:
+    """s16le PCM → 归一化目标电平：RMS → dBFS → clamp((dbfs+60)/40, 0, 1)。
+
+    样本不足 / 静音时 target=0（-60dBFS 地板以下钳到 0）。
+    """
+    n = len(pcm) // SW
+    if n <= 0:
+        return 0.0
+    dbfs = _pcm_dbfs(pcm)
+    t = (dbfs + 60.0) / 40.0
+    return 0.0 if t < 0.0 else (1.0 if t > 1.0 else t)
+
+
+def _band_dbfs_list(pcm: bytes, fft_plan, band_bins, cal_db: float):
+    """512 点 s16le 窗 → Hann + radix-2 FFT → 每带 bin 平均功率 dB。
+
+    fft_plan = (rev, stages, hann)：主程序预计算一次、每帧复用。
+    band_bins[i] = 落在该对数频段 [edge_i, edge_{i+1}) 内的 FFT bin 列表
+    （至少 1 个，由预计算兜底）；dB = 10log10(mean power) + cal_db，
+    其中 cal_db = -20log10(SUM(hann)/2) 归一（纯音峰值带增益 ~+-6dB 内一致，
+    见自测报告）。不足 512 样本尾部零填充；异常由调用方接管。
+    """
+    rev, stages, hann = fft_plan
+    n = len(pcm) // SW
+    a = array.array("h")
+    a.frombytes(pcm[: min(n, len(hann)) * SW])
+    if sys.byteorder == "big":
+        a.byteswap()
+    x = [0j] * len(hann)
+    for i in range(min(len(a), len(hann))):
+        x[i] = complex((a[i] / 32768.0) * hann[i], 0.0)
+    x = [x[rev[i]] for i in range(len(hann))]
+    size = 2
+    for half, tw in stages:
+        step = size
+        for base in range(0, len(hann), step):
+            for k in range(half):
+                u = x[base + k]
+                v = x[base + k + half] * tw[k]
+                x[base + k] = u + v
+                x[base + k + half] = u - v
+        size *= 2
+    out = []
+    for bins in band_bins:
+        acc = 0.0
+        for k in bins:
+            z = x[k]
+            acc += z.real * z.real + z.imag * z.imag
+        avg = acc / len(bins) if bins else 0.0
+        out.append(10.0 * math.log10(max(avg, 1e-12)) + cal_db)
+    return out
 
 
 def longest_overlap(a: str, b: str) -> int:
@@ -909,6 +1030,118 @@ def main() -> int:
     vad_timeout = _env_float("VD_VAD_TIMEOUT_S", 30.0)
     vad_available = os.path.isfile(vad_model) and os.path.isfile(bin_path)
     trim_needs_vad = bool(speech_trim and vad_available)
+    # ---- 实时电平（levels.json，供 eww HUD 波形；独立线程，见 reader 附近）----
+    levels_on = _env_flag("VD_LEVELS", True)
+    level_fps = max(5, min(60, _env_int("VD_LEVEL_FPS", 20)))
+    level_bars_n = max(4, min(32, _env_int("VD_LEVEL_BARS", 12)))
+    _decay_env = None
+    try:
+        _decay_env = float(os.environ.get("VD_LEVEL_DECAY", "") or 0.8)
+    except ValueError:
+        _decay_env = 0.8
+    level_decay_cfg = _decay_env if (0 < _decay_env <= 1) else 0.8
+    # VD_LEVEL_DECAY 按 50ms（20fps）帧标定；其他 FPS 下每帧系数等价换算：
+    # decay_eff = decay ** (20/fps)，使任意帧率下时间常数一致（20fps 时原样）。
+    level_decay = level_decay_cfg ** (20.0 / level_fps) if level_decay_cfg > 0 else 0.8
+    level_peak_decay = 0.95 ** (20.0 / level_fps)
+    # ---- 电平混合门控参数（VD_LEVEL_GATE=0 完全恢复旧裸电平）----
+    _fr = float(level_fps)
+    level_gate_on = _env_flag("VD_LEVEL_GATE", True)
+    level_open_db = _env_float("VD_LEVEL_OPEN_DB", 12.0)
+    level_open_db = max(3.0, min(40.0, level_open_db))
+    level_close_db = _env_float("VD_LEVEL_CLOSE_DB", 7.0)
+    level_close_db = max(0.0, min(level_open_db - 1.0, level_close_db))
+    level_hangover_frames = max(1, int(round(_env_float("VD_LEVEL_HANGOVER_MS", 350.0) / 1000.0 * _fr)))
+    level_abs_dbfs = max(-90.0, min(-20.0, _env_float("VD_LEVEL_ABS_DBFS", -50.0)))
+    _calib_ms = _env_float("VD_LEVEL_CALIB_MS", 200.0)
+    _calib_ms = max(100.0, min(2000.0, _calib_ms))
+    level_calib_frames = max(2, int(round(_calib_ms / 1000.0 * _fr)))
+    level_calib_max_s = 2.0  # 校准等有效帧上限时长，超时用已有/默认 floor
+    level_vad_cfg = _env_flag("VD_LEVEL_VAD", True)
+    try:
+        level_vad_thr = float(os.environ.get("VD_LEVEL_VAD_THRESHOLD", "") or vad_threshold)
+    except ValueError:
+        level_vad_thr = vad_threshold
+    level_vad_thr = min(1.0, max(0.0, level_vad_thr))
+    level_vad_win_samps = max(1600, int(_env_float("VD_LEVEL_VAD_WINDOW_MS", 500.0) / 1000.0 * SR))
+    level_vad_hop_s = max(0.05, _env_float("VD_LEVEL_VAD_HOP_MS", 250.0) / 1000.0)
+    level_vad_latch_s = max(0.1, _env_float("VD_LEVEL_VAD_LATCH_MS", 750.0) / 1000.0)
+    level_onset_grace_s = max(0.2, min(1.2, _env_float("VD_LEVEL_ONSET_GRACE_MS", 1000.0) / 1000.0))
+    level_vad_effective = bool(level_gate_on and levels_on and level_vad_cfg and vad_available)
+    # floor 上限随模式：VAD 可用时 -45（容忍 t=0 语音污染校准、避免 close 过高闪断）；
+    # 纯能量降级（VAD 关/不可用）保持 -35 护噪声安全。熔断瞬间由 level_meter
+    # 按 vad_eff 动态切换上限并钳回已追踪 floor。
+    level_floor_hi_vad = -45.0
+    level_floor_hi_energy = -35.0
+    # floor 追踪速率（按 20fps 标定后按帧率换算：近似保持时间常数）
+    _fs = _fr / 20.0
+    level_floor_fast = 1.0 - (1.0 - 0.2) ** _fs   # db<floor 向下快
+    level_floor_slow = 1.0 - (1.0 - 0.005) ** _fs  # db>floor 向上慢
+    # ---- bars 模式：spectral（对数频段频谱，默认）/ history（旧 RMS 历史回退）----
+    _bars_mode_raw = (os.environ.get("VD_LEVEL_BARS_MODE") or "spectral").strip().lower()
+    level_bars_mode = _bars_mode_raw if _bars_mode_raw in ("spectral", "history") else "spectral"
+    # 原始 min/max 无效（<=0 或 min>=max 或超合理范围）直接回退默认 100/6000，
+    # 不钳成极端组合（如 8000/10 挤成单点带导致 bars 恒 0）；正常值再钳制。
+    def _band_edge(name, default):
+        try:
+            return float(os.environ.get(name, "") or default)
+        except ValueError:
+            return default
+    _band_lo_raw = _band_edge("VD_LEVEL_BAND_MINHZ", 100.0)
+    _band_hi_raw = _band_edge("VD_LEVEL_BAND_MAXHZ", 6000.0)
+    if (_band_lo_raw <= 0 or _band_hi_raw <= 0 or _band_lo_raw >= _band_hi_raw
+            or _band_lo_raw > 4000.0 or _band_hi_raw > 8000.0):
+        _band_lo_raw, _band_hi_raw = 100.0, 6000.0
+    _band_lo = max(20.0, min(4000.0, _band_lo_raw))
+    _band_hi = max(_band_lo * 1.5, min(8000.0, _band_hi_raw))
+    level_band_span_db = max(10.0, min(80.0, _env_float("VD_LEVEL_BAND_SPAN_DB", 35.0)))
+    _bf_lo = _env_float("VD_LEVEL_BAND_FLOOR_LO", -75.0)
+    _bf_hi = _env_float("VD_LEVEL_BAND_FLOOR_HI", -40.0)
+    _bf_lo = max(-100.0, min(-10.0, _bf_lo))
+    _bf_hi = max(_bf_lo + 5.0, min(_bf_lo + 80.0, _bf_hi))
+    level_band_floor_lo, level_band_floor_hi = _bf_lo, _bf_hi
+    try:
+        _rel = float(os.environ.get("VD_LEVEL_BAND_REL", "") or 0.85)
+    except ValueError:
+        _rel = 0.85
+    if not (0 < _rel <= 1):
+        _rel = 0.85
+    level_band_rel = _rel ** (20.0 / _fr)
+    level_band_floor_fast = 1.0 - (1.0 - 0.05) ** _fs   # 向下快（20fps 标定 0.05）
+    level_band_floor_slow = 1.0 - (1.0 - 0.002) ** _fs  # 向上慢（20fps 标定 0.002）
+    # 预计算（一次，每帧复用）：512 点 Hann + radix-2 FFT plan + 每带 FFT bin 列表。
+    # 频段边界对数等分 edges[i]=lo*(hi/lo)^(i/N)；bin 中心频率 k*SR/512 落入
+    # [edge_i, edge_{i+1}) 即归属该带（空带兜底到几何中心最近 bin，至少 1 个）。
+    # dB 标定：cal = -20log10(sum(hann)/2)，使等幅纯音各带峰值增益一致（+-6dB）。
+    level_hann = [0.5 - 0.5 * math.cos(2.0 * math.pi * i / (512 - 1)) for i in range(512)]
+    _fft_rev = [0] * 512
+    for _i in range(512):
+        _r = 0
+        _x = _i
+        for _ in range(9):
+            _r = (_r << 1) | (_x & 1)
+            _x >>= 1
+        _fft_rev[_i] = _r
+    _fft_stages = []
+    _sz = 2
+    while _sz <= 512:
+        _half = _sz // 2
+        _fft_stages.append((_half, [complex(math.cos(-2.0 * math.pi * k / _sz),
+                                            math.sin(-2.0 * math.pi * k / _sz))
+                                    for k in range(_half)]))
+        _sz *= 2
+    level_fft_plan = (_fft_rev, _fft_stages, level_hann)
+    _bw = SR / 512.0
+    _edges = [_band_lo * ((_band_hi / _band_lo) ** (i / level_bars_n))
+              for i in range(level_bars_n + 1)]
+    level_band_bins = []
+    for _bi in range(level_bars_n):
+        _bins = [k for k in range(1, 257) if _edges[_bi] <= k * _bw < _edges[_bi + 1]]
+        if not _bins:
+            _fc = math.sqrt(_edges[_bi] * _edges[_bi + 1])
+            _bins = [max(1, min(256, int(round(_fc / _bw))))]
+        level_band_bins.append(_bins)
+    level_band_cal = -20.0 * math.log10(max(1e-9, sum(level_hann) / 2.0))
     # cohere 模式不依赖 VAD 模型；vad 模式依赖 VAD。bin 缺失则整体回退。
     chunking_on = chunked and os.path.isfile(bin_path) and (chunk_mode == "cohere" or vad_available)
 
@@ -1346,6 +1579,358 @@ def main() -> int:
     def pcm_slice(start_samp: int, end_samp: int) -> bytes:
         with pcm_lock:
             return bytes(pcm[start_samp * SW:end_samp * SW])
+
+    # ---- 实时电平线程（独立于 reader；只取最新 32ms 窗口，不整段拷贝）----
+    LEVEL_WIN_SAMPS = 512  # 32ms @16k
+    level_stop = threading.Event()
+    level_thread = None
+    level_vad_thread = None
+    level_logged_once = [False]
+    level_gate_lock = threading.Lock()
+    level_gate_shared = {"latch_until": 0.0, "active_gen": 0,
+                         "vad_calls": 0, "vad_hits": 0, "vad_fails": 0,
+                         "vad_broken": False,
+                         "active": False, "active_since": 0.0, "proc": None}
+    level_vad_wake = threading.Event()
+
+    def level_vad_confirm_loop():
+        seq = [0]
+        logged_broken = [False]
+        while not level_stop.is_set():
+            with level_gate_lock:
+                is_active = level_gate_shared["active"]
+                gen = level_gate_shared["active_gen"]
+                broken = level_gate_shared.get("vad_broken", False)
+            if broken or not is_active:
+                # 熔断后不再调用 VAD（level_meter 已回退纯能量）；inactive 时等唤醒
+                level_vad_wake.wait(timeout=0.05)
+                level_vad_wake.clear()
+                continue
+            t0 = time.monotonic()
+            wav_p = None
+            call_failed = False
+            try:
+                total = pcm_len() // SW
+                if total >= 1600:
+                    start_s = max(0, total - level_vad_win_samps)
+                    seg_pcm = pcm_slice(start_s, total)
+                    if seg_pcm:
+                        seq[0] += 1
+                        wav_p = os.path.join(
+                            work_dir, f".lvlvad-{session}-{os.getpid()}-{seq[0]}.wav")
+                        write_wav(wav_p, seg_pcm)
+                        cmd = [bin_path, "-m", vad_model,
+                               "--vad-threshold", str(level_vad_thr),
+                               "--threads", "1", wav_p]
+                        try:
+                            proc = subprocess.Popen(
+                                cmd, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                        except FileNotFoundError:
+                            # spawn 不存在 → 立即熔断（不属于正常负结果）
+                            call_failed = True
+                            with level_gate_lock:
+                                level_gate_shared["vad_fails"] += 1
+                                level_gate_shared["vad_broken"] = True
+                            proc = None
+                        if proc is not None:
+                            with level_gate_lock:
+                                level_gate_shared["vad_calls"] += 1
+                                level_gate_shared["proc"] = proc
+                            timed_out = False
+                            try:
+                                while proc.poll() is None:
+                                    if level_stop.is_set() or time.monotonic() - t0 > 2.0:
+                                        timed_out = time.monotonic() - t0 > 2.0 and not level_stop.is_set()
+                                        try:
+                                            proc.terminate()
+                                        except Exception:
+                                            pass
+                                        break
+                                    time.sleep(0.01)
+                                out = b""
+                                rc = proc.returncode
+                                if proc.poll() is None:
+                                    try:
+                                        rc = proc.wait(timeout=1.0)
+                                    except Exception:
+                                        try:
+                                            proc.kill()
+                                        except Exception:
+                                            pass
+                                        rc = proc.wait()
+                                if proc.stdout:
+                                    try:
+                                        out = proc.stdout.read() or b""
+                                    except Exception:
+                                        out = b""
+                            finally:
+                                with level_gate_lock:
+                                    if level_gate_shared.get("proc") is proc:
+                                        level_gate_shared["proc"] = None
+                            if timed_out and rc != 0:
+                                call_failed = True
+                            elif rc != 0:
+                                # rc!=0（含被 terminate 的失败退出）算故障；
+                                # shutdown 终止不算（level_stop 已置位时跳过熔断）
+                                if not level_stop.is_set():
+                                    call_failed = True
+                            if not call_failed and rc == 0 and not level_stop.is_set():
+                                # 正常负结果（rc==0 无段）不算失败，清零连败
+                                with level_gate_lock:
+                                    level_gate_shared["vad_fails"] = 0
+                                segs = parse_vad_segments(
+                                    out.decode("utf-8", errors="replace"))
+                                if segs:
+                                    with level_gate_lock:
+                                        if (level_gate_shared["active"]
+                                                and level_gate_shared["active_gen"] == gen):
+                                            level_gate_shared["latch_until"] = (
+                                                time.monotonic() + level_vad_latch_s)
+                                            level_gate_shared["vad_hits"] += 1
+                            elif call_failed:
+                                with level_gate_lock:
+                                    level_gate_shared["vad_fails"] += 1
+                                    if level_gate_shared["vad_fails"] >= 3:
+                                        level_gate_shared["vad_broken"] = True
+            except Exception:
+                # write_wav/spawn 等异常也算一次失败（除 FileNotFound 已在上层熔断）
+                call_failed = True
+                with level_gate_lock:
+                    level_gate_shared["vad_fails"] += 1
+                    if level_gate_shared["vad_fails"] >= 3:
+                        level_gate_shared["vad_broken"] = True
+                if not logged_broken[0]:
+                    logged_broken[0] = True
+                    log("level vad confirm failed:\n" + traceback.format_exc())
+            finally:
+                if wav_p:
+                    try:
+                        os.unlink(wav_p)
+                    except OSError:
+                        pass
+            with level_gate_lock:
+                if level_gate_shared.get("vad_broken") and not logged_broken[0]:
+                    logged_broken[0] = True
+                    log("level vad broken (3+ failures or spawn missing), "
+                        "fall back to energy gate only")
+            wait_s = max(0.01, level_vad_hop_s - (time.monotonic() - t0))
+            level_vad_wake.wait(timeout=wait_s)
+            level_vad_wake.clear()
+
+    def level_meter():
+        interval = 1.0 / level_fps
+        bars = [0.0] * level_bars_n
+        level = 0.0
+        peak = 0.0
+        calib_dbs = []
+        calib_start_mono = time.monotonic()
+        # spectral bars 状态：state 随非 speech 重置，floor 跨语句保留
+        band_state = [0.0] * level_bars_n
+        band_floor = [-65.0] * level_bars_n
+        floor_db = None
+        active = False
+        active_gen = 0
+        active_since = 0.0
+        hold_left = 0
+        open_streak = 0
+        cooldown_until = 0.0
+        next_tick = time.monotonic()
+        while not level_stop.is_set():
+            speech = False
+            try:
+                total = pcm_len() // SW
+                raw = pcm_slice(total - LEVEL_WIN_SAMPS, total) if total > 0 else b""
+                db = _pcm_dbfs(raw) if raw else -120.0
+                raw_target = _level_target_from_pcm(raw) if raw else 0.0
+                # 动态 VAD 有效性：熔断后回退纯能量（不 force close）
+                with level_gate_lock:
+                    vad_broken_now = level_gate_shared.get("vad_broken", False)
+                    latch_until = level_gate_shared["latch_until"]
+                vad_eff = bool(level_vad_effective and not vad_broken_now)
+                floor_hi = level_floor_hi_vad if vad_eff else level_floor_hi_energy
+
+                def _clamp_floor(x):
+                    return max(-75.0, min(floor_hi, x))
+                if not level_gate_on:
+                    target = raw_target
+                elif floor_db is None:
+                    # 校准：只统计真实有效帧（样本足够且 db>-100），无效帧不计
+                    valid = bool(raw) and total >= LEVEL_WIN_SAMPS // 2 and db > -100.0
+                    if valid:
+                        calib_dbs.append(db)
+                    now_mono_c = time.monotonic()
+                    enough = len(calib_dbs) >= level_calib_frames
+                    timed_out = (now_mono_c - calib_start_mono) >= level_calib_max_s
+                    if enough or timed_out:
+                        if calib_dbs:
+                            srt = sorted(calib_dbs)
+                            q25 = srt[max(0, int(0.25 * (len(srt) - 1)))]
+                            floor_db = _clamp_floor(q25 - 1.0)
+                        else:
+                            floor_db = -55.0
+                    target = 0.0
+                else:
+                    # 熔断切换等情形下把已追踪 floor 钳回当前模式上限
+                    floor_db = _clamp_floor(floor_db)
+                    now_mono = time.monotonic()
+                    latch_valid = now_mono < latch_until
+                    if active:
+                        if (vad_eff and not latch_valid
+                                and (now_mono - active_since) > level_onset_grace_s):
+                            active = False
+                            hold_left = 0
+                            open_streak = 0
+                            cooldown_until = now_mono + 0.5
+                            with level_gate_lock:
+                                level_gate_shared["active"] = False
+                                level_gate_shared["latch_until"] = 0.0
+                            if db < floor_db:
+                                floor_db = _clamp_floor(floor_db + (db - floor_db) * level_floor_fast)
+                        else:
+                            if db < floor_db:
+                                floor_db = _clamp_floor(floor_db + (db - floor_db) * level_floor_fast)
+                            if db >= floor_db + level_close_db and db >= level_abs_dbfs:
+                                hold_left = level_hangover_frames
+                            elif hold_left > 0:
+                                hold_left -= 1
+                            if hold_left <= 0 and db < floor_db + level_close_db:
+                                active = False
+                                open_streak = 0
+                                with level_gate_lock:
+                                    level_gate_shared["active"] = False
+                                    level_gate_shared["latch_until"] = 0.0
+                    else:
+                        if db < floor_db:
+                            floor_db = _clamp_floor(floor_db + (db - floor_db) * level_floor_fast)
+                        elif db < floor_db + level_open_db:
+                            floor_db = _clamp_floor(floor_db + (db - floor_db) * level_floor_slow)
+                        if now_mono < cooldown_until:
+                            open_streak = 0
+                        elif db >= floor_db + level_open_db and db >= level_abs_dbfs:
+                            open_streak += 1
+                            if open_streak >= 2:
+                                active = True
+                                active_gen += 1
+                                active_since = now_mono
+                                hold_left = level_hangover_frames
+                                open_streak = 0
+                                with level_gate_lock:
+                                    level_gate_shared["active"] = True
+                                    level_gate_shared["active_gen"] = active_gen
+                                    level_gate_shared["active_since"] = now_mono
+                                if not vad_broken_now:
+                                    level_vad_wake.set()
+                        else:
+                            open_streak = 0
+                    if active and (not vad_eff or latch_valid):
+                        target = raw_target
+                        speech = True
+                    else:
+                        target = 0.0
+                        speech = False
+                if target >= level:
+                    level = target
+                else:
+                    level = target + (level - target) * level_decay
+                level = min(1.0, max(0.0, level))
+                if not level_gate_on:
+                    peak = max(level, peak * level_peak_decay)
+                elif speech:
+                    peak = max(level, peak * level_peak_decay)
+                else:
+                    peak = 0.0
+                    level = 0.0
+                    bars = [0.0] * level_bars_n
+                peak = min(1.0, max(0.0, peak))
+                # bars 输出：GATE 关或 history 模式走旧 RMS 历史；spectral 仅 speech 帧算频谱
+                if level_gate_on and level_bars_mode == "spectral":
+                    if speech:
+                        try:
+                            bdbs = _band_dbfs_list(raw, level_fft_plan,
+                                                   level_band_bins, level_band_cal)
+                            vals = []
+                            for bi in range(level_bars_n):
+                                bdb = bdbs[bi]
+                                fl = band_floor[bi]
+                                if bdb < fl:
+                                    fl = fl + (bdb - fl) * level_band_floor_fast
+                                else:
+                                    fl = fl + (bdb - fl) * level_band_floor_slow
+                                fl = max(level_band_floor_lo,
+                                         min(level_band_floor_hi, fl))
+                                band_floor[bi] = fl
+                                v = (bdb - fl) / level_band_span_db
+                                v = 0.0 if v < 0.0 else (1.0 if v > 1.0 else v)
+                                st = band_state[bi]
+                                st = v if v >= st else v + (st - v) * level_band_rel
+                                band_state[bi] = st
+                                vals.append(st)
+                            bars = vals
+                        except Exception:
+                            if not level_logged_once[0]:
+                                level_logged_once[0] = True
+                                log("spectral bars failed:\n" + traceback.format_exc())
+                            band_state = [0.0] * level_bars_n
+                            bars = [0.0] * level_bars_n
+                    else:
+                        band_state = [0.0] * level_bars_n
+                        bars = [0.0] * level_bars_n
+                else:
+                    bars.append(level)
+                    if len(bars) > level_bars_n:
+                        del bars[0]
+                _write_levels_json(state_dir, session, level, peak, bars,
+                                   level_logged_once, speech=bool(speech))
+            except Exception:
+                if not level_logged_once[0]:
+                    level_logged_once[0] = True
+                    log("level meter frame failed:\n" + traceback.format_exc())
+            next_tick += interval
+            wait_s = next_tick - time.monotonic()
+            if wait_s <= 0:
+                if wait_s < -interval:
+                    next_tick = time.monotonic()
+                wait_s = 0.0
+            if level_stop.wait(wait_s):
+                break
+
+    if levels_on:
+        level_thread = threading.Thread(target=level_meter, daemon=True,
+                                        name="vd-level-meter")
+        level_thread.start()
+        if level_vad_effective:
+            level_vad_thread = threading.Thread(target=level_vad_confirm_loop,
+                                                daemon=True, name="vd-level-vad")
+            level_vad_thread.start()
+
+    def stop_level_meter():
+        level_stop.set()
+        level_vad_wake.set()
+        with level_gate_lock:
+            proc = level_gate_shared.get("proc")
+        if proc is not None:
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+            except Exception:
+                pass
+        for th in (level_thread, level_vad_thread):
+            if th is not None:
+                try:
+                    th.join(timeout=0.5)
+                except Exception:
+                    pass
+        # 兜底清理 VAD 临时 wav（正常路径已在 finally 清理）
+        try:
+            for fn in os.listdir(work_dir):
+                if fn.startswith(f".lvlvad-{session}-"):
+                    try:
+                        os.unlink(os.path.join(work_dir, fn))
+                    except OSError:
+                        pass
+        except OSError:
+            pass
 
     def audio_seconds(nbytes: int) -> float:
         return (nbytes // SW) / SR
@@ -1820,6 +2405,7 @@ def main() -> int:
                 except Exception:
                     pass
         reader_thread.join(timeout=1.0)
+        stop_level_meter()
         try:
             ff_log.close()
         except Exception:

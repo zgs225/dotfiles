@@ -1,12 +1,61 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ DICTATION PREVIEW ============================================================ */
-/* Bottom-center dictation HUD (plan B). Glass popup shell, tone-colored
- * status dot/label (always paired with text, never color alone), live body
- * text with committed vs tentative contrast, mono timer. All sizes come
- * from the eww-sizes dictate* tokens rendered for the active DPI. */
+/* Bottom-center dictation HUD (plan C dual-state). Pill (starting/
+ * recording/processing): glass shell, 12-bar waveform or 3-dot spinner,
+ * tone-colored status label (always paired with text, never color alone),
+ * mono timer, one-line live tail. Card (visible done/error/empty): the
+ * original expanded layout below. All sizes come from the eww-sizes
+ * dictate* tokens rendered for the active DPI. */
 
 .eww-dictation { background-color: transparent; }
+.eww-dictation-pill { background-color: transparent; }
+
+.dictate-pill {
+  @include glass-shell($glass-popup);
+  border-radius: {{ $eww.dictatePillRadius }}px;
+  padding: {{ $eww.dictatePillPadV }}px {{ $eww.dictatePillPadH }}px;
+}
+
+/* Waveform slot: fixed footprint == 12 bars + gaps at wave width. */
+.dictate-wave-slot {
+  min-width: {{ add (mul $eww.dictateWaveW 12) (mul $eww.dictateWaveGap 11) }}px;
+  min-height: {{ $eww.dictateWaveH }}px;
+}
+.dictate-bar {
+  min-width: {{ $eww.dictateWaveW }}px;
+  border-radius: $radius-full;
+}
+.dictate-bar-accent  { background-color: $accent; }
+.dictate-bar-seal    { background-color: $seal; }
+.dictate-bar-ochre   { background-color: $ochre; }
+.dictate-bar-success { background-color: $success; }
+.dictate-bar-error   { background-color: $error; }
+
+.dictate-spin-slot {
+  min-width: {{ add (mul $eww.dictateWaveW 12) (mul $eww.dictateWaveGap 11) }}px;
+  min-height: {{ $eww.dictateWaveH }}px;
+}
+.dictate-spin-dot {
+  min-width: {{ $eww.dictateSpinDot }}px;
+  min-height: {{ $eww.dictateSpinDot }}px;
+  border-radius: $radius-full;
+  background-color: $ochre;
+}
+@keyframes dictate-spin-pulse {
+  0%   { opacity: 0.25; }
+  50%  { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+.dictate-spin-1 { animation: dictate-spin-pulse 1.2s ease-in-out infinite; }
+.dictate-spin-2 { animation: dictate-spin-pulse 1.2s ease-in-out 0.2s infinite; }
+.dictate-spin-3 { animation: dictate-spin-pulse 1.2s ease-in-out 0.4s infinite; }
+
+.dictate-pill-tail {
+  color: $fg-secondary;
+  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-size: {{ $eww.dictatePillTailFont }}px;
+}
 
 .dictate-card {
   @include glass-shell($glass-popup);
