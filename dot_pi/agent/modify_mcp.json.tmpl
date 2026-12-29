@@ -19,8 +19,11 @@
 # 探测条件：
 #   trilium     ~/.pi/agent/trilium-etapi-token 存在（chezmoi 解密后才会有）
 #   secgate-vpn ~/Workspace/Misc/secgate-vpn-docker/control/secgate_mcp.py 存在 + python3
-#   responsively 本机装了 Responsively App（Linux: PATH 里的 responsively 或
-#               /opt/responsively/AppRun；macOS: /Applications 或 ~/Applications 下的 .app）
+#   responsively 本机装了 Responsively App（探测其内置 MCP bridge）：
+#               Linux: /opt/responsively/resources/mcp/cli.js（注入
+#                    RESPONSIVELY_APP_PATH，否则应用没启动过时 bridge 找不到自己的位置）；
+#                    或 ~/.config/ResponsivelyApp/app-location.json（应用启动时写的 beacon）
+#               macOS: /Applications/ResponsivelyApp.app 或 ~/Applications 下的 bridge
 
 set -e
 
@@ -29,10 +32,12 @@ set -e
 {{- $secgateScript := joinPath $home "Workspace/Misc/secgate-vpn-docker/control/secgate_mcp.py" -}}
 {{- $hasTrilium := ne (stat $token) nil -}}
 {{- $hasSecgate := and (ne (stat $secgateScript) nil) (ne (lookPath "python3") "") -}}
-{{- $hasResp := ne (lookPath "responsively") "" -}}
-{{- range list (joinPath $home "Applications/Responsively.app") "/Applications/Responsively.app" "/opt/responsively/AppRun" -}}
-{{- if ne (stat .) nil }}{{ $hasResp = true }}{{ end -}}
-{{- end -}}
+{{- $respOptBridge := stat "/opt/responsively/resources/mcp/cli.js" -}}
+{{- $respBeacon := stat (joinPath $home ".config/ResponsivelyApp/app-location.json") -}}
+{{- $respMacBridge := or
+      (ne (stat "/Applications/ResponsivelyApp.app/Contents/Resources/mcp/cli.js") nil)
+      (ne (stat (joinPath $home "Applications/ResponsivelyApp.app/Contents/Resources/mcp/cli.js")) nil) -}}
+{{- $hasResp := or (ne $respOptBridge nil) (ne $respBeacon nil) $respMacBridge -}}
 {{- $servers := dict -}}
 {{- if $hasTrilium -}}
 {{- $_ := set $servers "trilium" (dict
@@ -52,10 +57,12 @@ set -e
       "description" "SecGate VPN 控制（DSM 192.168.2.183 上的 secgate-gui 容器，经 ssh dsm + sudo docker 访问）：状态、link CRUD、连接/断开、2FA") -}}
 {{- end -}}
 {{- if $hasResp -}}
-{{- $_ := set $servers "responsively" (dict
+{{- $resp := dict
       "command" "npx"
       "args" (list "-y" "@responsively/mcp")
-      "description" "Responsively App 响应式测试：多设备预览导航、截图、阅读页面与交互") -}}
+      "description" "Responsively App 响应式测试：多设备预览导航、截图、阅读页面与交互" -}}
+{{- if ne $respOptBridge nil }}{{ $_ := set $resp "env" (dict "RESPONSIVELY_APP_PATH" "/opt/responsively") }}{{ end -}}
+{{- $_ := set $servers "responsively" $resp -}}
 {{- end }}
 desired=$(cat <<'MCP_JSON'
 {{ toPrettyJson (dict "mcpServers" $servers) }}
