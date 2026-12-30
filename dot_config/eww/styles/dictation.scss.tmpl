@@ -1,20 +1,29 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ DICTATION PREVIEW ============================================================ */
-/* Bottom-center dictation HUD (plan C dual-state). Pill (starting/
- * recording/processing): glass shell, 12-bar waveform or 3-dot spinner,
- * tone-colored status label (always paired with text, never color alone),
- * mono timer, one-line live tail. Card (visible done/error/empty): the
- * original expanded layout below. All sizes come from the eww-sizes
- * dictate* tokens rendered for the active DPI. */
+/* Bottom-center dictation HUD (plan C, success-quiet, dynamic-width
+ * prototype). Four pill variants (width from the collector, heights
+ * token-sized): wave covers starting (wave) / recording (wave+timer
+ * [+tail]); spin covers processing (3-dot spinner only); done covers
+ * the check glyph only; text covers copied/empty tight text. Card is
+ * error-only (status row + error text). All sizes come from the
+ * eww-sizes dictate* tokens rendered for the active DPI. */
 
 .eww-dictation { background-color: transparent; }
 .eww-dictation-pill { background-color: transparent; }
 
 .dictate-pill {
   @include glass-shell($glass-popup);
-  border-radius: {{ $eww.dictatePillRadius }}px;
+  border-radius: $radius-full;
   padding: {{ $eww.dictatePillPadV }}px {{ $eww.dictatePillPadH }}px;
+}
+
+/* Done check glyph (success tone; font from the status size token). */
+.dictate-check {
+  color: $success;
+  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-size: {{ $eww.dictateMetaFont }}px;
+  font-weight: bold;
 }
 
 /* Waveform slot: fixed footprint == 12 bars + gaps at wave width. */
@@ -32,10 +41,6 @@
 .dictate-bar-success { background-color: $success; }
 .dictate-bar-error   { background-color: $error; }
 
-.dictate-spin-slot {
-  min-width: {{ add (mul $eww.dictateWaveW 12) (mul $eww.dictateWaveGap 11) }}px;
-  min-height: {{ $eww.dictateWaveH }}px;
-}
 .dictate-spin-dot {
   min-width: {{ $eww.dictateSpinDot }}px;
   min-height: {{ $eww.dictateSpinDot }}px;
@@ -92,30 +97,13 @@
   font-size: {{ $eww.dictateTimerFont }}px;
 }
 
-.dictate-hint {
-  color: $fg-muted;
-  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
-  font-size: {{ $eww.dictateMetaFont }}px;
-}
-
 .dictate-body {
   color: $fg-primary;
   font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
   font-size: {{ $eww.dictateBodyFont }}px;
 }
-.dictate-tentative {
-  color: $fg-secondary;
-}
-.dictate-placeholder {
-  color: $fg-muted;
-}
 .dictate-error {
   color: $error;
-}
-.dictate-detail {
-  color: $fg-secondary;
-  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
-  font-size: {{ $eww.dictateMetaFont }}px;
 }
 
 /* Recording pulse (disabled under .motion-off by the global rule). */

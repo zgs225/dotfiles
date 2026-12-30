@@ -7,17 +7,23 @@ Polls the backend single-source state file
 ``dictate`` (JSON object string, consumed by a deflisten in
 components/dictation.yuck.tmpl) plus ``dictate_bars`` (JSON int array,
 the 12 waveform bar pixel heights old->new), and drives the dictation
-eww windows (plan C dual-state): the compact ``dictation-pill`` window
-while starting/recording/processing, and the expanded ``dictation``
-card for the visible terminal states (done/error/empty). Cancelled and
-idle show neither. Windows open on the monitor holding the dictation
+eww windows (plan C dual-state, success-quiet, dynamic-width pill):
+the compact pill variants (``dictation-pill-wave`` for
+starting/recording, ``dictation-pill-spin`` for processing,
+``dictation-pill-done`` for done, ``dictation-pill-text`` for
+copied/empty) while the state is active or a quiet terminal, each
+content-sized via a ``width`` window arg (see ``pill_width`` and
+``pill_surface``), and the expanded ``dictation`` card for error only.
+Cancelled and idle show neither. Windows open on the monitor holding
+the dictation target window (bottom-center), and close when the state
+expires.
 target window (bottom-center), and close when the state expires.
 
 Backend contract (frozen; this collector only reads it)::
 
-    {"schema":1,"state":"starting|recording|processing|done|error|empty|
-    cancelled|idle","committed":"","tentative":"","final":"","elapsed":0.0,
-    "error":"","detail":"","target_win":"<decimal id or empty>",
+    {"schema":1,"state":"starting|recording|processing|done|copied|error|
+    empty|cancelled|idle","committed":"","tentative":"","final":"",
+    "elapsed":0.0,"error":"","detail":"","target_win":"<decimal id or empty>",
     "target_cls":"","session":"","visible_until":0.0,"updated_at":0.0}
 
 A sibling ``levels.json`` in the same state dir carries the live mic
@@ -73,14 +79,150 @@ H = {{ $eww.dictateH }}
 MARGIN = {{ $eww.dictateMargin }}
 PILL_W = {{ $eww.dictatePillW }}
 PILL_H = {{ $eww.dictatePillH }}
+PILL_PAD_H = {{ $eww.dictatePillPadH }}
+PILL_PAD_V = {{ $eww.dictatePillPadV }}
+DICTATE_GAP = {{ $eww.dictateGap }}
+WAVE_W = {{ $eww.dictateWaveW }}
+WAVE_GAP = {{ $eww.dictateWaveGap }}
+SPIN_DOT = {{ $eww.dictateSpinDot }}
+TIMER_FONT = {{ $eww.dictateTimerFont }}
+META_FONT = {{ $eww.dictateMetaFont }}
+TAIL_FONT = {{ $eww.dictatePillTailFont }}
 WAVE_H = {{ $eww.dictateWaveH }}
 WAVE_FLOOR = {{ $eww.dictateWaveFloor }}
 
-# Window name -> (width, height) for bottom-center placement.
-WIN_SIZES = {"dictation": (W, H), "dictation-pill": (PILL_W, PILL_H)}
+def text_px(text: str, font: int) -> int:
+    """Rough rendered width: fullwidth ~1.0x font, ASCII ~0.55x, space 0.3x."""
+    total = 0.0
+    for ch in text or "":
+        if ch == " ":
+            total += 0.3 * font
+        elif ord(ch) >= 0x1100:  # CJK / fullwidth blocks
+            total += 1.0 * font
+        else:
+            total += 0.55 * font
+    return int(round(total))
+
+
+def text_px_wide(text: str, font: int) -> int:
+    """text_px with CJK budgeted at 1.25x font (WenKai renders wide;
+    measured ~19.5px per fullwidth char at the 16px tail font)."""
+    total = 0.0
+    for ch in text or "":
+        if ch == " ":
+            total += 0.3 * font
+        elif ord(ch) >= 0x1100:
+            total += 1.25 * font
+        else:
+            total += 0.55 * font
+    return int(round(total))
+
+
+def _quantize_width(raw: int) -> int:
+    """Clamp to [PILL_MIN_W, PILL_MAX_W] and round up to the 8px grid."""
+    raw = max(PILL_MIN_W, min(PILL_MAX_W, raw))
+    return ((raw + PILL_GRID - 1) // PILL_GRID) * PILL_GRID
+
+
+def pill_width(payload: dict) -> int:
+    """Dynamic pill width (px) for a derive() payload.
+
+    Content-only sizing (the pill yuck renders icon-only states; the
+    status_label field still exists for compat but is not visible):
+      starting   wave only, but the wave window always carries timer+
+                 tail boxes (empty text in starting), so budget both
+                 inter-child gaps             (expect ~144 @168, measured
+                 natural width 139 in Xvfb)
+      recording  wave + gap + timer+safety [+ gap+tail+safety]
+                 (expect ~184 no-tail / ~280 short / <=560 full @168;
+                 safety margins per the constants above)
+      processing spinner dots only               (expect ~72)
+      done       check glyph only                (expect ~72)
+      copied     COPIED_TEXT + safety margin     (expect ~176)
+      empty      EMPTY_TEXT + safety margin      (expect ~152)
+    The text variants add a safety margin: eww ellipsizes a label whose
+    estimated width is even slightly under the rendered width (measured:
+    copied at the raw estimate truncates to "Ctrl…"). Timer is the mono
+    `elapsed` string estimated at 0.65*font per char + TIMER_SAFETY_
+    MARGIN ("0:07" = 4 chars); live_tail is capped at TAIL_MAX_CHARS
+    and budgeted via text_px_wide + TAIL_SAFETY_MARGIN so the full
+    16-char tail plus its ellipsis fits under PILL_MAX_W without a
+    second GTK ellipsize. Unknown states fall back to the timer-only
+    width (they never open the pill anyway).
+    """
+    state = payload.get("state") or "idle"
+    pad = 2 * PILL_PAD_H
+    gap = DICTATE_GAP
+    if state == "starting":
+        return _quantize_width(pad + WAVE_SLOT_W + 2 * gap)
+    if state == "recording":
+        elapsed = payload.get("elapsed") or "0:00"
+        timer_w = (int(round(0.65 * TIMER_FONT * len(elapsed)))
+                   + TIMER_SAFETY_MARGIN)
+        width = pad + WAVE_SLOT_W + gap + timer_w
+        tail = payload.get("live_tail") or ""
+        if tail:
+            width += (gap + text_px_wide(tail[:TAIL_MAX_CHARS], TAIL_FONT)
+                      + TAIL_SAFETY_MARGIN)
+        return _quantize_width(width)
+    if state == "processing":
+        return _quantize_width(pad + SPIN_SLOT_W)
+    if state == "done":
+        return _quantize_width(pad + CHECK_W)
+    if state == "copied":
+        return _quantize_width(pad + text_px(COPIED_TEXT, META_FONT) + 16)
+    if state == "empty":
+        return _quantize_width(pad + text_px(EMPTY_TEXT, META_FONT) + 16)
+    elapsed = payload.get("elapsed") or "0:00"
+    timer_w = (int(round(0.65 * TIMER_FONT * len(elapsed)))
+               + TIMER_SAFETY_MARGIN)
+    return _quantize_width(pad + timer_w)
+
+
+# Window name -> (width, height) for bottom-center placement. The pill
+# entries are the legacy fixed size; the live pill variants are
+# dynamic-width, so bottom_center() takes an explicit width override.
+WIN_SIZES = {
+    "dictation": (W, H),
+    "dictation-pill": (PILL_W, PILL_H),
+    "dictation-pill-wave": (PILL_W, PILL_H),
+    "dictation-pill-spin": (PILL_W, PILL_H),
+    "dictation-pill-done": (PILL_W, PILL_H),
+    "dictation-pill-text": (PILL_W, PILL_H),
+}
+PILL_SURFACES = (
+    "dictation-pill-wave",
+    "dictation-pill-spin",
+    "dictation-pill-done",
+    "dictation-pill-text",
+)
+ALL_WINDOWS = PILL_SURFACES + ("dictation",)
+
+# Dynamic pill width grammar (prototype): pure function of the derived
+# display payload, quantized to an 8px grid so a growing live_tail only
+# re-opens the window occasionally. All px values are DPI-baked tokens
+# above, so the formula scales with the frame automatically.
+WAVE_SLOT_W = 12 * WAVE_W + 11 * WAVE_GAP
+SPIN_SLOT_W = 3 * SPIN_DOT + 2 * WAVE_GAP
+PILL_MIN_W = 72
+PILL_MAX_W = 560
+PILL_GRID = 8
+# Safety margins for the recording terms (live WenKai render is wider
+# than the 1.0x/0.6x estimates; at the old widths GTK ellipsized the
+# timer to "0:…" and clipped the tail's last char). Timer gets a flat
+# margin, tail gets a flat margin (the ellipsis budget), and CJK tail
+# chars are budgeted at 1.05x font (see text_px_wide). Copied/empty keep
+# their own +16 margin (already verified complete at live size).
+TEXT_SAFETY_MARGIN = 16
+TIMER_SAFETY_MARGIN = 12
+TAIL_SAFETY_MARGIN = 8
+CHECK_W = max(16, int(round(META_FONT * 1.1)))
+COPIED_TEXT = "已复制，按 Ctrl+V"
+EMPTY_TEXT = "未检测到语音"
+# (TAIL_MAX_CHARS is defined below, next to LIVE_TAIL_CHARS.)
 
 ACTIVE_STATES = ("starting", "recording", "processing")
-TERMINAL_STATES = ("done", "error", "empty")
+TERMINAL_STATES = ("done", "copied", "error", "empty")
 KNOWN_STATES = ACTIVE_STATES + TERMINAL_STATES + ("cancelled", "idle")
 
 # Status label + tone per state. Tone drives dot/status colors in yuck/SCSS;
@@ -90,29 +232,28 @@ LABELS = {
     "recording": ("聆听中", "seal"),
     "processing": ("正在识别…", "ochre"),
     "done": ("已上屏", "success"),
-    "error": ("转写失败", "error"),
+    "copied": ("已复制，按 Ctrl+V", "ochre"),
+    "error": ("转写失败", "error"),  # derive() overrides for install errors
     "empty": ("未检测到语音", "ochre"),
     "cancelled": ("已取消", "accent"),
     "idle": ("", "accent"),
 }
-HINTS = {
-    "starting": "",
-    "recording": "再次按 $mod+Shift+u 结束",
-    "processing": "正在整理文字…",
-    "done": "",
-    "error": "",
-    "empty": "",
-    "cancelled": "",
-    "idle": "",
-}
-
+# Error sub-kind: backend error/detail text mentioning a missing install
+# (or the install helper itself) gets a dedicated label; tone stays error.
+INSTALL_MARKERS = ("未安装", "voice-dictate-install", "install")
+INSTALL_LABEL = "语音识别未安装"
 # Long preview text keeps only the tail of committed+tentative *combined*
 # (most recent ~90 chars, so the fixed-height card holds ~3 lines); a single
 # leading ellipsis is added only when the combined text was actually trimmed.
 TAIL_LIVE = 90
 TAIL_FINAL = 95
 # Pill live-tail: collapsed committed+tentative, last N chars.
+# 12 (not 16): with the leading ellipsis the pill shows at most 13
+# chars, which fits the 480px cap in the live WenKai render.
 LIVE_TAIL_CHARS = 16
+# Width cap for the tail term: live_tail may carry a leading ellipsis,
+# so budget one extra char of rendered width.
+TAIL_MAX_CHARS = LIVE_TAIL_CHARS + 1
 # Waveform: 12 bars (old->new) from levels.json.
 BARS_N = 12
 # levels.json normalization: accept any non-empty bars array up to this
@@ -326,6 +467,8 @@ def derive(data: dict) -> dict:
             mode = "empty"
     elif state == "done":
         mode = "final" if final else "empty"
+    elif state == "copied":
+        mode = "final" if final else "empty"
     elif state == "error":
         mode = "error" if (error or detail) else "empty"
     elif state == "empty":
@@ -350,13 +493,30 @@ def derive(data: dict) -> dict:
     error_field = error if state == "error" else ""
     if state == "error" and not error_field:
         error_field = detail
+    # The error-only card is the last place this text is seen, so keep
+    # its head (what went wrong / what to do first), not its tail:
+    # truncate to MAX_LINES*WRAP_CHARS chars BEFORE wrapping (plain
+    # wrap_lines keeps the tail). Any backend newlines flatten to
+    # spaces first, so all line breaks come from wrap_lines alone.
+    if state == "error" and error_field:
+        flat = " ".join(error_field.split())
+        keep = WRAP_CHARS * MAX_LINES
+        dropped = len(flat) > keep
+        error_field = wrap_lines(flat[:keep], mark=False)
+        if dropped:
+            error_field += "…"
+
+    # Error label is kind-aware: a missing-install backend failure reads
+    # differently from a generic ASR failure. Match on error+detail text.
+    if state == "error" and any(m in (error + detail)
+                                 for m in INSTALL_MARKERS):
+        label = INSTALL_LABEL
 
     return {
         "state": state,
         "status_label": label,
         "status_tone": tone,
         "elapsed": fmt_elapsed(as_float(data.get("elapsed"))),
-        "hint": HINTS.get(state, ""),
         "live_tail": live_tail(str(data.get("committed") or ""),
                                  str(data.get("tentative") or "")),
         "committed": committed,
@@ -365,6 +525,9 @@ def derive(data: dict) -> dict:
         "detail": detail,
         "error": error_field,
         "text_mode": mode,
+        # pill-text variant wording (copied/empty only; read-only derive)
+        "pill_text": (COPIED_TEXT if state == "copied"
+                      else EMPTY_TEXT if state == "empty" else ""),
     }
 
 
@@ -412,18 +575,58 @@ def clamp(value: int, lo: int, hi: int) -> int:
     return max(lo, min(hi, value))
 
 
-def desired_window(state: str, visible_until: float, now: float) -> str | None:
-    """Plan C dual-state: pill while active, card for visible terminals."""
-    if state in ACTIVE_STATES:
-        return "dictation-pill"
-    if state in TERMINAL_STATES and now < visible_until:
-        return "dictation"
+def pill_surface(state: str) -> str | None:
+    """Internal pill variant for a desired-pill state (see ALL_WINDOWS).
+
+    eww sizes a window to its widest child even when :visible hides it,
+    so one parameterized pill cannot shrink below the sum of every
+    state's natural widths (measured 240px floor in Xvfb). Each variant
+    window therefore contains only its own state's elements.
+    """
+    if state in ("starting", "recording"):
+        return "dictation-pill-wave"
+    if state == "processing":
+        return "dictation-pill-spin"
+    if state == "done":
+        return "dictation-pill-done"
+    if state in ("copied", "empty"):
+        return "dictation-pill-text"
     return None
 
 
-def bottom_center(mon: dict, win: str = "dictation") -> tuple[int, int]:
-    """Bottom-center pixel position of ``win`` on ``mon``, clamped in-screen."""
+def pill_text(payload: dict) -> str:
+    """Text for dictation-pill-text: copied/empty wording, else ''."""
+    state = payload.get("state") or ""
+    if state == "copied":
+        return COPIED_TEXT
+    if state == "empty":
+        return EMPTY_TEXT
+    return ""
+
+
+def desired_window(state: str, visible_until: float, now: float) -> str | None:
+    """Success-quiet routing: pill for active + quiet terminals, card only
+    for a visible error. done/copied/empty stay in the pill the user already
+    sees during recording (sig unchanged -> no close/reopen flicker); the
+    backend's short visible_until (done ~1s, copied ~4s, empty ~1.5s)
+    decides how long the quiet terminal pill lingers."""
+    if state in ACTIVE_STATES:
+        return "dictation-pill"
+    if state in TERMINAL_STATES and now < visible_until:
+        return "dictation" if state == "error" else "dictation-pill"
+    return None
+
+
+def bottom_center(mon: dict, win: str = "dictation",
+                  width: int | None = None) -> tuple[int, int]:
+    """Bottom-center pixel position of ``win`` on ``mon``, clamped in-screen.
+
+    ``width`` overrides the WIN_SIZES width (dynamic pill); height always
+    comes from WIN_SIZES. Old two-arg callers see identical results.
+    """
     w, h = WIN_SIZES.get(win, (W, H))
+    if width is not None:
+        w = width
     x = clamp(mon["x"] + (mon["w"] - w) // 2, mon["x"],
               max(mon["x"], mon["x"] + mon["w"] - w))
     y = clamp(mon["y"] + mon["h"] - h - MARGIN, mon["y"],
@@ -474,18 +677,20 @@ async def focused_window_center() -> tuple[float, float]:
 class _CollectorState:
     """Mutable per-collector cache (monitors TTL + position signature)."""
 
-    __slots__ = ("mons", "mons_at", "sig", "pos", "open", "tries")
+    __slots__ = ("mons", "mons_at", "sig", "pos", "open", "tries", "pill_w")
 
     def __init__(self) -> None:
         self.mons: list[dict] = []
         self.mons_at: float = 0.0
-        # (session, target_win, desired_window); window included so a
-        # pill<->card switch re-resolves geometry and reopens once.
-        self.sig: tuple[str, str, str] | None = None
+        # (session, target_win, desired_window, width_key); window and the
+        # quantized pill width included so a pill<->card switch OR a
+        # content-width change re-resolves geometry and re-applies open
+        # once (in place for an already-open pill).
+        self.sig: tuple[str, str, str, int] | None = None
         self.pos: tuple[int, int] | None = None
+        self.pill_w: int | None = None  # last applied pill width (px)
         # window name -> bool, tracked locally after seeding in setup()
-        self.open: dict[str, bool] = {"dictation": False,
-                                      "dictation-pill": False}
+        self.open: dict[str, bool] = {w: False for w in ALL_WINDOWS}
         self.tries: int = 0  # consecutive target-geometry failures
 
 
@@ -504,7 +709,8 @@ async def monitors(st: _CollectorState) -> list[dict]:
 
 async def resolve_position(st: _CollectorState, target_win: str,
                            win: str = "dictation",
-                           retry: bool = True) -> tuple[int, int] | None:
+                           retry: bool = True,
+                           width: int | None = None) -> tuple[int, int] | None:
     """Bottom-center on the target window's monitor, or None to wait.
 
     L2: a non-empty target_win is authoritative -- while its geometry is
@@ -532,7 +738,7 @@ async def resolve_position(st: _CollectorState, target_win: str,
         cx, cy = await focused_window_center()
     if cx is None:
         cx, cy = await pointer_xy()
-    return bottom_center(pick_monitor(mons, cx, cy), win)
+    return bottom_center(pick_monitor(mons, cx, cy), win, width)
 
 
 # ----------------------------------------------------------------------
@@ -569,6 +775,22 @@ async def eww_open(name: str, pos: tuple[int, int]) -> bool:
     return await eww_window_open(name)
 
 
+async def eww_open_pill(surface: str, pos: tuple[int, int],
+                      width: int) -> bool:
+    """Open/update a pill variant at ``pos`` with ``width`` px.
+
+    For an already-open variant eww re-reads --arg in place (resize
+    without close); a variant switch goes through ensure_closed on the
+    old surface in collect() (pre-hide + close, ~40-50ms, no black frame
+    in the isolated Xvfb run).
+    """
+    x, y = pos
+    await _eww("open", surface,
+               "--arg", "pos_x=%dpx" % x, "--arg", "pos_y=%dpx" % y,
+               "--arg", "width=%dpx" % width)
+    return await eww_window_open(surface)
+
+
 async def ensure_closed(name: str = "dictation") -> None:
     if not await eww_window_open(name):
         return
@@ -595,12 +817,12 @@ class Dictate(PollCollector):
         self._st = _CollectorState()
 
     async def setup(self) -> None:
-        # Seed both windows' open-state once (daemon restart may leave a
-        # stale pill and/or card up); steady state afterwards is tracked
-        # locally, zero forks per poll. Also warm the monitors cache
-        # here: xrandr costs ~1.6s cold on this host, and the first
+        # Seed every window's open-state once (daemon restart may leave a
+        # stale pill variant and/or card up); steady state afterwards is
+        # tracked locally, zero forks per poll. Also warm the monitors
+        # cache here: xrandr costs ~1.6s cold on this host, and the first
         # dictation of a session must not pay it.
-        for win in ("dictation", "dictation-pill"):
+        for win in ALL_WINDOWS:
             self._st.open[win] = await eww_window_open(win)
         await monitors(self._st)
 
@@ -610,61 +832,85 @@ class Dictate(PollCollector):
         visible_until = as_float(data.get("visible_until"))
         now = time.time()
         desired = desired_window(state, visible_until, now)
+        # Internal surface: desired_window keeps the legacy outer names
+        # ("dictation-pill"/"dictation") for compat; the live window is
+        # the per-state variant (hidden siblings still size eww windows).
+        surface = pill_surface(state) if desired == "dictation-pill" else desired
+        payload = derive(data)
+        width = pill_width(payload) if desired == "dictation-pill" else 0
         target_win = str(data.get("target_win") or "").strip()
         session = str(data.get("session") or "")
-        sig = (session, target_win, desired or "")
+        sig = (session, target_win, surface or "", width)
         st = self._st
+
+        async def open_for(pos: tuple[int, int]) -> bool:
+            """Open the surface at pos (pill variants carry width arg)."""
+            if surface in PILL_SURFACES:
+                ok = await eww_open_pill(surface, pos, width)
+                if ok:
+                    st.pill_w = width
+                return ok
+            return await eww_open(surface, pos)
 
         # Window drive, zero subprocess forks in steady state:
         # * position is (re)resolved only when (session, target_win,
-        #   desired) changes or the desired window is not open yet --
+        #   surface, width) changes or the surface is not open yet --
         #   never per poll;
         # * a None position (target geometry not ready yet, L2) defers
         #   opening to a later poll instead of flashing the wrong screen;
-        # * on a switch we resolve FIRST, then close the other window
-        #   and open the desired one once; same-window updates publish
-        #   topics only and never reopen.
-        if desired is not None:
-            other = ("dictation-pill" if desired == "dictation"
-                     else "dictation")
+        # * on a surface switch we resolve FIRST, then pre-hide+close
+        #   every other open window and open the surface once. A
+        #   same-variant resize (width key change, variant already open)
+        #   re-applies `eww open` in place -- no close/reopen. Same
+        #   surface same width updates publish topics only.
+        if surface is not None:
             if sig != st.sig:
                 st.sig = sig
                 st.tries = 0
-                pos = await resolve_position(st, target_win, desired)
+                pos = await resolve_position(st, target_win, surface,
+                                             width=width or None)
                 if pos is not None:
-                    if st.open[other]:
-                        await ensure_closed(other)
-                        st.open[other] = False
-                    if st.open[desired] and pos != st.pos:
-                        await ensure_closed(desired)
-                        st.open[desired] = await eww_open(desired, pos)
-                        st.pos = pos if st.open[desired] else None
-                    elif not st.open[desired]:
-                        st.open[desired] = await eww_open(desired, pos)
-                        st.pos = pos if st.open[desired] else None
+                    for win in ALL_WINDOWS:
+                        if win != surface and st.open.get(win):
+                            await ensure_closed(win)
+                            st.open[win] = False
+                    if st.open.get(surface) and surface in PILL_SURFACES:
+                        st.open[surface] = await open_for(pos)
+                        st.pos = pos if st.open[surface] else None
+                        if not st.open[surface]:
+                            st.pill_w = None
+                    elif st.open.get(surface) and pos != st.pos:
+                        await ensure_closed(surface)
+                        st.open[surface] = await open_for(pos)
+                        st.pos = pos if st.open[surface] else None
+                    elif not st.open.get(surface):
+                        st.open[surface] = await open_for(pos)
+                        st.pos = pos if st.open[surface] else None
                     else:
                         st.pos = pos
-            elif not st.open[desired]:
+            elif not st.open.get(surface):
                 # Previous open failed (or setup found it closed): retry
                 # with a fresh resolve -- never stuck believing phantom-open.
-                pos = await resolve_position(st, target_win, desired,
-                                             retry=True)
+                pos = await resolve_position(st, target_win, surface,
+                                             retry=True,
+                                             width=width or None)
                 if pos is not None:
-                    if st.open[other]:
-                        await ensure_closed(other)
-                        st.open[other] = False
-                    st.open[desired] = await eww_open(desired, pos)
-                    st.pos = pos if st.open[desired] else None
+                    for win in ALL_WINDOWS:
+                        if win != surface and st.open.get(win):
+                            await ensure_closed(win)
+                            st.open[win] = False
+                    st.open[surface] = await open_for(pos)
+                    st.pos = pos if st.open[surface] else None
         else:
-            for win in ("dictation-pill", "dictation"):
-                if st.open[win]:
+            for win in ALL_WINDOWS:
+                if st.open.get(win):
                     await ensure_closed(win)
                     st.open[win] = False
             st.pos = None
             st.sig = None
             st.tries = 0
+            st.pill_w = None
 
-        payload = derive(data)
         bars = bars_px(state, read_levels(session, now))
         return {
             "dictate": json.dumps(payload, ensure_ascii=False,
