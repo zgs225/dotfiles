@@ -9,7 +9,7 @@
   `$STATE_DIR/levels.json`（供 eww HUD 波形渲染；不 fsync，失败不影响录音）。
   电平默认经混合门控（VD_LEVEL_GATE=1）：启动校准估自适应底噪 floor，
   仅当电平超 floor+VD_LEVEL_OPEN_DB 且超 VD_LEVEL_ABS_DBFS 时开门，活跃期
-  由独立 Silero VAD 慢线程确认（VD_LEVEL_VAD=1 且模型可用时，latch 保持
+  由独立预处理 worker VAD 慢线程确认（VD_LEVEL_VAD=1 且 VAD 可用时，latch 保持
   开门；未确认超 VD_LEVEL_ONSET_GRACE_MS 强制关门压误开），非语音恒 0；
   VD_LEVEL_GATE=0 恢复旧裸电平。
   默认 VD_CHUNK_MODE=cohere：按 transcribe.cpp
@@ -20,10 +20,25 @@
   已切块由单个后台 worker 顺序异步解码并 finalize；已 finalize 块文本顺序
   累计为 committed，当前活跃块最近窗口预览为 tentative，原子写 preview.json。
   worker 忙时跳过预览（不积压）；预览只在 worker 空闲时跑。
-  VD_CHUNK_MODE=vad 可选回退旧 Silero VAD 停顿切块（实验用，默认不用）。
-  静音裁剪 VD_SPEECH_TRIM 默认 0 关（实测会改输出）；开启时才需要 VAD 模型，
+  VD_CHUNK_MODE=vad 可选回退旧 VAD 停顿切块（实验用，默认不用）。
+  静音裁剪 VD_SPEECH_TRIM 默认 0 关（实测会改输出）；开启时才需要 VAD，
   且仅裁块首尾、块内 gap 默认不压缩（VD_KEEP_GAP_MS=1e9）。cohere 模式不依赖
-  VAD 模型即可 finalize。
+  VAD 即可 finalize。
+  会话预处理 worker（VD_PREPROCESS 默认 1）：若同目录/部署位存在
+  voice-dictate-preprocess.py（仓库内 executable_voice-dictate-preprocess.py），
+  经 importlib 加载其 PreprocessClient；ffmpeg 启动后每会话异步 spawn 一个
+  worker 子进程（helper 本进程不加载 sherpa/onnxruntime 库），VAD 与每块
+  解码前 chunk 等长过滤、预览前 preview 等长过滤、关闭时 finalize 校验
+  （ok=False 或 enabled 且 matches_chunks=False 则整轮 chunked 终稿作废，
+  bash 整段回退）全部经该 worker RPC。worker 不可用/崩溃/超时则本会话熔断
+  降级（纯能量电平门控、跳过裁剪与预处理、原始音频转写），不中途重启。
+  模块缺失/导入失败/VD_PREPROCESS=0 时完全按原始音频转写（VD_PREPROCESS=0
+  时 worker 仍可服务 VAD）。预处理参数经环境变量透传给 worker：
+  VD_PREPROCESS_DENOISE(auto/0/1)、VD_SHARPA_LIB_DIR（别名 VD_SHERPA_LIB_DIR）、
+  VD_EMBED_MODEL、VD_DENOISE_MODEL、VD_EMBED_THREADS、VD_WORK_DIR、
+  VD_VAD_MODEL、VD_VAD_THRESHOLD、VD_PREPROCESS_BUDGET_S、
+  VD_PREPROCESS_HELPER（显式指定模块路径），超时见 VD_VAD_TIMEOUT_S、
+  VD_LEVEL_VAD_TIMEOUT_S、VD_PREPROCESS_FINALIZE_TIMEOUT_S。VD_BIN 仅用于 ASR 解码。
 - 收到 SIGTERM（正常停止）时：停 ffmpeg、读完 PCM、用同一函数对剩余 PCM
   切尾并入队，等队列排空（此时不再接预览），拼出完整 raw 原子写
   `$STATE_DIR/.final-raw.txt` + `.final-raw.meta`（schema=1, ready=true…）
@@ -42,7 +57,8 @@ helper 只写 recording/processing/cancelled（starting 由 bash 写）。
   VD_CHUNKED_FINAL=1 VD_CHUNK_MODE=cohere（cohere|vad）
   VD_CHUNK_MIN_S=8 VD_CHUNK_TARGET_S=25 VD_CHUNK_MAX_S=35（仅 vad 模式）
   VD_PAUSE_MIN_MS=300 VD_CHUNK_CHECK_S=1 VD_SPEECH_TRIM=0（默认关） VD_KEEP_GAP_MS=1e9（不压缩）
-  VD_VAD_THRESHOLD=0.5 VD_VAD_MODEL=<默认 silero 路径> VD_VAD_PAD_MS=500
+  VD_VAD_THRESHOLD=0.5（或 worker 配置值） VD_VAD_MODEL=<worker 配置路径> VD_VAD_PAD_MS=500
+  VD_VAD_TIMEOUT_S=30 VD_LEVEL_VAD_TIMEOUT_S=1.5 VD_PREPROCESS_FINALIZE_TIMEOUT_S=30
   VD_FINAL_THREADS（默认 VD_THREADS 或 8）VD_PREVIEW_THREADS=4
   VD_CHUNK_TIMEOUT_S=60 VD_FINAL_TIMEOUT_S=90 VD_PREVIEW_HOP/WINDOW 同旧版。
   VD_LEVELS=1 VD_LEVEL_FPS=20（钳制 5..60） VD_LEVEL_BARS=12（钳制 4..32）
@@ -59,6 +75,9 @@ helper 只写 recording/processing/cancelled（starting 由 bash 写）。
 """
 import argparse
 import array
+import atexit
+import importlib.util
+import inspect
 import json
 import math
 import os
@@ -121,10 +140,13 @@ def _env_threshold(default: float = 0.5) -> float:
 
 
 def visible_for(state: str, now: float) -> float:
+    # 终态时长（与 bash preview_py/preview_transition 同步）：成功静默一闪。
     if state == "done":
-        return now + 2.5
-    if state == "error":
+        return now + 1.0
+    if state == "copied":
         return now + 4.0
+    if state == "error":
+        return now + 5.0
     if state == "empty":
         return now + 1.5
     if state in ("cancelled", "idle"):
@@ -831,25 +853,74 @@ class LlmClient:
             self._cond.notify_all()
 
 
-# ---------------- Silero VAD（纯函数 + 子进程封装） ----------------
+# ---------------- 预处理 worker 客户端封装（纯函数 + RPC 熔断） ----------------
 
-_VAD_SEG_RE = re.compile(
-    r"segment:\s*\d+\s+start=(\d+)\s+end=(\d+)\s+t0=([0-9.]+)\s+t1=([0-9.]+)")
+# ---- 会话预处理 worker 模块定位/加载（缺失即 None，完全降级原始转写） ----
+# 注意：本 helper 只 import 模块取 PreprocessClient 并在子进程里跑 worker；
+# 模块 import 不得在本进程加载 sherpa/onnxruntime 库（契约保证惰性加载）。
+PP_PREPROCESS = None  # 缓存的预处理模块对象（None 表示未加载/加载失败）
+PP_PREPROCESS_PATH = None
+_PP_LOAD_TRIED = []
 
 
-def parse_vad_segments(stdout_text: str):
-    """解析 transcribe-cli VAD stdout → [(start_sample, end_sample), ...]（升序）。
+def _resolve_preprocess_module_path():
+    """按候选路径定位预处理模块文件：$VD_PREPROCESS_HELPER（若设）→ 本文件
+    同目录 voice-dictate-preprocess.py → 同目录
+    executable_voice-dictate-preprocess.py（仓库内 chezmoi 源）→
+    ~/.local/bin/voice-dictate-preprocess.py。找不到返回 None。"""
+    cands = []
+    env_helper = os.environ.get("VD_PREPROCESS_HELPER") or ""
+    if env_helper:
+        cands.append(env_helper)
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands.append(os.path.join(here, "voice-dictate-preprocess.py"))
+    cands.append(os.path.join(here, "executable_voice-dictate-preprocess.py"))
+    cands.append(os.path.expanduser("~/.local/bin/voice-dictate-preprocess.py"))
+    for c in cands:
+        try:
+            if c and os.path.isfile(c):
+                return c
+        except Exception:
+            continue
+    return None
 
-    stdout 行形如 `segment: 0 start=289824 end=323552 t0=18.114 t1=20.222`
-    （样本数以 16k 计）。无 segment 行 → 空列表（确无语音）。
+
+def _load_preprocess_module():
+    """按候选路径 importlib 加载预处理模块；失败返回 None（只试一次）。
+
+    入口为 PreprocessClient（冻结契约）；
+    缺失该类时由调用方按“无 worker”降级（模块仍视为已加载以便取类判断）。
     """
-    segs = []
-    for m in _VAD_SEG_RE.finditer(stdout_text or ""):
-        s, e = int(m.group(1)), int(m.group(2))
-        if e > s >= 0:
-            segs.append((s, e))
-    segs.sort()
-    return segs
+    global PP_PREPROCESS, PP_PREPROCESS_PATH
+    if _PP_LOAD_TRIED:
+        return PP_PREPROCESS
+    _PP_LOAD_TRIED.append(True)
+    path = _resolve_preprocess_module_path()
+    if not path:
+        return None
+    PP_PREPROCESS_PATH = path
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "voice_dictate_preprocess", path)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["voice_dictate_preprocess"] = mod
+        spec.loader.exec_module(mod)
+        PP_PREPROCESS = mod
+        return mod
+    except Exception:
+        return None
+
+
+def _pp_applied(info, out, expected_len):
+    """预处理结果可用判定：info.applied 真、out 为 bytes、非空且等长。"""
+    try:
+        return (isinstance(info, dict) and bool(info.get("applied"))
+                and isinstance(out, (bytes, bytearray)) and len(out) > 0
+                and len(out) == expected_len)
+    except Exception:
+        return False
 
 
 def segments_speech_seconds(segments) -> float:
@@ -999,8 +1070,9 @@ def main() -> int:
         base, "transcribe.cpp", "build", "bin", "transcribe-cli")
     model = os.environ.get("VD_MODEL") or os.path.join(
         base, "models", "cohere-transcribe-2.0-nano-Q5_K_M.gguf")
-    vad_model = os.environ.get("VD_VAD_MODEL") or os.path.join(
-        base, "models", "silero-vad-v6.2-F32.gguf")
+    # VAD 模型路径默认取预处理 worker 配置（cfg.vad_model）；仅当显式设 env 时覆盖。
+    vad_model_env = os.environ.get("VD_VAD_MODEL") or ""
+    vad_model = vad_model_env
     lang = os.environ.get("VD_LANG") or "zh"
     style = os.environ.get("VD_STYLE") or "clean"
     hop = _env_float("VD_PREVIEW_HOP", 2.0)
@@ -1028,7 +1100,326 @@ def main() -> int:
     chunk_timeout = _env_float("VD_CHUNK_TIMEOUT_S", 60.0)
     final_timeout = _env_float("VD_FINAL_TIMEOUT_S", 90.0)
     vad_timeout = _env_float("VD_VAD_TIMEOUT_S", 30.0)
-    vad_available = os.path.isfile(vad_model) and os.path.isfile(bin_path)
+    level_vad_timeout_s = _env_float("VD_LEVEL_VAD_TIMEOUT_S", 1.5)
+    pp_finalize_timeout_s = _env_float("VD_PREPROCESS_FINALIZE_TIMEOUT_S", 30.0)
+    pp_enabled = _env_flag("VD_PREPROCESS", True)
+    # ---- 预处理 worker 探针（仅建 client 对象读 cfg，不 spawn；spawn 在 ffmpeg 后）----
+    pp_mod = None
+    pp_client_cls = None
+    pp_cfg = None
+    pp_client_holder = [None]
+    pp_rpc_lock = threading.Lock()
+    pp_broken = threading.Event()
+    pp_ready = threading.Event()
+    pp_broken_logged = [False]
+    pp_started = [False]
+    pp_shutdown_lock = threading.Lock()
+    pp_shutdown_done = [False]
+    pp_ready_was_set = [False]  # 曾 ready（区分从未就绪 vs 就绪后死亡）
+    pp_readiness_thread = [None]
+
+    def _pp_new_client():
+        if pp_client_cls is None:
+            return None
+        try:
+            return pp_client_cls(env=os.environ, log=(log if debug else None))
+        except TypeError:
+            try:
+                return pp_client_cls()
+            except Exception:
+                return None
+        except Exception:
+            return None
+
+    try:
+        pp_mod = _load_preprocess_module()
+    except Exception:
+        pp_mod = None
+    if pp_mod is not None:
+        _cls = getattr(pp_mod, "PreprocessClient", None)
+        pp_client_cls = _cls if callable(_cls) else None
+    if pp_client_cls is not None:
+        _probe = _pp_new_client()
+        if _probe is not None:
+            pp_client_holder[0] = _probe
+            pp_cfg = getattr(_probe, "cfg", None)
+    if pp_cfg is None and pp_mod is not None:
+        _cfg_cls = getattr(pp_mod, "_Config", None)
+        if callable(_cfg_cls):
+            try:
+                pp_cfg = _cfg_cls(os.environ)
+            except Exception:
+                pp_cfg = None
+    def _cfg_get(_obj, _name, _default=None):
+        if _obj is None:
+            return _default
+        if isinstance(_obj, dict):
+            return _obj.get(_name, _default)
+        return getattr(_obj, _name, _default)
+
+    _cfg_vad_model = _cfg_get(pp_cfg, "vad_model", None)
+    if _cfg_vad_model:
+        vad_model = str(_cfg_vad_model)
+    sherpa_lib_dir = ""
+    if pp_cfg is not None:
+        sherpa_lib_dir = str(_cfg_get(pp_cfg, "sherpa_lib_dir", "") or "")
+    if not sherpa_lib_dir:
+        sherpa_lib_dir = (os.environ.get("VD_SHARPA_LIB_DIR")
+                          or os.environ.get("VD_SHERPA_LIB_DIR") or "")
+        sherpa_lib_dir = (os.path.expanduser(sherpa_lib_dir) if sherpa_lib_dir
+                          else os.path.join(base, "sherpa", "lib"))
+    if not os.environ.get("VD_VAD_THRESHOLD") and pp_cfg is not None:
+        _ct = _cfg_get(pp_cfg, "vad_threshold", None)
+        if _ct is not None:
+            try:
+                vad_threshold = min(1.0, max(0.0, float(_ct)))
+            except Exception:
+                pass
+    if not os.environ.get("VD_VAD_TIMEOUT_S") and pp_cfg is not None:
+        _cto = _cfg_get(pp_cfg, "vad_timeout_s", None)
+        if _cto is not None:
+            try:
+                _v = float(_cto)
+                if _v > 0:
+                    vad_timeout = _v
+            except Exception:
+                pass
+    _cfg_timeouts = _cfg_get(pp_cfg, "timeouts", None)
+    if isinstance(_cfg_timeouts, dict):
+        if not os.environ.get("VD_PREPROCESS_FINALIZE_TIMEOUT_S"):
+            for _k in ("finalize", "finalize_s", "pp_finalize"):
+                if _cfg_timeouts.get(_k):
+                    try:
+                        pp_finalize_timeout_s = float(_cfg_timeouts[_k])
+                    except Exception:
+                        pass
+                    break
+    vad_available = bool(
+        pp_cfg is not None and pp_client_cls is not None and vad_model
+        and os.path.isfile(vad_model) and sherpa_lib_dir
+        and os.path.isfile(os.path.join(sherpa_lib_dir, "libonnxruntime.so"))
+        and os.path.isfile(os.path.join(sherpa_lib_dir,
+                                        "libsherpa-onnx-c-api.so")))
+
+    def _pp_exc_tuple():
+        out = []
+        if pp_mod is not None:
+            for _n in ("RpcError", "RpcTimeout", "WorkerDied"):
+                _t = getattr(pp_mod, _n, None)
+                if isinstance(_t, type) and issubclass(_t, Exception):
+                    out.append(_t)
+        return tuple(out)
+
+    def _pp_mark_broken(reason):
+        if not pp_broken.is_set():
+            pp_broken.set()
+            if not pp_broken_logged[0]:
+                pp_broken_logged[0] = True
+                log("preprocess worker broken (%s), session degraded to "
+                    "raw/energy-only (no mid-session restart)" % reason)
+
+    def _pp_is_fatal_exc(exc):
+        if isinstance(exc, _pp_exc_tuple()):
+            return True
+        if isinstance(exc, (TimeoutError, ConnectionError, BrokenPipeError)):
+            return True
+        _name = type(exc).__name__.lower()
+        return any(k in _name for k in ("rpc", "timeout", "workerdied", "died"))
+
+    def _pp_invoke(client, method, args, kw, timeout):
+        fn = getattr(client, method, None)
+        if not callable(fn):
+            raise RuntimeError("preprocess client missing %s" % method)
+        callkw = dict(kw)
+        if timeout is not None:
+            try:
+                _params = inspect.signature(fn).parameters
+            except Exception:
+                _params = {}
+            if ("timeout" in _params or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD
+                    for p in _params.values())):
+                callkw.setdefault("timeout", timeout)
+        return fn(*args, **callkw)
+
+    def _pp_call(method, args=(), kw=None, timeout=None):
+        """串行 RPC（状态机 worker 单进程，请求必须串行）；致命异常熔断后抛出。"""
+        client = pp_client_holder[0]
+        if client is None or pp_client_cls is None:
+            raise RuntimeError("preprocess worker unavailable")
+        if pp_broken.is_set():
+            raise RuntimeError("preprocess worker broken")
+        with pp_rpc_lock:
+            client = pp_client_holder[0]
+            if client is None or pp_broken.is_set():
+                raise RuntimeError("preprocess worker unavailable")
+            try:
+                return _pp_invoke(client, method, args, kw or {}, timeout)
+            except Exception as exc:
+                if _pp_is_fatal_exc(exc):
+                    _pp_mark_broken("%s:%s" % (method, type(exc).__name__))
+                raise
+
+    def _pp_vad_ex(pcm_bytes, timeout=None, threshold=None, ready_wait_s=2.0):
+        """返回 (segments|None, kind)；kind ∈ ok/not_ready/dead/missing/error/broken。"""
+        if not pcm_bytes:
+            return None, "error"
+        if pp_client_cls is None or pp_client_holder[0] is None:
+            return None, "missing"
+        if pp_broken.is_set():
+            return None, "broken"
+        if not pp_ready.is_set():
+            if pp_ready.wait(max(0.0, ready_wait_s)):
+                pass
+            elif pp_broken.is_set():
+                return None, "broken"
+            else:
+                return None, "not_ready"
+        if pp_broken.is_set():
+            return None, "broken"
+        kw = {}
+        if threshold is not None:
+            kw["threshold"] = threshold
+        try:
+            segs = _pp_call("vad", (bytes(pcm_bytes),), kw, timeout=timeout)
+        except Exception as exc:
+            if _pp_is_fatal_exc(exc):
+                _msg = str(exc).lower()
+                if "died" in type(exc).__name__.lower() or "dead" in _msg:
+                    return None, "dead"
+                if "missing" in _msg or "not found" in _msg or "no such" in _msg:
+                    return None, "missing"
+                return None, "error"
+            return None, "error"
+        if segs is None:
+            return None, "error"
+        try:
+            out = []
+            for _s, _e in segs:
+                _s, _e = int(_s), int(_e)
+                if _e > _s >= 0:
+                    out.append((_s, _e))
+            out.sort()
+            return out, "ok"
+        except Exception:
+            return None, "error"
+
+    def _pp_stateful(method, pcm_bytes, ready_wait_s):
+        """chunk/preview RPC；不可用/未就绪/失败返回 None（调用方降级原 PCM）。"""
+        if not pp_enabled:
+            return None
+        if pp_client_cls is None or pp_client_holder[0] is None or pp_broken.is_set():
+            return None
+        if not pp_ready.is_set():
+            if not pp_ready.wait(max(0.0, ready_wait_s)):
+                return None
+        if pp_broken.is_set():
+            return None
+        try:
+            return _pp_call(method, (bytes(pcm_bytes),), {}, timeout=None)
+        except Exception:
+            if debug:
+                log("preprocess %s failed, raw:" % method)
+                log(traceback.format_exc())
+            return None
+
+    def _pp_ping_client(client, timeout):
+        with pp_rpc_lock:
+            return _pp_invoke(client, "ping", (), {}, timeout)
+
+    def _pp_readiness_loop():
+        ready_timeout = _env_float("VD_PREPROCESS_READY_TIMEOUT_S", 15.0)
+        backoffs = [0.25, 0.5]
+        for attempt in range(3):
+            if pp_shutdown_done[0]:
+                return
+            if attempt > 0:
+                if pp_ready.wait(backoffs[attempt - 1]):
+                    return
+                if pp_shutdown_done[0]:
+                    return
+                _old = pp_client_holder[0]
+                pp_client_holder[0] = _pp_new_client()
+                if _old is not None and pp_started[0]:
+                    try:
+                        _old.shutdown()
+                    except Exception:
+                        pass
+                pp_started[0] = False
+            client = pp_client_holder[0]
+            if client is None:
+                break
+            try:
+                if not pp_started[0]:
+                    client.start()
+                    pp_started[0] = True
+            except Exception:
+                if debug:
+                    log("preprocess worker start failed attempt=%d:" % attempt)
+                    log(traceback.format_exc())
+                pp_started[0] = False
+                continue
+            try:
+                _pp_ping_client(client, ready_timeout)
+            except Exception:
+                if debug:
+                    log("preprocess worker ping failed attempt=%d:" % attempt)
+                    log(traceback.format_exc())
+                try:
+                    client.shutdown()
+                except Exception:
+                    pass
+                pp_started[0] = False
+                if pp_client_holder[0] is client:
+                    pp_client_holder[0] = None
+                continue
+            pp_ready.set()
+            pp_ready_was_set[0] = True
+            if debug:
+                log("preprocess worker ready attempt=%d" % attempt)
+            return
+        _pp_mark_broken("worker-start-failed")
+
+    def _pp_shutdown_client():
+        with pp_shutdown_lock:
+            if pp_shutdown_done[0]:
+                return
+            pp_shutdown_done[0] = True
+        client = pp_client_holder[0]
+        pp_client_holder[0] = None
+        if client is not None and pp_started[0]:
+            # shutdown 不抢 rpc 锁：worker 为单进程状态机，客户端 shutdown 自行
+            # 处理 RPC→SIGTERM→SIGKILL 时序；当前可能有线程在等 RPC 返回，
+            # 抢锁会与之死锁。已 start 才 shutdown（未 start 则靠回收）。
+            try:
+                client.shutdown()
+            except Exception:
+                if debug:
+                    try:
+                        log("preprocess worker shutdown failed tail=%r"
+                            % (client.stderr_tail()
+                               if callable(getattr(client, "stderr_tail", None))
+                               else None))
+                    except Exception:
+                        pass
+        pp_started[0] = False
+
+    def _pp_start_worker_async():
+        if pp_client_cls is None or pp_client_holder[0] is None:
+            if pp_mod is not None or pp_client_cls is not None:
+                _pp_mark_broken("worker-unavailable")
+            else:
+                pp_broken.set()
+            return
+        try:
+            atexit.register(_pp_shutdown_client)
+        except Exception:
+            pass
+        th = threading.Thread(target=_pp_readiness_loop, daemon=True,
+                              name="vd-pp-readiness")
+        pp_readiness_thread[0] = th
+        th.start()
+
     trim_needs_vad = bool(speech_trim and vad_available)
     # ---- 实时电平（levels.json，供 eww HUD 波形；独立线程，见 reader 附近）----
     levels_on = _env_flag("VD_LEVELS", True)
@@ -1540,7 +1931,17 @@ def main() -> int:
                           session=session)
         except Exception:
             pass
+        try:
+            _pp_shutdown_client()
+        except Exception:
+            pass
         return 1
+
+    _pp_start_worker_async()
+    if debug:
+        log(f"preprocess enabled={pp_enabled} vad_available={vad_available} "
+            f"client={'yes' if pp_client_cls is not None else 'no'} "
+            f"vad_model={vad_model or '-'} sherpa_lib_dir={sherpa_lib_dir or '-'}")
 
     try:
         with open(ff_pid_path, "w", encoding="utf-8") as fh:
@@ -1594,126 +1995,69 @@ def main() -> int:
     level_vad_wake = threading.Event()
 
     def level_vad_confirm_loop():
-        seq = [0]
         logged_broken = [False]
+
+        def _trip_level_broken(reason):
+            with level_gate_lock:
+                level_gate_shared["vad_broken"] = True
+            if not logged_broken[0]:
+                logged_broken[0] = True
+                log("level vad broken (%s), fall back to energy gate only" % reason)
+
         while not level_stop.is_set():
             with level_gate_lock:
                 is_active = level_gate_shared["active"]
                 gen = level_gate_shared["active_gen"]
                 broken = level_gate_shared.get("vad_broken", False)
-            if broken or not is_active:
-                # 熔断后不再调用 VAD（level_meter 已回退纯能量）；inactive 时等唤醒
+            if broken or pp_broken.is_set():
+                if pp_broken.is_set() and not broken:
+                    _trip_level_broken("worker-broken")
+                level_vad_wake.wait(timeout=0.05)
+                level_vad_wake.clear()
+                continue
+            if not is_active:
                 level_vad_wake.wait(timeout=0.05)
                 level_vad_wake.clear()
                 continue
             t0 = time.monotonic()
-            wav_p = None
-            call_failed = False
             try:
                 total = pcm_len() // SW
                 if total >= 1600:
                     start_s = max(0, total - level_vad_win_samps)
                     seg_pcm = pcm_slice(start_s, total)
                     if seg_pcm:
-                        seq[0] += 1
-                        wav_p = os.path.join(
-                            work_dir, f".lvlvad-{session}-{os.getpid()}-{seq[0]}.wav")
-                        write_wav(wav_p, seg_pcm)
-                        cmd = [bin_path, "-m", vad_model,
-                               "--vad-threshold", str(level_vad_thr),
-                               "--threads", "1", wav_p]
-                        try:
-                            proc = subprocess.Popen(
-                                cmd, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                        except FileNotFoundError:
-                            # spawn 不存在 → 立即熔断（不属于正常负结果）
-                            call_failed = True
+                        with level_gate_lock:
+                            level_gate_shared["vad_calls"] += 1
+                        segs, kind = _pp_vad_ex(
+                            seg_pcm, timeout=level_vad_timeout_s,
+                            threshold=level_vad_thr, ready_wait_s=0.0)
+                        if kind == "ok":
+                            with level_gate_lock:
+                                level_gate_shared["vad_fails"] = 0
+                                if segs and level_gate_shared["active"] and level_gate_shared["active_gen"] == gen:
+                                    level_gate_shared["latch_until"] = time.monotonic() + level_vad_latch_s
+                                    level_gate_shared["vad_hits"] += 1
+                        elif kind == "not_ready":
+                            pass  # worker still loading; readiness retry handles it
+                        elif kind in ("dead", "missing", "broken"):
                             with level_gate_lock:
                                 level_gate_shared["vad_fails"] += 1
-                                level_gate_shared["vad_broken"] = True
-                            proc = None
-                        if proc is not None:
+                            if not level_stop.is_set():
+                                _trip_level_broken(kind)
+                        else:
                             with level_gate_lock:
-                                level_gate_shared["vad_calls"] += 1
-                                level_gate_shared["proc"] = proc
-                            timed_out = False
-                            try:
-                                while proc.poll() is None:
-                                    if level_stop.is_set() or time.monotonic() - t0 > 2.0:
-                                        timed_out = time.monotonic() - t0 > 2.0 and not level_stop.is_set()
-                                        try:
-                                            proc.terminate()
-                                        except Exception:
-                                            pass
-                                        break
-                                    time.sleep(0.01)
-                                out = b""
-                                rc = proc.returncode
-                                if proc.poll() is None:
-                                    try:
-                                        rc = proc.wait(timeout=1.0)
-                                    except Exception:
-                                        try:
-                                            proc.kill()
-                                        except Exception:
-                                            pass
-                                        rc = proc.wait()
-                                if proc.stdout:
-                                    try:
-                                        out = proc.stdout.read() or b""
-                                    except Exception:
-                                        out = b""
-                            finally:
-                                with level_gate_lock:
-                                    if level_gate_shared.get("proc") is proc:
-                                        level_gate_shared["proc"] = None
-                            if timed_out and rc != 0:
-                                call_failed = True
-                            elif rc != 0:
-                                # rc!=0（含被 terminate 的失败退出）算故障；
-                                # shutdown 终止不算（level_stop 已置位时跳过熔断）
-                                if not level_stop.is_set():
-                                    call_failed = True
-                            if not call_failed and rc == 0 and not level_stop.is_set():
-                                # 正常负结果（rc==0 无段）不算失败，清零连败
-                                with level_gate_lock:
-                                    level_gate_shared["vad_fails"] = 0
-                                segs = parse_vad_segments(
-                                    out.decode("utf-8", errors="replace"))
-                                if segs:
-                                    with level_gate_lock:
-                                        if (level_gate_shared["active"]
-                                                and level_gate_shared["active_gen"] == gen):
-                                            level_gate_shared["latch_until"] = (
-                                                time.monotonic() + level_vad_latch_s)
-                                            level_gate_shared["vad_hits"] += 1
-                            elif call_failed:
-                                with level_gate_lock:
-                                    level_gate_shared["vad_fails"] += 1
-                                    if level_gate_shared["vad_fails"] >= 3:
-                                        level_gate_shared["vad_broken"] = True
+                                level_gate_shared["vad_fails"] += 1
+                                _f = level_gate_shared["vad_fails"]
+                            if _f >= 3 and not level_stop.is_set():
+                                _trip_level_broken("3+ failures")
             except Exception:
-                # write_wav/spawn 等异常也算一次失败（除 FileNotFound 已在上层熔断）
-                call_failed = True
                 with level_gate_lock:
                     level_gate_shared["vad_fails"] += 1
-                    if level_gate_shared["vad_fails"] >= 3:
-                        level_gate_shared["vad_broken"] = True
-                if not logged_broken[0]:
-                    logged_broken[0] = True
+                    _f = level_gate_shared["vad_fails"]
+                if _f >= 3 and not level_stop.is_set():
+                    _trip_level_broken("exception")
+                if not logged_broken[0] and debug:
                     log("level vad confirm failed:\n" + traceback.format_exc())
-            finally:
-                if wav_p:
-                    try:
-                        os.unlink(wav_p)
-                    except OSError:
-                        pass
-            with level_gate_lock:
-                if level_gate_shared.get("vad_broken") and not logged_broken[0]:
-                    logged_broken[0] = True
-                    log("level vad broken (3+ failures or spawn missing), "
-                        "fall back to energy gate only")
             wait_s = max(0.01, level_vad_hop_s - (time.monotonic() - t0))
             level_vad_wake.wait(timeout=wait_s)
             level_vad_wake.clear()
@@ -1745,7 +2089,7 @@ def main() -> int:
                 raw_target = _level_target_from_pcm(raw) if raw else 0.0
                 # 动态 VAD 有效性：熔断后回退纯能量（不 force close）
                 with level_gate_lock:
-                    vad_broken_now = level_gate_shared.get("vad_broken", False)
+                    vad_broken_now = bool(level_gate_shared.get("vad_broken", False) or pp_broken.is_set())
                     latch_until = level_gate_shared["latch_until"]
                 vad_eff = bool(level_vad_effective and not vad_broken_now)
                 floor_hi = level_floor_hi_vad if vad_eff else level_floor_hi_energy
@@ -1907,30 +2251,12 @@ def main() -> int:
     def stop_level_meter():
         level_stop.set()
         level_vad_wake.set()
-        with level_gate_lock:
-            proc = level_gate_shared.get("proc")
-        if proc is not None:
-            try:
-                if proc.poll() is None:
-                    proc.terminate()
-            except Exception:
-                pass
         for th in (level_thread, level_vad_thread):
             if th is not None:
                 try:
                     th.join(timeout=0.5)
                 except Exception:
                     pass
-        # 兜底清理 VAD 临时 wav（正常路径已在 finally 清理）
-        try:
-            for fn in os.listdir(work_dir):
-                if fn.startswith(f".lvlvad-{session}-"):
-                    try:
-                        os.unlink(os.path.join(work_dir, fn))
-                    except OSError:
-                        pass
-        except OSError:
-            pass
 
     def audio_seconds(nbytes: int) -> float:
         return (nbytes // SW) / SR
@@ -2002,76 +2328,106 @@ def main() -> int:
         except OSError:
             return False, ""
 
-    def run_vad(pcm_bytes: bytes):
-        """对一段 PCM 跑 Silero VAD → segments（样本，相对该段起点）。
+    def run_vad(pcm_bytes: bytes, timeout=None):
+        """经预处理 worker 对一段 PCM 跑 VAD → segments（样本，相对该段起点）。
 
-        返回 None = VAD 不可用/失败（调用方退回未裁剪）；[] = 确无语音。
+        返回 None = worker 不可用/模型缺失/已熔断/超时/出错（调用方退回
+        未裁剪）；[] = 确无语音。熔断后快速返回 None，本会话不重启 worker。
         """
-        if not vad_available or not pcm_bytes:
+        if not pcm_bytes or CANCEL.is_set():
             return None
-        wav_p = next_tmp("vad") + ".wav"
-        try:
-            write_wav(wav_p, pcm_bytes)
-            cmd = [bin_path, "-m", vad_model,
-                   "--vad-threshold", str(vad_threshold), wav_p]
-            deadline = time.monotonic() + vad_timeout
-            try:
-                proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL,
-                                        stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL)
-            except (FileNotFoundError, OSError):
-                return None
-            try:
-                while proc.poll() is None:
-                    if CANCEL.is_set() or time.monotonic() > deadline:
-                        try:
-                            proc.terminate()
-                        except Exception:
-                            pass
-                        try:
-                            proc.wait(timeout=2.0)
-                        except Exception:
-                            try:
-                                proc.kill()
-                            except Exception:
-                                pass
-                        return None
-                    time.sleep(0.02)
-                out = proc.stdout.read() if proc.stdout else b""
-                rc = proc.wait()
-            except Exception:
-                return None
-            if rc != 0 or CANCEL.is_set():
-                return None
-            return parse_vad_segments(out.decode("utf-8", errors="replace"))
-        except Exception:
-            if debug:
-                log("vad failed:\n" + traceback.format_exc())
+        if pp_client_cls is None or pp_client_holder[0] is None or pp_broken.is_set():
             return None
-        finally:
-            try:
-                os.unlink(wav_p)
-            except OSError:
-                pass
+        _to = vad_timeout if timeout is None else timeout
+        segs, _kind = _pp_vad_ex(pcm_bytes, timeout=_to, threshold=None,
+                                 ready_wait_s=max(0.0, min(_to, 2.0)))
+        if _kind == "ok":
+            return segs
+        if debug and _kind in ("error", "dead", "missing"):
+            log(f"vad via worker failed kind={_kind}, decode untrimmed")
+        return None
 
     def decode_chunk_pcm(idx: int, chunk_pcm: bytes):
         """一块 PCM → (text, info)。info.ok=False 表示解码失败（终稿不可信）。"""
         t0 = time.monotonic()
         info = {"text": "", "speech_s": 0.0, "speech_known": False,
                 "orig_s": audio_seconds(len(chunk_pcm)), "trim_s": 0.0,
-                "ok": True, "ms": 0}
+                "ok": True, "ms": 0, "preprocess": None}
         use_pcm = chunk_pcm
+        # 会话预处理：先 process_chunk，等长 applied 才替换（之后 speech_trim
+        # 照旧作用于 use_pcm——trim 基于预处理后音频判 VAD，与整段路径一致）。
+        if pp_enabled and not CANCEL.is_set() and not pp_broken.is_set():
+            _res = _pp_stateful("chunk", chunk_pcm, ready_wait_s=2.0)
+            if _res is None:
+                if pp_broken.is_set():
+                    info["preprocess"] = {"applied": False, "enabled": False,
+                                          "error": "worker-broken"}
+                # 未就绪/不可用：保持基线 info.preprocess=None，不改音频
+            else:
+                try:
+                    _pp_out, _pp_info = _res
+                except Exception:
+                    info["preprocess"] = {"applied": False, "enabled": False,
+                                          "error": "chunk-bad-result"}
+                    _pp_mark_broken("chunk-bad-result")
+                else:
+                    if _pp_applied(_pp_info, _pp_out, len(chunk_pcm)):
+                        use_pcm = bytes(_pp_out)
+                        info["preprocess"] = _pp_info
+                    elif isinstance(_pp_info, dict):
+                        info["preprocess"] = _pp_info
         if speech_trim and vad_available:
-            segs = run_vad(chunk_pcm)
+            # trim 基于当前 use_pcm（预处理 applied 时即预处理后音频；未 applied
+            # 时 use_pcm is chunk_pcm，与基线逐字一致）。
+            segs = run_vad(use_pcm)
+            _pp_trim_src = use_pcm  # 裁剪前源（预处理后或原始），安全网回退判据
             if segs is None:
                 if debug:
                     log(f"chunk {idx}: vad failed, decode untrimmed")
             elif not segs:
+                # VAD 在 use_pcm 上判无语音：若 use_pcm 系预处理产物（applied），
+                # 可能是预处理把目标语音静音掉——不静默吞字：退回原 chunk_pcm
+                # 重试一次（非取消），重试文本作为本块结果；重试仍空/失败才回
+                # 纯静音语义。未 applied 时保持基线直接返回（不送模型）。
+                _pp_ap = bool(info.get("preprocess")
+                              and info["preprocess"].get("applied"))
+                if _pp_ap and not CANCEL.is_set() and use_pcm is not chunk_pcm:
+                    if debug:
+                        log(f"chunk {idx}: vad empty on preprocessed audio, "
+                            "retry raw chunk (no swallow)")
+                    _rw = next_tmp(f"chunk{idx}v") + ".wav"
+                    _rt = _rw + ".txt"
+                    try:
+                        write_wav(_rw, chunk_pcm)
+                        _ok2, _text2 = run_transcribe(_rw, _rt, final_threads,
+                                                      chunk_timeout, abort_on_stop=False)
+                    finally:
+                        for _p in (_rw, _rt, _rt + ".err"):
+                            try:
+                                os.unlink(_p)
+                            except OSError:
+                                pass
+                    if _ok2 and _text2:
+                        info["speech_known"] = True
+                        info["speech_s"] = audio_seconds(len(chunk_pcm))
+                        info["trim_s"] = audio_seconds(len(chunk_pcm))
+                        info["text"] = _text2
+                        info["ms"] = int((time.monotonic() - t0) * 1000)
+                        return _text2, info
+                    # 重试仍空/失败：按解码失败语义上报（ok=False → 整轮回退）
+                    # 而非静默纯静音；取消时同样 ok=False。
+                    info["speech_known"] = True
+                    info["ok"] = False
+                    info["ms"] = int((time.monotonic() - t0) * 1000)
+                    if debug:
+                        log(f"chunk {idx}: vad-empty-on-preprocessed retry raw "
+                            f"failed/empty ok={_ok2}")
+                    return "", info
                 info["speech_known"] = True
                 info["ms"] = int((time.monotonic() - t0) * 1000)
                 return "", info  # 纯静音块：不送模型
             else:
-                trimmed = build_trimmed_pcm(chunk_pcm, segs, keep_gap_ms, vad_pad_ms)
+                trimmed = build_trimmed_pcm(use_pcm, segs, keep_gap_ms, vad_pad_ms)
                 info["speech_s"] = segments_speech_seconds(segs)
                 info["speech_known"] = True
                 if trimmed:
@@ -2103,11 +2459,21 @@ def main() -> int:
             log(f"chunk {idx}: decode failed")
             return "", info
         info["text"] = text
-        # 安全网：裁剪后解码为空但 VAD 判有语音 → 未裁剪原块重试一次（不吞字）。
-        if (not text and use_pcm is not chunk_pcm and info.get("speech_known")
-                and info.get("speech_s", 0.0) > 0 and not CANCEL.is_set()):
+        # 安全网：预处理或裁剪后解码为空（且 VAD 判有语音或预处理曾 applied）
+        # → 未裁剪原块重试一次（绝不吞字）。原条件需 speech_known+speech_s>0；
+        # 预处理是处理过的音频：解空即视为可疑，非取消时也重试原块。
+        _pp_tried = False
+        try:
+            _pp_tried = bool(info.get("preprocess")
+                             and info["preprocess"].get("applied"))
+        except Exception:
+            _pp_tried = False
+        if (not text and use_pcm is not chunk_pcm and not CANCEL.is_set()
+                and ((info.get("speech_known")
+                      and info.get("speech_s", 0.0) > 0) or _pp_tried)):
             if debug:
-                log(f"chunk {idx}: trimmed decode empty, retry untrimmed")
+                log(f"chunk {idx}: processed decode empty, retry unprocessed "
+                    f"pp={_pp_tried}")
             wav_p = next_tmp(f"chunk{idx}r") + ".wav"
             txt_p = wav_p + ".txt"
             try:
@@ -2136,6 +2502,16 @@ def main() -> int:
         win = win[: (len(win) // SW) * SW]
         if not win:
             return None
+        # 会话预处理预览：process_preview 等长 applied 才用过滤窗口送解码。
+        if pp_enabled and not CANCEL.is_set() and not pp_broken.is_set():
+            _res = _pp_stateful("preview", win, ready_wait_s=0.0)
+            if _res is not None:
+                try:
+                    _pv_out, _pv_info = _res
+                    if _pp_applied(_pv_info, _pv_out, len(win)):
+                        win = bytes(_pv_out)
+                except Exception:
+                    _pp_mark_broken("preview-bad-result")
         wav_p = next_tmp("preview") + ".wav"
         txt_p = wav_p + ".txt"
         try:
@@ -2512,6 +2888,64 @@ def main() -> int:
                     fin = None
                     llm_elapsed = 0
                 elapsed_ms = int((time.monotonic() - fin_t0) * 1000)
+                # ---- 会话预处理 finalize 校验（wait_drain 后、raw_ok 前）----
+                # pp 启用 + chunking 开 + 未取消/未失败 + drained 时经 worker
+                # finalize（此点 pending 已排空、顺序保持）；ok=False 或
+                # (enabled 且 matches_chunks=False) → chunked final 不可用。
+                # worker 失败/超时/死亡 → 合成 rejected info，不写 ready。
+                pp_final_info = None
+                pp_final_bad = False
+                if (pp_enabled and chunking_on
+                        and not CANCEL.is_set() and drained):
+                    with lock:
+                        _pp_failed_now = bool(shared.get("failed"))
+                    if not _pp_failed_now:
+                        if (not pp_ready.is_set() and not pp_broken.is_set()
+                                and pp_client_cls is not None
+                                and pp_client_holder[0] is not None):
+                            pp_ready.wait(2.0)
+                        if (pp_client_cls is None or pp_client_holder[0] is None
+                                or pp_broken.is_set() or not pp_ready.is_set()):
+                            # 从未 ready（模块缺失/启动全败）：本会话全程走原始
+                            # 音频，chunked 终稿本身可信 → 不拒绝（graceful degrade，
+                            # 与缺模块/VD_PREPROCESS=0 基线一致）。仅当曾 ready 后
+                            # 死亡/熔断（可能已有 applied 块）才拒绝 chunked 终稿
+                            # → bash 整段回退。区分靠 pp_ready 是否曾置位。
+                            if pp_ready_was_set[0]:
+                                pp_final_bad = True
+                                pp_final_info = {"ok": False, "enabled": False,
+                                                 "error": "worker-died"}
+                                log("preprocess finalize rejected, chunked final "
+                                    f"unusable info={pp_final_info!r}")
+                            elif debug:
+                                log("preprocess worker never ready, chunked final "
+                                    "kept (raw chunks)")
+                        else:
+                            try:
+                                pp_final_info = _pp_call(
+                                    "finalize", (), {}, timeout=pp_finalize_timeout_s)
+                                if not isinstance(pp_final_info, dict):
+                                    pp_final_info = {"ok": False, "enabled": False,
+                                                     "error": "finalize-non-dict"}
+                                    pp_final_bad = True
+                                elif (pp_final_info.get("ok") is False
+                                      or (pp_final_info.get("enabled")
+                                          and pp_final_info.get("matches_chunks") is False)):
+                                    pp_final_bad = True
+                                if pp_final_bad:
+                                    log("preprocess finalize rejected, chunked final "
+                                        f"unusable info={pp_final_info!r}")
+                                elif debug:
+                                    log(f"preprocess finalize ok info={pp_final_info!r}")
+                            except Exception as _exc:
+                                pp_final_bad = True
+                                pp_final_info = {"ok": False, "enabled": False,
+                                                 "error": "finalize-failed:%s" % type(_exc).__name__}
+                                if _pp_is_fatal_exc(_exc):
+                                    _pp_mark_broken("finalize:%s" % type(_exc).__name__)
+                                log(f"preprocess finalize failed, chunked final "
+                                    f"unusable info={pp_final_info!r}:\n"
+                                    + traceback.format_exc())
                 if error_msg:
                     write_preview(state_dir, state="error", error=error_msg,
                                   elapsed=audio_seconds(len(snapshot)),
@@ -2531,6 +2965,7 @@ def main() -> int:
                         [r.get("text", "") for r in ordered], lang)
                     n_chunks = len(shared_jobs_count(results))
                     raw_ok = (chunking_on and drained and not failed and speech_any
+                              and not pp_final_bad
                               and n_chunks >= 1 and raw_text.strip()
                               and all(r.get("ok") for r in ordered))
                     if raw_ok:
@@ -2555,6 +2990,8 @@ def main() -> int:
                             "vad_threshold": vad_threshold,
                             "final_threads": final_threads,
                             "decode_ms_total": sum(r.get("ms", 0) for r in ordered),
+                            # 可选预处理摘要（schema/session/ready/raw_chars 校验不受影响）。
+                            "preprocess": pp_final_info,
                             "chunks_detail": [
                                 {"idx": i, "start_s": round(shared["jobs"][i]["start"] / SR, 3),
                                  "end_s": round(shared["jobs"][i]["end"] / SR, 3),
@@ -2604,6 +3041,18 @@ def main() -> int:
             log("shutdown write failed:\n" + traceback.format_exc())
             rc = 1
         finally:
+            # 无论正常/异常/取消（取消路径在此前已 return 前走到本 finally 前
+            # 的 except 结构外由外层保证；此处统一回收预处理 worker）。
+            try:
+                _pp_shutdown_client()
+            except Exception:
+                pass
+            try:
+                _rt = pp_readiness_thread[0]
+                if _rt is not None and _rt.is_alive():
+                    _rt.join(timeout=2.0)
+            except Exception:
+                pass
             # 无论正常/异常/取消：确保 LLM server 不残留。
             try:
                 llm_shutdown_client()
