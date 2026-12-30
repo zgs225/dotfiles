@@ -146,14 +146,14 @@ audio_select() {
                 pactl set-default-sink "$1" 2>/dev/null
                 [ -n "$old_vol" ] && pamixer --set-volume "$old_vol" 2>/dev/null
                 pamixer -u 2>/dev/null
-                notify-send "音频" "输出已切换" 2>/dev/null
+                notify-send -a audio -i audio-volume-high "音频" "输出已切换" 2>/dev/null
             ' _ "$name" >/dev/null 2>&1
             ;;
         source:*)
             local name="${info#source:}"
             setsid -f bash -c '
                 pactl set-default-source "$1" 2>/dev/null
-                notify-send "音频" "输入已切换" 2>/dev/null
+                notify-send -a audio -i audio-volume-high "音频" "输入已切换" 2>/dev/null
             ' _ "$name" >/dev/null 2>&1
             ;;
         profile:*)
@@ -176,7 +176,7 @@ audio_select() {
                     [ -n "$old_vol" ] && pamixer --set-volume "$old_vol" 2>/dev/null
                     pamixer -u 2>/dev/null
                 fi
-                notify-send "音频" "输出已切换" 2>/dev/null
+                notify-send -a audio -i audio-volume-high "音频" "输出已切换" 2>/dev/null
             ' _ "$profile" "$card" >/dev/null 2>&1
             ;;
     esac

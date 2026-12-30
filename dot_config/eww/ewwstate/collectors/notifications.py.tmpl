@@ -29,6 +29,44 @@ from util import run, shell
 # Icon render size inside the notif chip (scales with DPI tier).
 _ICON_PX = {{ mulf $eww.drawerBodySize 2.0 | int }}
 
+# Explicit appname -> icon-name overrides, checked (exact lowercase
+# match) BEFORE the _icon_candidates heuristics (generic-sender summary
+# fallback still applies for non-explicit names; a generic sender's own
+# key never matches here). Values are theme icon names resolved through
+# the GTK lookup (verified against Papirus-Dark/hicolor), except an
+# existing absolute path, which is used as-is when the file exists.
+# NOTE(calc): verified against the sender -- calc.sh sends
+# `-a calc -i accessories-calculator`, matching this override.
+_SCREENRECORD_ICON = str(
+    Path.home() / ".config" / "i3" / "assets" / "screenrecord-icon.svg")
+
+_APP_ICON_OVERRIDES: dict[str, str] = {
+    "ime-watch": "fcitx",
+    "ime-fix": "fcitx",
+    "bt-wedge-watch": "blueman",
+    "keepawake": "alarm-clock",
+    "fan-profile": "preferences-system-power",
+    "trash": "user-trash-full",
+    "wallpaper": "preferences-desktop-wallpaper",
+    "display": "display",
+    "audio": "audio-volume-high",
+    "power": "preferences-system-power",
+    "screenshot": "accessories-screenshot",
+    "screenshot-cleanup": "accessories-screenshot",
+    "cc-action": "display-brightness",
+    "keyd-reset": "keyd-reset",
+    "screenrecord": _SCREENRECORD_ICON,
+    "calc": "accessories-calculator",  # verified: sender -a calc -i accessories-calculator
+    "bitwarden": "bitwarden",
+    # eww senders (automount -i drive-removable-media critical; storage-
+    # eject -i dialog-warning/dialog-information/dialog-error/
+    # drive-removable-media) -- history keeps no icon path, so one
+    # representative themed icon (verified via GTK lookup) beats the
+    # generic bell glyph; the dialog-* split cannot be recovered
+    # from appname alone.
+    "eww": "drive-removable-media",
+}
+
 # GTK icon lookup runs in a throwaway subprocess (gtk_icon_lookup.py):
 # GTK3 is not thread-safe and must never be touched inside the asyncio
 # daemon -- a helper segfault must not take the daemon down.
@@ -71,11 +109,23 @@ async def _resolve_icon(appname: str, summary: str = "") -> str:
     cached = _ICON_CACHE.get(key)
     if cached is not None:
         return cached
-    cands = _icon_candidates(summary if generic else appname)
+    # Explicit overrides first (exact lowercase match on the effective
+    # name); on miss, fall through to the generic heuristics below.
+    override = _APP_ICON_OVERRIDES.get(
+        (summary if generic else appname).strip().lower())
     path = ""
-    if cands:
-        out = await run([sys.executable, _LOOKUP, *cands], timeout=3.0)
-        path = out.strip().splitlines()[-1] if out.strip() else ""
+    if override:
+        if Path(override).is_absolute():
+            if Path(override).is_file():
+                path = override
+        else:
+            out = await run([sys.executable, _LOOKUP, override], timeout=3.0)
+            path = out.strip().splitlines()[-1] if out.strip() else ""
+    if not path:
+        cands = _icon_candidates(summary if generic else appname)
+        if cands:
+            out = await run([sys.executable, _LOOKUP, *cands], timeout=3.0)
+            path = out.strip().splitlines()[-1] if out.strip() else ""
     if len(_ICON_CACHE) > 256:
         _ICON_CACHE.clear()
     _ICON_CACHE[key] = path

@@ -26,7 +26,7 @@ calc_select() {
         copy:*)
             printf '%s' "${info#copy:}" | xclip -selection clipboard >/dev/null 2>&1
             command -v notify-send >/dev/null 2>&1 && \
-                setsid -f notify-send "计算器" "已复制：${info#copy:}" >/dev/null 2>&1
+                setsid -f notify-send -a calc -i accessories-calculator "计算器" "已复制：${info#copy:}" >/dev/null 2>&1
             ;;
     esac
 }

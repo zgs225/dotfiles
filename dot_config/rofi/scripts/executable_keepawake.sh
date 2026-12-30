@@ -108,7 +108,7 @@ _act() {
         *)         return 0 ;;
     esac
     if [ ! -x "$ENGINE" ]; then
-        setsid -f notify-send -a keepawake -u low "常亮" "引擎未就绪：$ENGINE" >/dev/null 2>&1
+        setsid -f notify-send -a keepawake -i alarm-clock -u low "常亮" "引擎未就绪：$ENGINE" >/dev/null 2>&1
         return 0
     fi
     # 绝不阻塞：引擎自己负责通知与状态推送

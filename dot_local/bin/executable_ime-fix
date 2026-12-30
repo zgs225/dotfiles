@@ -76,9 +76,9 @@ report
 
 if [ -n "$(rime_ascii)" ] && [ "$(rime_ascii)" = false ] && [ -n "$(rime_schema)" ]; then
     say "    → 引擎层看起来正常。若仍打不出中文（无候选窗），跑: ime-fix --hard"
-    notify-send -a ime-fix "输入法已处理" "rime/$(rime_schema) 中文态；仍无候选就用 ime-fix --hard" >/dev/null 2>&1 || true
+    notify-send -a ime-fix -i fcitx "输入法已处理" "rime/$(rime_schema) 中文态；仍无候选就用 ime-fix --hard" >/dev/null 2>&1 || true
 else
-    notify-send -a ime-fix -u critical "输入法仍未恢复" "看 journalctl --user -u fcitx5" >/dev/null 2>&1 || true
+    notify-send -a ime-fix -i fcitx -u critical "输入法仍未恢复" "看 journalctl --user -u fcitx5" >/dev/null 2>&1 || true
     say "    → 仍未恢复，看 journalctl --user -u fcitx5"
     exit 1
 fi

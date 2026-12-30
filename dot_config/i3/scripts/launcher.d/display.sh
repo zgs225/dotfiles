@@ -20,9 +20,9 @@ _display_run() {
     setsid -f bash -c '
         desc="$1"; shift
         if "$@" >/dev/null 2>&1; then
-            notify-send "显示" "已应用：$desc"
+            notify-send -a display -i display "显示" "已应用：$desc"
         else
-            notify-send -u critical "显示" "失败：$desc"
+            notify-send -a display -i display -u critical "显示" "失败：$desc"
         fi
     ' _ "$desc" "$@" >/dev/null 2>&1
 }
@@ -144,9 +144,9 @@ display_select() {
                 name=$(printf "%s" "$name" | sed "s/^[[:space:]]*//; s/[[:space:]]*$//")
                 [ -z "$name" ] && exit 0
                 if displayctl save "$name" >/dev/null 2>&1; then
-                    notify-send "显示" "已保存布局：$name"
+                    notify-send -a display -i display "显示" "已保存布局：$name"
                 else
-                    notify-send -u critical "显示" "保存失败：$name"
+                    notify-send -a display -i display -u critical "显示" "保存失败：$name"
                 fi
             ' _ "${THEME_LIST:-$HOME/.config/rofi/launcher-list.rasi}" >/dev/null 2>&1 ;;
     esac

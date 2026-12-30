@@ -10,7 +10,7 @@ mapfile -t wallpapers < <(find "$wallpaper_dir" -maxdepth 1 -type f \
 
 count=${#wallpapers[@]}
 if (( count == 0 )); then
-    notify-send -u low "Wallpaper" "No wallpapers found in $wallpaper_dir"
+    notify-send -a wallpaper -i preferences-desktop-wallpaper -u low "Wallpaper" "No wallpapers found in $wallpaper_dir"
     exit 1
 fi
 

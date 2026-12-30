@@ -28,7 +28,7 @@ case "$choice" in
 esac
 
 if ! sudo -n /usr/local/lib/fan-profile/fan-profile set "$choice" >/dev/null 2>&1; then
-    notify-send -a fan-profile -u critical "风扇策略" "切换失败：$choice（缺少 NOPASSWD sudo 权限？）" 2>/dev/null || true
+    notify-send -a fan-profile -i preferences-system-power -u critical "风扇策略" "切换失败：$choice（缺少 NOPASSWD sudo 权限？）" 2>/dev/null || true
     exit 1
 fi
 

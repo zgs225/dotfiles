@@ -80,7 +80,7 @@ case "$action" in
             mp4) xclip -selection clipboard -t video/mp4 < "$path" ;;
             *)   xclip -selection clipboard -t image/png < "$path" ;;
         esac
-        notify-send -u low -t 2000 -i "$path" "已复制到剪贴板" 2>/dev/null || true
+        notify-send -a screenshot -u low -t 2000 -i "$path" "已复制到剪贴板" 2>/dev/null || true
         ;;
     open)
         close_popup

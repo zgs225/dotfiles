@@ -620,7 +620,7 @@ def reconcile() -> bool:
 # ── notifications / eww push / service poke ─────────────────────────────────
 
 def notify(summary: str, body: str = "", urgency: str = "low",
-           timeout: int = 0, appname: str = "", icon: str = "") -> None:
+           timeout: int = 0, appname: str = "keepawake", icon: str = "alarm-clock") -> None:
     if NO_NOTIFY:
         return
     argv = [NOTIFY, "-u", urgency]

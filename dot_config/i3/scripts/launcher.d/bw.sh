@@ -12,8 +12,8 @@ register_module bw "bw" filter "Alt+Return" "密码"
 
 BW_CLEAR_AFTER=30
 
-# App icon for notifications (dunst has no icon_theme configured, so
-# theme names may not resolve — use an absolute path with fallback).
+# App icon for notifications (dunst has icon_theme=Papirus-Dark configured;
+# keep the absolute bitwarden.png path here to ensure the popup icon resolves reliably).
 BW_APP_ICON="dialog-password"
 for _p in /usr/share/icons/hicolor/128x128/apps/bitwarden.png \
           /usr/share/icons/hicolor/256x256/apps/bitwarden.png; do

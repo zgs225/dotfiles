@@ -40,7 +40,7 @@ if compgen -G "$CLASS_DIR/hci*" >/dev/null; then
     if [ "$prev" = wedged ]; then
         printf '%s recovered (adapter back)\n' "$(ts)" >> "$EVENTS_LOG"
         logger -t bt-wedge-watch "adapter back after wedge"
-        notify-send -a bt-wedge-watch -u normal \
+        notify-send -a bt-wedge-watch -i blueman -u normal \
             "蓝牙适配器已恢复" "hci 控制器重新出现，可正常使用" || true
     fi
     exit 0
@@ -106,6 +106,6 @@ ls -1d "$STATE_DIR"/[0-9]*-[0-9]* 2>/dev/null | head -n "-$KEEP_DUMPS" | xargs -
 
 printf '%s WEDGED -> %s\n' "$(ts)" "$dump" >> "$EVENTS_LOG"
 logger -t bt-wedge-watch "BT adapter gone from the USB bus; dump: $dump"
-notify-send -a bt-wedge-watch -u critical "蓝牙适配器从 USB 总线消失" \
+notify-send -a bt-wedge-watch -i blueman -u critical "蓝牙适配器从 USB 总线消失" \
     "内置 MT7922 蓝牙锁死，带内无法恢复。需：关机 → 拔电源 → 长按电源键 30-60s → 开机。现场已存 ${dump}"
 exit 0

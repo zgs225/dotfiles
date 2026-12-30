@@ -17,7 +17,7 @@ case "$1" in
         elif command -v gammastep >/dev/null 2>&1; then
             pgrep -x gammastep >/dev/null && pkill -x gammastep || gammastep -O 4000 >/dev/null 2>&1 &
         else
-            notify-send "护眼模式" "请安装 redshift 或 gammastep" 2>/dev/null
+            notify-send -a cc-action -i display-brightness "护眼模式" "请安装 redshift 或 gammastep" 2>/dev/null
         fi
         sleep 0.3
         eww update night_light="$(~/.config/eww/scripts/night-light-on.sh)"
@@ -28,7 +28,7 @@ case "$1" in
         f="$HOME/Pictures/screenshot-$(date +%Y%m%d-%H%M%S).png"
         sleep 0.3
         if command -v maim >/dev/null 2>&1; then
-            maim -s "$f" 2>/dev/null && notify-send "截图" "已保存到 $f" 2>/dev/null
+            maim -s "$f" 2>/dev/null && notify-send -a screenshot -i accessories-screenshot "截图" "已保存到 $f" 2>/dev/null
         fi
         ;;
 esac

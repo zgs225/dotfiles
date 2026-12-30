@@ -23,4 +23,4 @@ if [ -n "${win}" ]; then
     xdotool windowactivate "${win}" 2>/dev/null || true
 fi
 
-notify-send "keyd 已重置" "按键映射已刷新 (${HOME}/.config/keyd/app.conf)" 2>/dev/null || true
+notify-send -a keyd-reset -i "$HOME/.local/share/icons/hicolor/scalable/apps/keyd-reset.svg" "keyd 已重置" "按键映射已刷新 (${HOME}/.config/keyd/app.conf)" 2>/dev/null || true

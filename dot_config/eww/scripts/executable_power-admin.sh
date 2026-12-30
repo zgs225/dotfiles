@@ -42,6 +42,6 @@ fi
 eww update power_info="$fresh"
 
 if [ "$rc" -ne 0 ]; then
-    notify-send "电源" "操作未执行：缺少免密 sudo 权限（NOPASSWD）" 2>/dev/null
+    notify-send -a power -i preferences-system-power "电源" "操作未执行：缺少免密 sudo 权限（NOPASSWD）" 2>/dev/null
 fi
 exit 0

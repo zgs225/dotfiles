@@ -44,7 +44,7 @@ mkdir -p "$STATE_DIR"
 ts() { date -Is; }
 note() { printf '%s %s\n' "$(ts)" "$*" >>"$EVENTS_LOG"; }
 say() { printf '%s %s\n' "$(ts)" "$*"; }
-notify() { notify-send -a ime-watch "$@" >/dev/null 2>&1 || true; }
+notify() { notify-send -a ime-watch -i fcitx "$@" >/dev/null 2>&1 || true; }
 
 # --- rime 引擎探测（任何一项拿不到就用空串表示，不要用 `set -e` 中断） --------
 ds() { timeout 3 dbus-send --session --print-reply --dest=org.fcitx.Fcitx5 "$@" 2>/dev/null; }

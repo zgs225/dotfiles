@@ -370,8 +370,9 @@ ocr_notify_start() {
     local hint="${1:-loading}" icon="${2:-}"
     local body="模型加载中，随后识别…"
     [[ "$hint" == "ready" ]] && body="模型已就绪，正在识别"
-    local args=(-p -u low -t 30000)
-    [[ -n "$icon" ]] && args+=(-i "$icon")
+    local args=(-a screenshot -p -u low -t 30000)
+    [[ -n "$icon" ]] || icon="accessories-screenshot"
+    args+=(-i "$icon")
     ocr_notify_id="$(notify-send "${args[@]}" "正在识别文字…" "$body" 2>/dev/null || true)"
     [[ "$ocr_notify_id" =~ ^[0-9]+$ ]] || ocr_notify_id=""
     return 0
@@ -392,15 +393,16 @@ _ocr_no_venv_note() {
 # $1=urgency $2=timeout_ms $3=title $4=body $5=icon
 ocr_notify_terminal() {
     local urg="$1" tmo="$2" title="$3" body="$4" icon="${5:-}"
-    local args=(-u "$urg" -t "$tmo")
+    local args=(-a screenshot -u "$urg" -t "$tmo")
     [[ -n "${ocr_notify_id:-}" ]] && args+=(-r "$ocr_notify_id")
-    [[ -n "$icon" ]] && args+=(-i "$icon")
+    [[ -n "$icon" ]] || icon="accessories-screenshot"
+    args+=(-i "$icon")
     if notify-send "${args[@]}" "$title" "$body" 2>/dev/null; then
         return 0
     fi
     # Replace failed (expired id?): fall back to a fresh notification.
-    local args2=(-u "$urg" -t "$tmo")
-    [[ -n "$icon" ]] && args2+=(-i "$icon")
+    local args2=(-a screenshot -u "$urg" -t "$tmo")
+    args2+=(-i "$icon")
     notify-send "${args2[@]}" "$title" "$body" 2>/dev/null || true
     return 0
 }

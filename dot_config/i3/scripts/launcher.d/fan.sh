@@ -82,9 +82,9 @@ fan_select() {
                         performance) label="性能" ;;
                         *) label="$choice" ;;
                     esac
-                    notify-send -a fan-profile "风扇策略" "已切换：$label"
+                    notify-send -a fan-profile -i preferences-system-power "风扇策略" "已切换：$label"
                 else
-                    notify-send -a fan-profile -u critical "风扇策略" "切换失败：$choice"
+                    notify-send -a fan-profile -i preferences-system-power -u critical "风扇策略" "切换失败：$choice"
                 fi
             ' _ "$choice" >/dev/null 2>&1
             ;;

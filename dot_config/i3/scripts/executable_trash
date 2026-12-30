@@ -8,7 +8,7 @@ trash_dir="$HOME/.local/share/Trash/files"
 count=$(ls -A "$trash_dir" 2>/dev/null | wc -l)
 
 if [ "$count" -eq 0 ]; then
-    notify-send -u low -a trash "回收站" "回收站是空的"
+    notify-send -u low -a trash -i user-trash-full "回收站" "回收站是空的"
     exit 0
 fi
 
@@ -20,7 +20,7 @@ chosen=$(printf "%s\n%s\n" "$empty" "$open" \
 
 case "$chosen" in
     "$empty")
-        gio trash --empty && notify-send -u low -a trash "回收站" "已清空（${count} 项）"
+        gio trash --empty && notify-send -u low -a trash -i user-trash-full "回收站" "已清空（${count} 项）"
         ;;
     "$open")
         thunar trash:/// ;;
