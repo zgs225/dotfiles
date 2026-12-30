@@ -418,8 +418,10 @@
     yellow = `warn #d8a23c`，blue/cyan = `accent` / `ochre` 或天青明暗对（按既有方案映射），
     错误诊断使用 `error #cc6650`。
   - 朱砂 `seal #c8452c` 仅 tmux 当前窗口名（印章语义延续）；wezterm active tab 用 `accent` 天青界引。
-- 替换 Tokyo Night / Solarized / rainbow tmux 状态栏：tmux 状态栏用 `bg_base`/`bg_elevated` 底、
-  `fg_secondary` 字、`accent` 当前、`seal` 当前窗口名，去掉多色段。
+- 替换 Tokyo Night / Solarized / rainbow tmux 状态栏：tmux 状态栏背景用透明底（`default`，
+  透出 wezterm 背景图与 82% `#131619` 遮罩），只保留前景/印章色：`fg_secondary` 字、`accent` 当前、
+  `seal` 当前窗口名，去掉多色段。92b29bc 给 tmux chrome 加的 `bg_base`/`bg_elevated` 实色底
+  属于误改，已恢复为透明底。
 - nvim 使用自建 token 主题（替换 `tokyonight` 第三方主题）：background/foreground/accent/语义色
   均可溯源到 token；diagnostics Error→`error`、Warn→`warn`、Info/Hint→`accent`。
 - 壁纸/背景：只保留克制、低饱和的 curated backdrops（水墨/绢本/纯墨）；不更换交互、键位、

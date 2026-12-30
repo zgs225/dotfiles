@@ -85,7 +85,10 @@ tmux_conf_theme=enabled
 
 # default theme
 # -- tmux colours: Song Modern tokens (single source: .chezmoi.yaml.tmpl data.colors) --
-tmux_conf_theme_colour_1="{{ .colors.bg_elevated }}"
+# colour_1 is the chrome background slot: keep it transparent ('default')
+# so tmux bars float over the WezTerm backdrop instead of painting a solid
+# bg_elevated band. Do not map it to bg_elevated.
+tmux_conf_theme_colour_1="default"
 tmux_conf_theme_colour_2="{{ .colors.ink_strong }}"
 tmux_conf_theme_colour_3="{{ .colors.fg_secondary }}"
 tmux_conf_theme_colour_4="{{ .colors.accent }}"
@@ -133,7 +136,7 @@ tmux_conf_theme_window_bg="default"
 tmux_conf_theme_highlight_focused_pane=false
 
 # focused pane colours:
-tmux_conf_theme_focused_pane_bg="{{ .colors.bg_base }}"
+tmux_conf_theme_focused_pane_bg="default"
 
 # pane border style, possible values are:
 #   - thin (default)
@@ -152,16 +155,16 @@ tmux_conf_theme_pane_indicator="$tmux_conf_theme_colour_4"
 tmux_conf_theme_pane_active_indicator="$tmux_conf_theme_colour_4"
 
 # status line message / prompt style
-# quiet dark chip floating over the backdrop: solid bg matching the
-# terminal base colour, soft ink text, no bold -- the loud amber slab
+# quiet chip floating over the backdrop: transparent bg (default) lets the
+# WezTerm backdrop show through, soft ink text, no bold -- the loud amber slab
 # (colour_5) made rename/command prompts scream across the bar.
 tmux_conf_theme_message_fg="$tmux_conf_theme_colour_6"
-tmux_conf_theme_message_bg="$tmux_conf_theme_colour_8"
+tmux_conf_theme_message_bg="default"
 tmux_conf_theme_message_attr="none"
 
 # status line command style (<prefix> : Escape)
 tmux_conf_theme_message_command_fg="$tmux_conf_theme_colour_4"
-tmux_conf_theme_message_command_bg="$tmux_conf_theme_colour_8"
+tmux_conf_theme_message_command_bg="default"
 tmux_conf_theme_message_command_attr="none"
 
 # window modes style
@@ -275,8 +278,9 @@ tmux_conf_theme_right_separator_sub="|"
 # Layout note: the box-drawing bar │ is placed as its OWN main-section
 # (isolated by the half-width '|' field separator) so gpakosz colours it
 # independently via its fg slot, while mainsep stays empty -> no powerline
-# artefacts at the ends. Section backgrounds share the elevated status band
-# (bg_elevated) so the bar stays one quiet strip over the backdrop.
+# artefacts at the ends. All section backgrounds use colour_1 = 'default'
+# (transparent) so the statusline floats over the WezTerm backdrop with only
+# thin dividers -- never a solid bg_elevated band.
 tmux_conf_theme_status_left=" ❐ #S |│| ↑#{?uptime_y, #{uptime_y}y,}#{?uptime_d, #{uptime_d}d,}#{?uptime_h, #{uptime_h}h,}#{?uptime_m, #{uptime_m}m,} "
 
 # status left style  (sections: [#S] [│] [uptime])
