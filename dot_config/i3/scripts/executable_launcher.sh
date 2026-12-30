@@ -41,6 +41,7 @@ toggle_pattern() {
 
 case "${1:-}" in
     "")
+        ensure_rofi_dpi || true
         local_pattern=$(toggle_pattern)
         if pgrep -f "$local_pattern" >/dev/null 2>&1; then
             pkill -f "$local_pattern"
