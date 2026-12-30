@@ -52,6 +52,12 @@
       "timeoutMs": 120000
     },
     {
+      "id": "voice-dictate-hotkey",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-voice-dictate-hotkey.sh",
+      "timeoutMs": 180000
+    },
+    {
       "id": "voice-dictate-vad",
       "stage": "static",
       "command": "bash scripts/tests/verify-voice-dictate-vad.sh",

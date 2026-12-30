@@ -1,0 +1,295 @@
+#!/usr/bin/env bash
+# voice-dictate-hotkey — Caps（keyd voice 层）点按切换 / 按住说话双模式手势助手
+#
+# keyd 将 Caps 配置为 overload(voice, noop)：按住 Caps 激活 voice 层、
+# 松开失活，点按不输出任何键（CapsLock 功能有意丢弃）。常驻 `listen`
+# 子命令桥接 `keyd listen` 的层进出沿到本脚本的 press/release（见下）。
+# 本脚本只做手势状态机，不录音/不转写：按下即开始（空闲）或停止（录音中），松开时
+# 按按住时长决定 push-to-talk 收尾还是保持点按切换。
+#
+#   点按（< VD_HOLD_MS）：空闲按下 start 并保持录音；录音中按下 stop。
+#   按住（>= VD_HOLD_MS）：按下 start，松开 stop（按住说话，松开转写）。
+#   自动重复：长按时 X/i3 每 ~40ms 重发 press，只刷新 last_event_ms，
+#             不重复 start/stop、不重启计时（快路径，尽量不 fork）。
+#
+# listen 桥接：单实例锁 $STATE_DIR/hotkey.listen.lock（flock -n，fd 6，
+# 已有实例则 exit 0）；解析 `keyd listen` 输出，+voice（inactive→active）调
+# 自身 press、-voice（active→inactive）调自身 release，忽略 /布局行与其他层
+# 的 +/- 行，重复沿不重复触发（维护 active 状态）。keyd 重启/EOF/退出时先
+# release 清理再 sleep 0.5s 重连。调自身与 keyd listen 时关闭 fd 6（6>&-），
+# 防长命子进程继承单实例锁。只做事件桥接，不重新实现手势逻辑。
+#
+# 状态：$STATE_DIR/hotkey.state（key=value 行：down/press_ms/last_event_ms/
+#   action=none|start_pending|stop_sent|ignored|failed/
+#   mode=none|pending|toggle|hold），tmp+mv 原子写；并发串行用
+#   $STATE_DIR/hotkey.lock 的 flock 8（fd 7）。处理互斥探测复用 voice-dictate
+#   的 $STATE_DIR/lock（fd 8 短临探测，调 voice-dictate 前一定关闭释放）。
+#
+# 环境变量：
+#   VD_STATE_DIR       默认 $HOME/.local/state/voice-dictate
+#   VD_HOLD_MS         点按/按住分界毫秒，默认 300（非正整数回退 300）
+#   VOICE_DICTATE_BIN  覆盖 voice-dictate 路径；默认同目录 voice-dictate、
+#                      其次同目录 executable_voice-dictate（仓库源名）、
+#                      最后 PATH 的 voice-dictate
+#   VD_DEBUG=1         额外写 $STATE_DIR/hotkey.log（默认静默）
+#   KEYD_BIN             listen 子命令用的 keyd 路径，默认 `keyd`（便于测试 fake）
+#   HOME               必填（解析默认状态目录/同目录回退）
+set -uo pipefail
+
+HOME_DIR="${HOME:?HOME must be set}"
+STATE_DIR="${VD_STATE_DIR:-$HOME_DIR/.local/state/voice-dictate}"
+HOLD_MS=300
+if [[ "${VD_HOLD_MS:-}" =~ ^[0-9]+$ ]] && (( 10#${VD_HOLD_MS} > 0 )); then
+  HOLD_MS=$((10#${VD_HOLD_MS}))
+fi
+STATE_FILE="$STATE_DIR/hotkey.state"
+LOCK_FILE="$STATE_DIR/hotkey.lock"
+LISTEN_LOCK_FILE="$STATE_DIR/hotkey.listen.lock"
+VD_LOCK_FILE="$STATE_DIR/lock"
+LOG_FILE="$STATE_DIR/hotkey.log"
+
+# 时间：优先 bash EPOCHREALTIME（内置、无 fork），不可用回退 date +%s%3N（毫秒）。
+NOW_MS=0
+now_ms() {
+  local t="${EPOCHREALTIME:-}" sec frac
+  if [ -n "$t" ]; then
+    sec="${t%%.*}"
+    frac="${t#*.}"
+    case "$frac" in
+      *.*) frac="${frac%%.*}" ;;
+    esac
+    case "$sec" in ''|*[!0-9]*) sec=0 ;; esac
+    case "$frac" in ''|*[!0-9]*) frac=0 ;; esac
+    frac="${frac}000"
+    NOW_MS=$((10#$sec * 1000 + 10#${frac:0:3}))
+  else
+    NOW_MS="$(date +%s%3N)"
+    case "$NOW_MS" in ''|*[!0-9]*) NOW_MS=0 ;; esac
+  fi
+}
+
+# voice-dictate 路径解析：VOICE_DICTATE_BIN > 同目录裸名 > 同目录仓库源名 > PATH。
+resolve_vd_bin() {
+  VD_BIN=""
+  if [ -n "${VOICE_DICTATE_BIN:-}" ]; then
+    VD_BIN="$VOICE_DICTATE_BIN"
+    return 0
+  fi
+  local src="${BASH_SOURCE[0]:-$0}" dir=""
+  case "$src" in
+    */*) dir="${src%/*}"; [ -n "$dir" ] || dir="/" ;;
+    *) dir="" ;;
+  esac
+  if [ -n "$dir" ]; then
+    if [ -x "$dir/voice-dictate" ]; then VD_BIN="$dir/voice-dictate"; return 0; fi
+    if [ -x "$dir/executable_voice-dictate" ]; then VD_BIN="$dir/executable_voice-dictate"; return 0; fi
+  fi
+  local p=""
+  p="$(command -v voice-dictate 2>/dev/null || true)"
+  [ -n "$p" ] && { VD_BIN="$p"; return 0; }
+  return 1
+}
+
+# 状态读写（调用方已持 hotkey.lock）：缺文件/坏行一律回退默认值，不报错。
+st_down=0; st_press_ms=0; st_last_ms=0; st_action="none"; st_mode="none"
+read_state() {
+  st_down=0; st_press_ms=0; st_last_ms=0; st_action="none"; st_mode="none"
+  [ -f "$STATE_FILE" ] || return 0
+  local k v
+  while IFS='=' read -r k v || [ -n "${k:-}" ]; do
+    case "$k" in
+      down) case "$v" in 0|1) st_down="$v" ;; esac ;;
+      press_ms) case "$v" in ''|*[!0-9]*) ;; *) st_press_ms="$v" ;; esac ;;
+      last_event_ms) case "$v" in ''|*[!0-9]*) ;; *) st_last_ms="$v" ;; esac ;;
+      action) case "$v" in none|start_pending|stop_sent|ignored|failed) st_action="$v" ;; esac ;;
+      mode) case "$v" in none|pending|toggle|hold) st_mode="$v" ;; esac ;;
+    esac
+  done <"$STATE_FILE"
+}
+
+write_state() { # $1=down $2=press_ms $3=last_event_ms $4=action $5=mode
+  local tmp="$STATE_DIR/.hotkey.state.tmp.$$"
+  {
+    printf 'down=%s\n' "$1"
+    printf 'press_ms=%s\n' "$2"
+    printf 'last_event_ms=%s\n' "$3"
+    printf 'action=%s\n' "$4"
+    printf 'mode=%s\n' "$5"
+  } >"$tmp" 2>/dev/null || true
+  mv -f "$tmp" "$STATE_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+}
+
+dbg_log() { # 可选调试日志（仅 VD_DEBUG=1，毫秒时间戳免 fork）
+  [ "${VD_DEBUG:-0}" = 1 ] || return 0
+  printf '%s %s\n' "$NOW_MS" "$*" >>"$LOG_FILE" 2>/dev/null || true
+}
+
+# recording_pid 存活检查：先 session.pid 后 recording.pid（与 voice-dictate 同序）。
+recording_alive() {
+  local p f
+  for f in "$STATE_DIR/session.pid" "$STATE_DIR/recording.pid"; do
+    [ -f "$f" ] || continue
+    p="$(cat "$f" 2>/dev/null || true)"
+    case "$p" in ''|*[!0-9]*) continue ;; esac
+    kill -0 "$p" 2>/dev/null && return 0
+  done
+  return 1
+}
+
+# 调 voice-dictate：stdout 恒丢弃不干扰；stderr 仅 VD_DEBUG 时进 hotkey.log。
+call_vd() { # $1=start|stop
+  # 7>&- 8>&-：绝不能让被调进程（及其拉起的录音 helper/sleep 后代）继承
+  # hotkey.lock 的 fd 7，否则后代会把锁续命挂死后续每次 press/release。
+  [ -n "${VD_BIN:-}" ] || return 1
+  if [ "${VD_DEBUG:-0}" = 1 ]; then
+    "$VD_BIN" "$1" >/dev/null 2>>"$LOG_FILE" 7>&- 8>&- || return $?
+  else
+    "$VD_BIN" "$1" >/dev/null 2>/dev/null 7>&- 8>&- || return $?
+  fi
+}
+
+# 探测处理锁是否被 voice-dictate/__finish 持有（flock -n 短临，探测完即关 fd，
+# 绝不能在调用 start 前还握着——start 自己要拿这把锁）。
+vd_lock_busy() {
+  exec 8>>"$VD_LOCK_FILE" 2>/dev/null || return 1
+  if flock -n 8 2>/dev/null; then
+    exec 8>&-
+    return 1
+  fi
+  exec 8>&-
+  return 0
+}
+
+# --- listen 桥接（keyd listen 层事件 → 自身 press/release） ------------------
+# 自身路径解析：BASH_SOURCE 含 / 时直接用（相对路径在同 cwd 子进程中仍有效）；
+# 裸名走 PATH。调用自身时用 bash 以免仓库源名/部署名差异。
+SELF_BIN=""
+resolve_self_bin() {
+  SELF_BIN=""
+  local src="${BASH_SOURCE[0]:-$0}"
+  case "$src" in
+    */*) SELF_BIN="$src"; return 0 ;;
+  esac
+  local p=""
+  p="$(command -v -- "$src" 2>/dev/null || true)"
+  [ -n "$p" ] && { SELF_BIN="$p"; return 0; }
+  SELF_BIN="$src"
+}
+
+listen_main() {
+  resolve_self_bin
+  [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2>/dev/null || true
+  # 单实例锁 fd 6：已有实例（flock -n 失败）直接 exit 0，不重复桥接。
+  exec 6>>"$LISTEN_LOCK_FILE" 2>/dev/null || exit 1
+  flock -n 6 2>/dev/null || exit 0
+  local keyd_bin="${KEYD_BIN:-keyd}"
+  local active=0 line
+  while true; do
+    # keyd listen 子进程关闭 fd 6，防它（长命）继承单实例锁。
+    exec 9< <("$keyd_bin" listen 6>&- 2>/dev/null)
+    while IFS= read -r line <&9; do
+      case "$line" in
+        '+voice')
+          [ "$active" = 1 ] && continue
+          active=1
+          bash "$SELF_BIN" press </dev/null >/dev/null 2>/dev/null 6>&- 9>&- || true
+          ;;
+        '-voice')
+          [ "$active" != 1 ] && continue
+          active=0
+          bash "$SELF_BIN" release </dev/null >/dev/null 2>/dev/null 6>&- 9>&- || true
+          ;;
+        *) ;; # /布局行与其他层 +/- 一律忽略
+      esac
+    done
+    exec 9<&- 2>/dev/null || true
+    # EOF/keyd 退出/重启：active 时先 release 清理，再退避重连。
+    if [ "$active" = 1 ]; then
+      active=0
+      bash "$SELF_BIN" release </dev/null >/dev/null 2>/dev/null 6>&- || true
+    fi
+    sleep 0.5 6>&- 2>/dev/null || sleep 0.5
+  done
+}
+
+case "${1:-}" in
+  press|release) ;;
+  listen) listen_main ;;
+  *)
+    printf 'usage: voice-dictate-hotkey press|release|listen\n' >&2
+    exit 2
+    ;;
+esac
+
+[ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2>/dev/null || true
+exec 7>>"$LOCK_FILE" 2>/dev/null || exit 0
+flock 7 2>/dev/null || true
+
+now_ms
+resolve_vd_bin || VD_BIN=""
+read_state
+
+if [ "$1" = press ]; then
+  # 长按自动重复 / 陈旧状态判定先于一切外部调用（快路径零 fork 业务）。
+  if [ "$st_down" = 1 ]; then
+    if (( NOW_MS - st_last_ms <= 3000 )); then
+      # 自动重复：只刷新 last_event_ms，计时起点 action/mode 原样保留。
+      write_state 1 "$st_press_ms" "$NOW_MS" "$st_action" "$st_mode"
+      dbg_log "press auto-repeat ignored"
+      exit 0
+    fi
+    # 超 3s 无事件：上次松开丢失，重置后按新 press 处理。
+    dbg_log "press stale down=1 reset"
+    st_down=0; st_action="none"; st_mode="none"; st_press_ms=0
+  fi
+  # 处理中（转写收尾持 lock）：本次手势作废，不调任何命令防并发两轮。
+  if vd_lock_busy; then
+    write_state 1 "$NOW_MS" "$NOW_MS" ignored none
+    dbg_log "press ignored (processing lock busy)"
+    exit 0
+  fi
+  if recording_alive; then
+    # 录音中按下 = 切换停止：先落 stop_sent（防松开重复 stop），再异步停。
+    write_state 1 "$NOW_MS" "$NOW_MS" stop_sent none
+    dbg_log "press while recording -> stop"
+    call_vd stop || dbg_log "voice-dictate stop failed rc=$?"
+    exit 0
+  fi
+  # 空闲按下 = 开始（点按保持 / 按住松开停都由 release 按时长后判）。
+  if [ -z "${VD_BIN:-}" ] || ! call_vd start; then
+    write_state 1 "$NOW_MS" "$NOW_MS" failed none
+    dbg_log "press start failed (bin=${VD_BIN:-none})"
+    exit 0
+  fi
+  if recording_alive; then
+    write_state 1 "$NOW_MS" "$NOW_MS" start_pending pending
+    dbg_log "press idle -> start_pending"
+  else
+    write_state 1 "$NOW_MS" "$NOW_MS" failed none
+    dbg_log "press start returned ok but no live recording pid"
+  fi
+  exit 0
+fi
+
+# release：无按下记录直接幂等退出（含孤立/重复 release，绝不误停）。
+if [ "$st_down" != 1 ]; then
+  dbg_log "release without down: noop"
+  exit 0
+fi
+old_action="$st_action"
+old_press_ms="$st_press_ms"
+need_stop=0; new_mode="none"
+if [ "$old_action" = start_pending ] && recording_alive; then
+  if (( NOW_MS - old_press_ms >= HOLD_MS )); then
+    need_stop=1; new_mode="hold"
+  else
+    new_mode="toggle"
+  fi
+fi
+# 先清 down 再调 stop：崩溃在此处也只剩录音继续（下次点按可停），不卡 down=1。
+write_state 0 "$old_press_ms" "$NOW_MS" none "$new_mode"
+dbg_log "release old_action=$old_action dur=$((NOW_MS - old_press_ms)) mode=$new_mode stop=$need_stop"
+if [ "$need_stop" = 1 ]; then
+  call_vd stop || dbg_log "voice-dictate stop failed rc=$?"
+fi
+exit 0

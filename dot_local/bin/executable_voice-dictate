@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # voice-dictate — 点按切换语音听写（A 薄脚本方案）
 #
-#   $mod+Shift+u ──→ voice-dictate（无参数：切换。未录音则开始；录音中则停止、转写、粘贴）
+#   $mod+Shift+u ──→ voice-dictate（经 voice-dictate-hotkey press/release
+#     调用 start/stop：点按切换、按住松开转写；无参数 toggle 为兼容同步入口）
+#   voice-dictate start      只开始：空闲才录；录音中/处理中幂等安全返回
+#   voice-dictate stop       只停止：录音中异步 detach __finish 收尾并快速返回
 #   voice-dictate status     非破坏状态：writing/processing/done + 最近一轮结果
-#   voice-dictate cancel     取消录音（不转写、不动剪贴板）
+#   voice-dictate cancel     取消录音（不转写、不动剪贴板）；持 $STATE_DIR/lock
+#                            与 start/stop/__finish 互斥，快切键仍按住时把
+#                            hotkey.state 改写 action=ignored 防自动重复重录
 #   voice-dictate file <wav> 不录音，直接转写已有 WAV 并粘贴（冒烟/文件转写）
 #   voice-dictate dry <wav>  只转写+L1 后处理，打印不粘贴（无副作用验证）
 #
@@ -335,10 +340,12 @@ PYEOF
 }
 
 # ---------- 剪贴板 ----------
-clip_get() { xclip -selection clipboard -o 2>/dev/null || true; }
-clip_set() { printf '%s' "$1" | xclip -selection clipboard -i >/dev/null 2>&1; }
-primary_get() { xclip -selection primary -o 2>/dev/null || true; }
-primary_set() { printf '%s' "$1" | xclip -selection primary -i >/dev/null 2>&1; }
+# 注意：xclip -i 会后台常驻持有选区；显式 9>&- 关闭 finish 的 flock fd9，
+# 否则常驻 xclip 继承锁使后续 start 永远被拒（见 finish_recording/__finish）。
+clip_get() { xclip -selection clipboard -o 2>/dev/null 9>&- || true; }
+clip_set() { printf '%s' "$1" | xclip -selection clipboard -i >/dev/null 2>&1 9>&-; }
+primary_get() { xclip -selection primary -o 2>/dev/null 9>&- || true; }
+primary_set() { printf '%s' "$1" | xclip -selection primary -i >/dev/null 2>&1 9>&-; }
 # 双写：GUI 应用读 CLIPBOARD，xterm 等终端 Shift+Insert 读 PRIMARY，两边都要写。
 clip_set_all() { clip_set "$1"; primary_set "$1"; }
 
@@ -428,8 +435,8 @@ paste_text() {
   xdotool key --window "${cur:-}" "$key" >/dev/null 2>&1 || xdotool key "$key" >/dev/null 2>&1 || true
   sleep 0.35
   # 恢复原 CLIPBOARD + PRIMARY，避免污染 greenclip 历史与主选区
-  if [ -n "$saved" ]; then clip_set "$saved"; else printf '' | xclip -selection clipboard -i >/dev/null 2>&1 || true; fi
-  if [ -n "$saved_primary" ]; then primary_set "$saved_primary"; else printf '' | xclip -selection primary -i >/dev/null 2>&1 || true; fi
+  if [ -n "$saved" ]; then clip_set "$saved"; else printf '' | xclip -selection clipboard -i >/dev/null 2>&1 9>&- || true; fi
+  if [ -n "$saved_primary" ]; then primary_set "$saved_primary"; else printf '' | xclip -selection primary -i >/dev/null 2>&1 9>&- || true; fi
   return 0
 }
 
@@ -773,12 +780,66 @@ PYEOF
 }
 
 cancel_recording() {
-  # 空闲取消：静默 no-op（不死锁、不通知、不动任何状态文件）。
+  # 空闲取消：静默 no-op（不死锁、不通知、不动任何状态文件，包括 hotkey.state）。
   if ! recording_pid >/dev/null 2>&1; then
     dbg "cancel while idle: noop"
     return 0
   fi
   mkdir -p "$STATE_DIR"
+  # 与 start/stop/__finish 同一把 $STATE_DIR/lock（fd 9）：短等 2s 拿锁后复查
+  # 录音仍在才取消，持锁至取消完成，防止与 start/stop/__finish 并发；
+  # processing 期长占锁则安全返回（不误报 cancelled、不动 hotkey.state）。
+  exec 9>"$STATE_DIR/lock"
+  if ! flock -w 2 9 2>/dev/null; then
+    dbg "cancel while processing (lock busy): noop"
+    exec 9>&-
+    return 0
+  fi
+  if ! recording_pid >/dev/null 2>&1; then
+    dbg "cancel after lock: no recording, noop"
+    exec 9>&-
+    return 0
+  fi
+  # hotkey.state 必须串行于快切助手（fd 6 持 hotkey.lock，只做读+原子改写/
+  # 删除后立即关 fd，绝不在此期间 kill/等待）：语音键仍按住（down=1）时物理键
+  # 未松、后续自动重复 press 不能当新按下——改写为 down=1/action=ignored，
+  # 自动重复走快路径，最终 release 因 ignored 不调 stop；down=0/无文件则删。
+  local hk_down="0" hk_k="" hk_v="" hk_now=0 hk_sec="" hk_frac="" hk_tmp=""
+  exec 6>>"$STATE_DIR/hotkey.lock"
+  flock 6 2>/dev/null || true
+  if [ -f "$STATE_DIR/hotkey.state" ]; then
+    while IFS='=' read -r hk_k hk_v || [ -n "${hk_k:-}" ]; do
+      [ "$hk_k" = down ] && hk_down="$hk_v"
+    done <"$STATE_DIR/hotkey.state"
+  fi
+  if [ "$hk_down" = 1 ]; then
+    # 与 hotkey 脚本同口径毫秒：EPOCHREALTIME（无 fork），不可用回退 date。
+    if [ -n "${EPOCHREALTIME:-}" ]; then
+      hk_sec="${EPOCHREALTIME%%.*}"
+      hk_frac="${EPOCHREALTIME#*.}"
+      case "$hk_sec" in ''|*[!0-9]*) hk_sec=0 ;; esac
+      case "$hk_frac" in ''|*[!0-9]*) hk_frac=0 ;; esac
+      hk_frac="${hk_frac}000"
+      hk_now=$((10#$hk_sec * 1000 + 10#${hk_frac:0:3}))
+    else
+      hk_now="$(date +%s%3N)"
+      case "$hk_now" in ''|*[!0-9]*) hk_now=0 ;; esac
+    fi
+    hk_tmp="$STATE_DIR/.hotkey.state.tmp.$$"
+    {
+      printf 'down=1\n'
+      printf 'press_ms=%s\n' "$hk_now"
+      printf 'last_event_ms=%s\n' "$hk_now"
+      printf 'action=ignored\n'
+      printf 'mode=none\n'
+    } >"$hk_tmp" 2>/dev/null \
+      && mv -f "$hk_tmp" "$STATE_DIR/hotkey.state" 2>/dev/null \
+      || rm -f "$hk_tmp" 2>/dev/null || true
+    dbg "cancel: hotkey held (down=1) -> rewritten action=ignored now=$hk_now"
+  else
+    rm -f "$STATE_DIR/hotkey.state" 2>/dev/null || true
+  fi
+  exec 6>&-
   # 先写 cancel.flag 再 SIGTERM：helper 检测到 flag 后丢弃音频、写 cancelled 退出。
   local pid; pid="$(cat "$STATE_DIR/session.pid" 2>/dev/null || true)"
   [ -n "$pid" ] || pid="$(cat "$STATE_DIR/recording.pid" 2>/dev/null || true)"
@@ -821,6 +882,38 @@ PYEOF
   say "cancelled"
 }
 
+# stop 异步派活（快切键录音中点按/按住松开调用）：探到 $STATE_DIR/lock 后
+# detach __finish 子进程继承 fd 9 持锁到 finish 完全结束，本进程派完即快速
+# 返回（抬手不等待转写）；未录音或处理中（锁被占）no-op 安全返回。
+stop_recording_async() {
+  mkdir -p "$STATE_DIR" "$WORK_DIR"
+  if ! recording_pid >/dev/null 2>&1; then
+    dbg "stop while idle: noop"
+    return 0
+  fi
+  # 与 start_recording 同一把 $STATE_DIR/lock：processing 期 __finish 已占锁，
+  # 本次 stop 探测失败即拒绝，不重复派活、不并发两轮收尾。
+  exec 9>"$STATE_DIR/lock"
+  if ! flock -n 9; then
+    dbg "stop while processing (lock busy): noop"
+    return 0
+  fi
+  # 拿锁后复查：上一轮可能已收尾完（pid 文件已删），避免 __finish 空跑覆盖终态。
+  if ! recording_pid >/dev/null 2>&1; then
+    dbg "stop after lock: no recording, noop"
+    return 0
+  fi
+  local self="$SCRIPT_DIR/voice-dictate"
+  [ -x "$self" ] || self="$SCRIPT_DIR/executable_voice-dictate"
+  [ -x "$self" ] || self="${BASH_SOURCE[0]:-$0}"
+  logline "stop-async: dispatch __finish self=$self"
+  # 子进程故意不关 fd 9：继承同一 open-file-description 持锁，finish 结束随
+  # 其退出关闭释放；本进程返回即退出，自身那份 fd 9 随之关闭，锁不断档。
+  nohup "$self" __finish >>"$STATE_DIR/.finish.log" 2>&1 </dev/null &
+  dbg "stop-async dispatched __finish (fd 9 inherited by child)"
+  return 0
+}
+
 show_status() {
   local st="idle"
   if recording_pid >/dev/null 2>&1; then st="recording"
@@ -847,7 +940,7 @@ PYEOF
 # ---------- 入口 ----------
 case "${1:-toggle}" in
   status) show_status ;;
-  cancel) mkdir -p "$STATE_DIR"; cancel_recording ;;
+  cancel) cancel_recording ;;
   file)
     [ -n "${2:-}" ] && [ -s "$2" ] || { say "用法: voice-dictate file <wav>"; exit 2; }
     mkdir -p "$STATE_DIR" "$WORK_DIR"
@@ -883,11 +976,37 @@ case "${1:-toggle}" in
     printf 'raw: %s\n' "$raw"
     printf 'l1 : %s\n' "$(l1_process "$raw")"
     ;;
-  toggle|record|stop|"")
+  start)
+    mkdir -p "$STATE_DIR" "$WORK_DIR"
+    # 只开始：录音中幂等返回；处理中由 start_recording 内的 lock flock 拒绝。
+    if recording_pid >/dev/null 2>&1; then
+      say "已在录音中（忽略重复启动）"
+    else
+      start_recording
+    fi
+    ;;
+  stop)
+    mkdir -p "$STATE_DIR" "$WORK_DIR"
+    stop_recording_async
+    ;;
+  __finish)
+    mkdir -p "$STATE_DIR" "$WORK_DIR"
+    # 内部命令（stop detach 专用）：已继承 stop 的 fd 9 时直接沿用（重开 fd 9
+    # 会释放继承锁并开竞态窗）；独立调用才自开 $STATE_DIR/lock 上锁。子进程
+    # 从 env 重新初始化脚本变量后跑现有 finish_recording，结束退出释放锁。
+    if [ -e "/proc/self/fd/9" ]; then
+      flock -n 9 2>/dev/null || exit 0
+    else
+      exec 9>"$STATE_DIR/lock"
+      flock -n 9 2>/dev/null || exit 0
+    fi
+    finish_recording
+    ;;
+  toggle|record|"")
     mkdir -p "$STATE_DIR" "$WORK_DIR"
     if recording_pid >/dev/null 2>&1; then finish_recording; else start_recording; fi
     ;;
   *)
-    say "用法: voice-dictate [toggle|status|cancel|file <wav>|dry <wav>]"
+    say "用法: voice-dictate [toggle|start|stop|status|cancel|file <wav>|dry <wav>]"
     exit 2 ;;
 esac
