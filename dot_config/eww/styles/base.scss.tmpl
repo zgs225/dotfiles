@@ -3,25 +3,26 @@
 /* ============================================================ GLASS / HAIRLINE MIXINS ============================================================ */
 @mixin glass-shell($alpha: 0.86) {
   background-color: rgba($bg-base, $alpha);
-  border: 1px solid $hairline-default;
-  box-shadow: inset 0 1px 0 $hairline-subtle;
+  border: $stroke-rim solid $hairline-default;
+  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.28), inset 0 0 0 1px rgba($fg-primary, 0.08);
 }
 
 @mixin glass-bar {
   background-color: rgba($bg-base, $glass-bar);
-  border: 1px solid $hairline-default;
-  box-shadow: inset 0 1px 0 $hairline-subtle;
+  border: $stroke-rim solid $hairline-default;
+  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.28), inset 0 0 0 1px rgba($fg-primary, 0.08);
 }
 
 @mixin glass-card($alpha: 0.55) {
   background-color: rgba($bg-elevated, $alpha);
-  border: 1px solid $hairline-card;
-  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.04);
+  border: $stroke-rim solid $hairline-card;
+  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.18), inset 0 0 0 1px rgba($fg-primary, 0.05);
 }
 
 @mixin glass-accent {
   background-color: rgba($accent, 0.10);
-  border: 1px solid $hairline-focus;
+  border: $stroke-rim solid $hairline-focus;
+  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.22);
 }
 
 @mixin hairline-top {
@@ -67,14 +68,14 @@
 .popup-header { padding: 0 0 20px 0; }
 .popup-title {
   color: $fg-primary;
-  font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  font-family: $font-serif, serif;
   font-size: {{ $eww.drawerTitleSize }}px;
   font-weight: bold;
   letter-spacing: 1px;
 }
 .section-label {
   color: $fg-secondary;
-  font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  font-family: $font-serif, serif;
   font-size: {{ $eww.drawerLabelSize }}px;
   font-weight: bold;
   letter-spacing: 0.6px;
@@ -82,7 +83,7 @@
 }
 .separator-line {
   background-color: $hairline-subtle;
-  min-height: 1px;
+  min-height: $stroke-hairline;
   margin: 16px 0;
 }
 
@@ -96,7 +97,7 @@
 .back-btn:hover { background-color: rgba($ink-strong, 0.55); }
 .back-icon {
   color: $fg-secondary;
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ $eww.drawerIconSize }}px;
   @include transition-fast;
 }
@@ -112,7 +113,7 @@
 .header-icon-btn:hover { background-color: rgba($ink-strong, 0.65); }
 .header-icon {
   color: $fg-secondary;
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.90 | int }}px;
   @include transition-fast;
 }
@@ -125,7 +126,7 @@
   min-height: 32px;
   border-radius: $radius-full;
   background-color: rgba($ink-strong, 0.75);
-  border: 1px solid $hairline-subtle;
+  border: $stroke-hairline solid $hairline-subtle;
   padding: 3px;
   @include transition-switch;
 }
@@ -150,7 +151,7 @@
   min-height: 28px;
   border-radius: $radius-full;
   background-color: rgba($ink-strong, 0.75);
-  border: 1px solid $hairline-subtle;
+  border: $stroke-hairline solid $hairline-subtle;
   padding: 3px;
   @include transition-switch;
 }

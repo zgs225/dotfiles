@@ -13,14 +13,14 @@
   font-size: {{ $eww.drawerBodySize }}px;
 }
 .row-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
 }
 .list-row:hover .row-icon { color: $fg-primary; }
 .row-chevron {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.80 | int }}px;
   color: $fg-muted;
   @include transition-fast;
@@ -68,12 +68,12 @@
   font-size: {{ $eww.drawerBodySize }}px;
 }
 .wifi-lock {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.72 | int }}px;
   color: $fg-muted;
 }
 .wifi-signal {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.80 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
@@ -101,7 +101,7 @@
   min-height: 24px;
 }
 .wired-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.88 | int }}px;
   color: $success;
   @include transition-fast;

@@ -1,23 +1,28 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 
 /* ============================================================ RECORD CONTROLS ============================================================ */
-/* Selection frame: 2px celadon strips outside the region. */
+/* Selection frame: accent strips outside the region, backed so the
+   keyline stays legible over bright captures. */
 .rec-frame-strip {
   background-color: rgba($accent, 0.90);
+  border: $stroke-hairline solid rgba($accent, 0.55);
+  box-shadow: inset 0 0 0 1px rgba($bg-base, 0.35), 0 0 6px rgba($accent, 0.35);
 }
 
 .rec-controls-card {
   @include glass-shell(0.88);
   border-radius: $radius-lg;
-  padding: 8px 12px;
+  padding: 10px 14px;
 }
 .rec-btn {
-  padding: 6px 12px;
-  border-radius: $radius-sm;
-  border: 1px solid $hairline-subtle;
+  min-height: 34px;
+  padding: 7px 14px;
+  border-radius: $radius-md;
+  border: $stroke-rim solid $hairline-default;
   @include transition-fast;
 }
 .rec-btn-label {
+  font-family: $font-sans, $font-cjk, sans-serif;
   font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
   font-weight: bold;
   @include transition-fast;
@@ -41,6 +46,7 @@
 }
 .rec-meta {
   color: $fg-secondary;
+  font-family: $font-mono, monospace;
   font-size: {{ mulf $eww.popupFontSize 0.70 | int }}px;
 }
 .rec-audio,
@@ -79,6 +85,7 @@
 }
 .rec-elapsed {
   color: $fg-primary;
+  font-family: $font-mono, monospace;
   font-size: {{ mulf $eww.popupFontSize 0.74 | int }}px;
 }
 .rec-stop {

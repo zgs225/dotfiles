@@ -6,7 +6,7 @@
 
 .storage-count-badge {
   background-color: rgba($accent, 0.12);
-  border: 1px solid rgba($accent, 0.35);
+  border: $stroke-rim solid rgba($accent, 0.35);
   border-radius: $radius-full;
   min-width: 34px;
   padding: 4px 12px;
@@ -30,7 +30,7 @@
 .storage-row:hover { background-color: rgba($ink-strong, 0.55); }
 
 .storage-dev-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 1.10 | int }}px;
   color: $fg-secondary;
   min-width: {{ mulf $eww.drawerIconSize 1.30 | int }}px;
@@ -74,9 +74,9 @@
   padding: 8px;
   @include transition-fast;
 }
-.storage-act:hover { background-color: rgba($fg-primary, 0.06); }
+.storage-act:hover { background-color: rgba($fg-primary, 0.12); }
 .storage-act-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.92 | int }}px;
   color: $fg-secondary;
   @include transition-fast;

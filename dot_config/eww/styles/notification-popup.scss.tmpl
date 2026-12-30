@@ -16,10 +16,10 @@
   min-height: {{ mulf $eww.drawerBodySize 2.2 | int }}px;
   border-radius: $radius-md;
   background-color: rgba($accent, 0.10);
-  border: 1px solid rgba($accent, 0.35);
+  border: $stroke-rim solid rgba($accent, 0.35);
 }
 .notif-appicon label {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.92 | int }}px;
   color: $accent;
 }
@@ -61,7 +61,7 @@
   margin: 16px 0 0 0;
   border-radius: $radius-sm;
   background-color: rgba($ink, 0.55);
-  border: 1px solid $hairline-subtle;
+  border: $stroke-rim solid $hairline-subtle;
   @include transition-fast;
 }
 .notif-clear-all:hover {

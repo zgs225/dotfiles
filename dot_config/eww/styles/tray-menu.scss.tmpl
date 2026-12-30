@@ -17,7 +17,7 @@
 menu {
   background-color: $bg-elevated;
   border: none;
-  box-shadow: inset 0 0 0 1px $hairline-default;
+  box-shadow: inset 0 0 0 $stroke-rim $hairline-default;
   border-radius: $radius-md;
   padding: {{ $eww.menuPad }}px;
 }
@@ -27,19 +27,18 @@ menuitem {
   font-size: {{ $eww.drawerBodySize }}px;
   padding: {{ $eww.menuItemPadV }}px {{ $eww.menuItemPadH }}px;
   border-radius: $radius-sm;
-  border-left: 3px solid transparent;
   @include transition-fast;
 }
 menuitem:hover, menuitem:selected {
   color: $fg-primary;
   background-color: rgba($ink-strong, 0.70);
-  border-left-color: $accent;
+  box-shadow: inset $stroke-bold 0 0 $accent;
 }
 menuitem:disabled { color: rgba($fg-secondary, 0.50); }
 
 menu separator {
   background-color: $hairline-subtle;
-  min-height: 1px;
+  min-height: $stroke-hairline;
   margin: {{ $eww.menuSepMargin }}px {{ $eww.menuSepMargin }}px;
 }
 
@@ -59,7 +58,7 @@ menuitem:hover arrow, menuitem:selected arrow { border-left-color: $fg-primary; 
 menuitem check, menuitem radio {
   min-width: {{ mulf $eww.drawerBodySize 0.55 | int }}px;
   min-height: {{ mulf $eww.drawerBodySize 0.55 | int }}px;
-  border: 1px solid $hairline-default;
+  border: $stroke-rim solid $hairline-default;
   border-radius: $radius-xs;
   margin-right: {{ $eww.menuSepMargin }}px;
   @include transition-fast;
@@ -73,7 +72,7 @@ menuitem check:checked, menuitem radio:checked {
  * ink for the same non-ARGB reason as menu */
 tooltip {
   background-color: $bg-elevated;
-  border: 1px solid $hairline-default;
+  border: $stroke-rim solid $hairline-default;
   border-radius: $radius-md;
   padding: {{ $eww.tipPadV }}px {{ $eww.tipPadH }}px;
   color: $fg-primary;

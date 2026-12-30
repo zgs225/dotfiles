@@ -10,12 +10,12 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 .bar-shell {
   background-color: rgba($bg-base, $glass-bar);
   background-image: linear-gradient(to bottom, rgba($accent, 0.12) 0%, rgba($accent, 0.04) 18%, rgba($accent, 0) 48%, rgba(#06090b, 0.16) 100%);
-  border: 1px solid rgba($fg-primary, 0.12);
+  border: $stroke-rim solid $hairline-subtle;
   border-top-color: rgba($accent, 0.32);
   box-shadow: inset 0 1px 0 rgba($fg-primary, 0.18), inset 0 -1px 0 rgba(#000000, 0.22), 0 2px 4px rgba(#06090b, 0.38);
   border-radius: {{ $eww.barRadius }}px;
-  /* 1px border on each side is added outside min-height: 46px inner, 48px outer shell */
-  min-height: {{ add $eww.barShellH -2 }}px;
+  /* 2px border on each side is added outside min-height: 44px inner, 48px outer shell */
+  min-height: {{ add $eww.barShellH -4 }}px;
   /* left cap is flush with the bar inner edge; keep only the right inset */
   padding: 0 12px 0 0;
 }
@@ -31,10 +31,10 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 }
 .module-btn:hover {
   color: $fg-primary;
-  background-color: rgba($fg-primary, 0.06);
+  background-color: rgba($fg-primary, 0.12);
 }
 .module-icon {
-  font-family: "Symbols Nerd Font", "JetBrainsMono Nerd Font";
+  font-family: $font-icon;
   font-size: {{ $eww.barIconSize }}px;
   @include transition-fast;
 }
@@ -43,26 +43,26 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
    sharing the bar's inner radius, so it reads as part of the shell instead of
    an inset chip. Hover fills the whole cap segment. */
 .bar-left {
-  min-height: {{ add $eww.barShellH -2 }}px;
+  min-height: {{ add $eww.barShellH -4 }}px;
 }
 .bar-lead {
   color: $bar-fg-rest;
   padding: 0;
   min-width: {{ $eww.barLeadW }}px;
-  min-height: {{ add $eww.barShellH -2 }}px;
-  border-radius: {{ add $eww.barRadius -1 }}px 0 0 {{ add $eww.barRadius -1 }}px;
+  min-height: {{ add $eww.barShellH -4 }}px;
+  border-radius: {{ add $eww.barRadius -2 }}px 0 0 {{ add $eww.barRadius -2 }}px;
   background-color: transparent;
   @include transition-fast;
 }
 .bar-lead .module-icon { font-size: {{ $eww.barLeadIconSize }}px; }
 .bar-lead:hover {
   color: $fg-primary;
-  background-color: rgba($fg-primary, 0.06);
+  background-color: rgba($fg-primary, 0.12);
 }
 .bar-left-divider {
-  min-width: 1px;
-  min-height: {{ add $eww.barShellH -2 }}px;
-  background-color: rgba($fg-primary, 0.07);
+  min-width: $stroke-hairline;
+  min-height: {{ add $eww.barShellH -4 }}px;
+  background-color: rgba($fg-primary, 0.12);
 }
 
 /* Workspace rail: no separate inset trough; transparent, borderless and flush
@@ -71,10 +71,10 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
   background-color: transparent;
   border: none;
   box-shadow: none;
-  border-radius: 0;
+  border-radius: $radius-sm;
   padding: 0;
   margin: 0;
-  min-height: {{ add $eww.barShellH -2 }}px;
+  min-height: {{ add $eww.barShellH -4 }}px;
 }
 
 /* Group separator - interpunct, faint like a ruled line on rice paper */
@@ -87,7 +87,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 /* System tray - color enclave corralled in an ink box */
 .bar-tray {
   background-color: rgba($ink, 0.55);
-  border: 1px solid $hairline-subtle;
+  border: $stroke-rim solid $hairline-subtle;
   border-radius: $radius-sm;
   padding: {{ $eww.trayPad }}px;
 }
@@ -97,15 +97,15 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
    seal strokes stay readable. */
 .workspaces-container {
   padding: 0;
-  min-height: {{ add $eww.barShellH -2 }}px;
+  min-height: {{ add $eww.barShellH -4 }}px;
 }
 .ws-seal {
-  font-family: "Chong Xi Small Seal", "LXGW WenKai", "Noto Sans CJK SC";
+  font-family: $font-seal, $font-hand, $font-cjk, sans-serif;
   font-size: {{ $eww.barSealFont }}px;
   border-radius: $radius-xs;
   padding: 0;
   min-width: {{ $eww.barSealBox }}px;
-  min-height: {{ add $eww.barShellH -2 }}px;
+  min-height: {{ add $eww.barShellH -4 }}px;
   border: none;
   box-shadow: none;
   color: rgba($fg-primary, 0.70);
@@ -124,7 +124,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 }
 .ws-seal-wrap:hover .ws-seal {
   color: $fg-primary;
-  background-color: rgba($fg-primary, 0.06);
+  background-color: rgba($fg-primary, 0.12);
 }
 .ws-seal-wrap:hover .ws-seal.active {
   background-color: $seal;
@@ -147,7 +147,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
 
 /* Time - colophon in Song serif, the only display face in the bar */
 .time-main {
-  font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  font-family: $font-serif, serif;
   letter-spacing: 1px;
   /* GTK under-measures letter-spaced labels by ~gaps*spacing; reserve width or the colophon ellipsizes */
   min-width: {{ mulf $eww.barClockFontSize 8 | int }}px;
@@ -164,7 +164,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
   border-radius: $radius-sm;
   @include transition-fast;
 }
-.rec-indicator:hover { background-color: rgba($fg-primary, 0.06); }
+.rec-indicator:hover { background-color: rgba($fg-primary, 0.12); }
 .rec-dot {
   background-color: $warn;
   border-radius: $radius-full;
@@ -183,7 +183,7 @@ $bar-fg-rest: rgba($fg-primary, 0.74);
   min-height: {{ $eww.barIconSize }}px;
 }
 .notif-bell {
-  font-family: "Symbols Nerd Font", "JetBrainsMono Nerd Font";
+  font-family: $font-icon;
   font-size: {{ $eww.barIconSize }}px;
   @include transition-fast;
 }

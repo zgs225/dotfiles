@@ -2,7 +2,7 @@
 /* ============================================ POWER POPUP ============================================ */
 
 .dgpu-badge {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   color: $fg-secondary;
   font-size: {{ mulf $eww.drawerIconSize 0.86 | int }}px;
 }
@@ -13,7 +13,7 @@
   padding: 18px;
 }
 .power-src-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 1.40 | int }}px;
   color: $accent;
 }
@@ -38,7 +38,7 @@
   @include glass-accent;
 }
 .seg-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ $eww.drawerIconSize }}px;
   color: $fg-secondary;
   @include transition-fast;
@@ -65,7 +65,7 @@
   padding: 16px 18px;
 }
 .bat-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 1.10 | int }}px;
   color: $fg-secondary;
 }
@@ -92,7 +92,7 @@
 }
 .fullcharge-btn:hover { background-color: rgba($ink-strong, 0.55); }
 .fc-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.92 | int }}px;
   color: $fg-secondary;
   @include transition-fast;

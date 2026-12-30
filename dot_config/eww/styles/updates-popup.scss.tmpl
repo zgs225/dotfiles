@@ -20,7 +20,7 @@
 .updates-popup { padding: {{ $eww.drawerPad }}px; }
 .update-count-badge {
   background-color: rgba($warn, 0.14);
-  border: 1px solid rgba($warn, 0.45);
+  border: $stroke-rim solid rgba($warn, 0.45);
   border-radius: $radius-full;
   min-width: 34px;
   padding: 4px 12px;
@@ -75,7 +75,7 @@
 }
 .update-list-item:hover { background-color: rgba($ink-strong, 0.55); }
 .update-source-badge {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ $eww.drawerMetaSize }}px;
   min-width: 32px;
 }

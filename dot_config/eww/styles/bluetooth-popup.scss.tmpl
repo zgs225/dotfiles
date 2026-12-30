@@ -13,7 +13,7 @@
   @include glass-accent;
 }
 .bt-dev-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.92 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
@@ -31,9 +31,9 @@
   border-radius: $radius-sm;
   @include transition-fast;
 }
-.bt-act:hover { background-color: rgba($fg-primary, 0.06); }
+.bt-act:hover { background-color: rgba($fg-primary, 0.12); }
 .bt-act-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.84 | int }}px;
   color: $fg-secondary;
   @include transition-fast;

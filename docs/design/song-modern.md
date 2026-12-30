@@ -147,6 +147,88 @@
 
 ---
 
+## 5A. 线与转角（Stroke & Corner System）
+
+> 基础层：本节登记「线与转角体系」的 token 与几何下限。eww 侧由
+> `dot_config/eww/styles/colors.scss.tmpl` 的 `$stroke-*` 与提高后的发丝线 alpha 实现
+> （`base.scss.tmpl` 的 glass mixin 已改用 2px 结构边）；Cairo 侧（i3 选区/OCR 框）由纯头文件
+> `dot_config/i3/scripts/selection-draw.h` 提供同源常量与绘制函数，两套数值必须一致。
+
+### 5A.1 描边 token 表（168dpi 基准 px）
+
+| Token | 值 | 角色 | 典型用法 |
+|---|---|---|---|
+| `$stroke-hairline` / `SD_STROKE_HAIRLINE` | 1 | 发丝级内线 | 内缩 hairline、分隔细节（sel 双层框内层） |
+| `$stroke-rim` / `SD_STROKE_RIM` | 2 | **结构边（默认）** | glass-shell / glass-bar / glass-card / glass-accent 边框、选区主边框 |
+| `$stroke-bold` / `SD_STROKE_BOLD` | 3 | 加重边 | 强调状态边、角标线宽、状态界引条纹 |
+| `$stroke-keyline` / `SD_STROKE_KEYLINE` | 4 | 外层 keyline | 选区双层框外描边（同路径加宽绘制，见 §5A.4） |
+
+- 发丝线 alpha 同步上调（`colors.scss.tmpl`）：subtle `0.06→0.12`、default
+  `0.10→0.18`、card `0.07→0.14`、focus `0.55→0.65`；旧值在亮壁纸上不可见，
+  新值保证 2px 结构边在深底上有存在感。legacy 别名（含 `$hairline-*` 名称）全部保留。
+- 结构边规则：不再用单层 1px 弱边充当外框。eww 玻璃 mixin 一律
+  `border: $stroke-rim solid <hairline>` + 顶部 inset 高光
+  （`inset 0 1px 0 rgba($fg-primary, 0.22~0.28)` 模拟 rim 光），mixin 签名不变，
+  调用方布局尺寸不变（仅边宽 +1px，组件原 padding 不另加）。
+- 1px hairline 保留用于：内部分隔线、内缩 hairline、列表项之间轮廓；
+  **禁止**再用 1px 作为容器外框唯一边线。
+
+### 5A.2 圆角阶梯（与 §5 同源，Cairo 常量对齐）
+
+| Token | 值 | 用途 |
+|---|---|---|
+| xs / `SD_RADIUS_XS` | 6 | 小角标、小 chip、极小元素 |
+| sm / `SD_RADIUS_SM` | 8 | 按钮、小卡片、行内 hover 底；弧角标半径亦取 8（`SD_ARC_BRACKET_RADIUS`） |
+| md / `SD_RADIUS_MD` | 12 | 卡片、列表行、popup 内常规容器 |
+| lg / `SD_RADIUS_LG` | 14 | popup / 窗口 / dunst / 弹层外壳 |
+| xl / `SD_RADIUS_XL` | 16 | rofi 窗口（16–18 区间取下限）；截图选区圆角 |
+| full | 999 | 仅开关、滑块、胶囊 chip |
+
+- 圆角必须按嵌套递减：内层圆角 = 外层圆角 − 边宽入侵量（2px rim 场景约 −1~2）。
+- Cairo 侧 `radius` 自动限幅到 `min(w,h)/2`，`r<=0` 退回直角矩形；调用方不得假设
+  窗口给定的半径一定能画出（小选区自动收敛）。
+
+### 5A.3 弧角标 helper（当前未用于选框 / OCR HUD）
+
+- `sd_draw_arc_brackets()`（`selection-draw.h`）仍保留为可选 helper（半径
+  `SD_ARC_BRACKET_RADIUS = 8`×scale，线宽默认 `SD_STROKE_BOLD = 3`，round cap/join）；
+  每段弧前用 `cairo_new_sub_path()` 断子路径（否则 `cairo_arc` 会把上一段
+  路径的当前点连到弧起点，出现斜穿选区的怪异曲线）。
+- **当前 `selection-overlay.c` 与 `ocr-hud.c` 均不使用弧角标**：两者统一为
+  干净的标准圆角矩形框，避免角标碎片与裁剪边界混淆/右侧多条平行线。
+
+### 5A.4 选区 / OCR HUD 圆角框（Rounded Frame）
+
+- 规范：选区框与 OCR HUD 框 = **2px accent-bright 主边框 + 4px keyline
+  （`bg-base@0.55`）** 同路径居中绘制（`sd_draw_round_frame()`，
+  `border_w=SD_STROKE_RIM`、`keyline_w=SD_STROKE_RIM`，总宽 6px），外侧再叠两层
+  低 alpha 天青/状态色柔光晕（16px@0.10 + 8px@0.14~0.15）；圆角半径取
+  `SD_RADIUS_SM = 8`（×scale），框内缘与精确裁剪边界对齐（不外探入裁剪区）。
+  keyline 不是第二条独立矩形，而是同路径以 `(border_w + 2*keyline_w)` 加宽描边，
+  主边以 `border_w` 覆盖其中心，露出两侧 keyline 形成层次。所有线 round cap/join。
+  HUD 不再绘制内缩发丝线 / 弧角标（否则沿右边会出现多条平行线）。
+- 选区外 dim：`sd_fill_dim_aperture()` 用 EVEN_ODD 填充「全画布 − 圆角孔洞」，
+  选区拖拽态 alpha 取 **0.38**，idle 提示态取 **0.32**；强遮罩仍用
+  `$glass-scrim 0.55`（全屏点击 scrim）。弱遮罩不得用于需要阻断点击的模态层。
+- 渲染：`selection-overlay.c` 使用服务端双缓冲（冻结 BMP 一次性上传 base
+  Pixmap；每帧合成到 back Pixmap 后单次 `XCopyArea` 呈现），避免全屏重绘产生
+  黑帧/高速闪烁；指针移动按 ~8ms 帧间隔（~125fps）合并重绘。OCR HUD 保持
+  ARGB 透明窗 + click-through + 扫描线/状态 badge（纯图标无文字）。
+- 尺寸徽标：玻璃药丸（`bg-base@0.86` + `fg@0.16` 1px 边 + full radius），
+  左侧 4.5px 天青 accent 圆点 + Inter 13px `W × H` 文本；默认贴选区下方
+  10px（无空间翻转至上方），屏幕边缘 clamp。
+
+### 5A.5 例外
+
+- **全屏窗口 / 贴边选区**：全屏选区（孔洞=整屏）时 dim 填充为空操作，
+  不得画出黑角；贴边选区时圆角框由绘制函数自动限幅/round join，不得越界绘制。
+- **极小选区**（任一边小于约 2×(keyline+hairline inset)）：只画主边框，
+  keyline/hairline 自动跳过（函数内以几何 guard 实现），不得出现自交路径。
+- seal 印章 xs=6 方正感、rofi selected 3px 界引条、dunst 3px 左条属状态标记，
+  不按结构边规则计（同 §4）。
+
+---
+
 ## 6. 间距与布局
 
 - **阶梯**：4px 基准，`4 / 8 / 12 / 16 / 20 / 24 / 32`。

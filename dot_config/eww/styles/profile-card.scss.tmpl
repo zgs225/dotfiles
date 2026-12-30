@@ -7,16 +7,16 @@
   min-height: {{ mulf $eww.drawerBodySize 3.0 | int }}px;
   border-radius: $radius-md;
   background-color: rgba($accent, 0.10);
-  border: 1px solid rgba($accent, 0.35);
+  border: $stroke-rim solid rgba($accent, 0.35);
 }
 .profile-avatar-icon {
   color: $accent;
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 1.35 | int }}px;
 }
 .profile-host {
   color: $fg-primary;
-  font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  font-family: $font-serif, serif;
   font-size: {{ $eww.drawerTitleSize }}px;
   font-weight: bold;
 }
@@ -34,7 +34,7 @@
 }
 .metric:hover { background-color: rgba($ink-strong, 0.55); }
 .metric-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.96 | int }}px;
   color: $fg-secondary;
   @include transition-fast;
@@ -75,7 +75,7 @@
 }
 .action-row:hover { background-color: rgba($ink-strong, 0.55); }
 .action-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 0.92 | int }}px;
   color: $fg-secondary;
   @include transition-fast;

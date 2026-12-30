@@ -52,7 +52,7 @@
 /* Done check glyph (success tone; font from the status size token). */
 .dictate-check {
   color: $success;
-  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-family: $font-hand, $font-cjk, sans-serif;
   font-size: {{ $eww.dictateMetaFont }}px;
   font-weight: bold;
 }
@@ -95,7 +95,7 @@
 
 .dictate-pill-tail {
   color: $fg-secondary;
-  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-family: $font-hand, $font-cjk, sans-serif;
   font-size: {{ $eww.dictatePillTailFont }}px;
 }
 
@@ -117,7 +117,7 @@
 .dictate-dot-error   { background-color: $error; }
 
 .dictate-status {
-  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-family: $font-hand, $font-cjk, sans-serif;
   font-size: {{ $eww.dictateMetaFont }}px;
   font-weight: bold;
   letter-spacing: 0.6px;
@@ -130,13 +130,13 @@
 
 .dictate-timer {
   color: $fg-secondary;
-  font-family: "JetBrains Mono", monospace;
+  font-family: $font-mono, monospace;
   font-size: {{ $eww.dictateTimerFont }}px;
 }
 
 .dictate-body {
   color: $fg-primary;
-  font-family: "LXGW WenKai", "Noto Sans CJK SC", sans-serif;
+  font-family: $font-hand, $font-cjk, sans-serif;
   font-size: {{ $eww.dictateBodyFont }}px;
 }
 .dictate-error {

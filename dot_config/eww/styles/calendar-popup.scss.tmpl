@@ -40,6 +40,7 @@ calendar.header {
 }
 calendar.button {
   color: $fg-secondary;
+  border-radius: $radius-sm;
   padding: 6px;
   @include transition-fast;
 }
@@ -52,7 +53,7 @@ calendar.highlight { color: $accent; font-weight: bold; }
 .cal-col-right { min-width: {{ mulf $eww.drawerBodySize 9 | int }}px; }
 .cal-col-title {
   color: $fg-secondary;
-  font-family: "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  font-family: $font-serif, serif;
   font-size: {{ $eww.drawerMetaSize }}px;
   font-weight: bold;
   letter-spacing: 0.4px;
@@ -63,7 +64,7 @@ calendar.highlight { color: $accent; font-weight: bold; }
   border-radius: $radius-sm;
   @include transition-fast;
 }
-.event-item:hover { background-color: rgba($fg-primary, 0.06); }
+.event-item:hover { background-color: rgba($fg-primary, 0.12); }
 .event-dot {
   min-width: 10px;
   min-height: 10px;
@@ -87,7 +88,10 @@ calendar.highlight { color: $accent; font-weight: bold; }
   color: $fg-secondary;
   font-size: {{ $eww.drawerMetaSize }}px;
 }
-.cal-viewall { padding: 4px; }
+.cal-viewall {
+  border-radius: $radius-sm;
+  padding: 4px;
+}
 .cal-viewall-label {
   color: $accent;
   font-size: {{ $eww.drawerMetaSize }}px;
@@ -101,7 +105,7 @@ calendar.highlight { color: $accent; font-weight: bold; }
   padding: 16px;
 }
 .weather-icon {
-  font-family: "Symbols Nerd Font";
+  font-family: $font-icon;
   font-size: {{ mulf $eww.drawerIconSize 1.28 | int }}px;
   color: $fg-secondary;
   @include transition-fast;

@@ -5,9 +5,18 @@
  * (Icons belong in .yuck widgets, never in SCSS content/comments.) */
 @import "styles/colors.scss";
 
+{{- $fonts := includeTemplate "fonts" . | fromJson }}
+$font-sans: "{{ $fonts.sans }}";
+$font-cjk: "{{ $fonts.cjkSans }}";
+$font-serif: "{{ $fonts.serif }}";
+$font-mono: "{{ $fonts.mono }}";
+$font-icon: "{{ $fonts.icon }}";
+$font-seal: "{{ $fonts.seal }}";
+$font-hand: "{{ $fonts.hand }}";
+
 * {
   all: unset;
-  font-family: "JetBrainsMono Nerd Font", "LXGW WenKai", "Symbols Nerd Font", "Noto Sans CJK SC";
+  font-family: $font-sans, $font-cjk, sans-serif;
 }
 
 @import "styles/base.scss";
