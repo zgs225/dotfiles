@@ -1,35 +1,42 @@
 # Screenshot OCR (RapidOCR, non-resident preload)
 
 Hotkey `$mod+Shift+2` → `screenshot.sh ocr` (bound in `dot_config/i3/config.tmpl`, unchanged).
-Flow: freeze capture → overlay ready → precompile `ocr-hud` if stale + start
-`ocr-preload.py` (background) → slop drag → launch OCR HUD and wait its `ready`
-handshake (HUD window maps above the overlay, then overlays hide) → crop from the
-frozen frame and atomically write `$work/ocr.request` → inference overlaps
-save/clipboard → write text clipboard → terminal HUD icon (success/empty/failed/
-cancelled) → preload process exits. **There is no daemon**; one short-lived
-preload + one short-lived HUD per hotkey, zero resident memory between shots.
+Flow: freeze capture → self-drawn selector ready (`selection-overlay`,
+falling back to freeze-overlay + slop if it cannot build/run) → precompile
+`ocr-hud` if stale + start `ocr-preload.py` (background) → drag-select over the
+frozen frame → launch OCR HUD and wait its `ready` handshake (HUD window maps
+above the overlay when the fallback path is used) → crop from the frozen frame
+and atomically write `$work/ocr.request` → inference overlaps save/clipboard
+→ write text clipboard → terminal HUD icon (success/empty/failed/
+cancelled) + on success the Eww preview card with an OCR excerpt → preload
+process exits. **There is no daemon**; one short-lived preload + one short-lived
+HUD per hotkey, zero resident memory between shots.
 `select`/`full` modes keep their original behaviour (image clipboard immediately +
-Eww preview popup); only OCR mode has the HUD UX below.
+Eww preview popup, now with real fitted thumbnail size); only OCR mode has the HUD UX below.
 
 During OCR the **selection stays frozen** (HUD paints the crop 1:1 inside the
 selection) while **outside returns to the live desktop immediately** (no full-screen
-freeze during OCR). The Viewfinder Lock HUD is a 2px celadon finder border + four
-L corner brackets, an animated scan line (motion on, selection ≥ 40px), and a
-round glass status badge (aperture/spinner while recognizing, then icon-only
-terminal states). Terminal UX: success and cancel are HUD-only (no dunst toast);
-text notifications are kept only for empty / failure / copy failure. Progress
-toast is no longer shown in the OCR main flow.
-Selection border is themed from the Eww `$accent` colour (`slop -b 3 -c r,g,b,0.95`,
-`-t 0` kept, no `-l` fill; unparseable colour → slop defaults) and the HUD reads
-its colour tokens from the same `colors.scss` (`$accent`, `$accent-bright`,
-`$success`, `$error`, `$warn`, `$fg-primary`, `$fg-secondary`, `$bg-base`,
-`$ink-text`; invalid/missing → built-in defaults).
+freeze during OCR). The Viewfinder Lock HUD uses the same clean rounded-rectangle
+frame as the selector (2px accent-bright over 4px dark keyline + soft glow,
+radius `SD_RADIUS_SM`; no inset hairline and no corner brackets), an animated
+scan line (motion on, selection ≥ 40px), and a round glass status badge
+(aperture/spinner while recognizing, then icon-only terminal states). Terminal
+UX: success and cancel are HUD-only (no dunst toast); text notifications are kept
+only for empty / failure / copy failure. Progress toast is no longer shown in
+the OCR main flow.
+Selection/HUD border colours come from the Eww tokens (`$accent`,
+`$accent-bright`, `$success`, `$error`, `$warn`, `$fg-primary`, `$fg-secondary`,
+`$bg-base`, `$ink-text`; invalid/missing → built-in defaults). The self-drawn
+selector reuses the same tokens via `_ocr_scss_color` (`$accent`,
+`$accent-bright`, `$bg-base`, `$fg-primary`, invalid/missing → defaults).
 
 ## Files
 
 | Path | Role |
 |------|------|
-| `~/.config/i3/scripts/screenshot.sh` | freeze/slop/crop + OCR orchestration + HUD launch/signal/lifecycle (chezmoi source: `dot_config/i3/scripts/executable_screenshot.sh`) |
+| `~/.config/i3/scripts/screenshot.sh` | freeze/select/crop + OCR orchestration + HUD launch/signal/lifecycle (chezmoi source: `dot_config/i3/scripts/executable_screenshot.sh`) |
+| `~/.config/i3/scripts/selection-overlay.c` | C11 + Xlib/Xinerama + Cairo self-drawn region selector over the frozen BMP (chezmoi source: `dot_config/i3/scripts/selection-overlay.c`); compiled by `ensure_selector_bin` to `~/.config/i3/scripts/selection-overlay` when missing or stale |
+| `~/.config/i3/scripts/selection-draw.h` | shared Cairo stroke/corner helpers (`sd_round_rect_path` / `sd_draw_round_frame` / `sd_draw_arc_brackets` / `sd_fill_dim_aperture` + `SD_STROKE_*` / `SD_RADIUS_*` / `SD_ARC_BRACKET_RADIUS` tokens; chezmoi source: `dot_config/i3/scripts/selection-draw.h`) included by `selection-overlay.c` and `ocr-hud.c` |
 | `~/.config/i3/scripts/ocr-preload.py` | per-hotkey worker: explicit det/cls/rec preload → `ocr.ready` → poll `ocr.request` → `ocr.out` + `ocr.meta.json` → exit |
 | `~/.config/i3/scripts/ocr-hud.c` | C11 + X11/XShape/Xrender + Cairo native Viewfinder Lock HUD (source in repo: `dot_config/i3/scripts/ocr-hud.c`); compiled by `ensure_hud_bin` to `~/.config/i3/scripts/ocr-hud` when missing or stale |
 | `~/.config/i3/scripts/ocr-hud` | compiled HUD binary (runtime build, not checked in) |
@@ -68,6 +75,60 @@ rebuild it in place (`ocr-install.sh`) instead of copying; verify with
 
 ## Design notes
 
+- **Session/env (freeze_select)**: `maim -u -f bmp $work/full.bmp` always runs
+  first. The preferred selector is `selection-overlay FULL.bmp
+  --accent … --accent-bright … --bg-base … --fg …` (colour tokens via
+  `_ocr_scss_color`, built-in defaults on parse failure); `ensure_selector_bin`
+  compiles it on demand (`gcc -O2 -Wall -Wextra`, `pkg-config cairo-xlib x11
+  xext xinerama`, `-lm`) when source is newer than the binary, mirroring
+  `ensure_hud_bin`. Exit-code contract: `0` + geometry on stdout → use it
+  (still parsed by `_ocr_parse_geo`, `<8px` cancels), `1` → user cancelled
+  (silent, **never** falls through to slop), `2` or compile failure → fall back
+  to the original freeze-overlay + slop flow (`_slop_theme_args` kept).
+  `overlays_hide` stays a safe no-op when the self-drawn selector was used.
+  OCR mode still pre-compiles the HUD and starts the preload worker before the
+  drag (compile cost hidden under the frozen frame), and after a successful
+  selection still runs `ocr_hud_start → crop → ocr_send_request`.
+- **Selection-overlay rendering**: fullscreen `override_redirect` window
+  (`DisplayWidth × DisplayHeight` at 0,0, depth 24, `WM_CLASS =
+  "selection-overlay"` for picom exclusion: no shadow/blur/corners, no open/
+  close animation — see `.chezmoitemplates/picom-base` / `picom-anim-rules`).
+  Pointer (`XC_crosshair`) and keyboard are grabbed; left-drag selects in any
+  direction (normalized, clamped to the screen), right-click/`Escape` cancels
+  (`exit 1`), release with width or height `< 8px` cancels (`exit 1`), valid
+  release prints `WxH+X+Y` (root coords) to stdout and exits `0`; bad args /
+  startup / X errors exit `2`; `SIGTERM`/`SIGINT` exit gracefully (`2`).
+  `scale = Xft.dpi / 168` clamped `[0.75, 2.0]` (default `1.0`). Rendering is
+  double-buffered server-side: the frozen BMP is uploaded once into a base
+  `Pixmap` (`cairo_xlib_surface`), every frame is composed into a back pixmap
+  and presented to the window with a single `XCopyArea` (no black flash or
+  partial-paint flicker); pointer motion is coalesced through a short frame
+  floor (~8 ms). Idle: frozen BMP 1:1 + full-screen scrim `bg-base@0.32` +
+  top-center hint pill “拖动选区 · Esc 取消” (Source Han Sans CN `14.5*scale`,
+  glass pill `bg-base@0.86` + `fg@0.16` 1px edge, full radius, sized from text
+  extents). Dragging: clean standard rounded-rectangle frame — scrim
+  `bg-base@0.38` outside a rounded aperture (`sd_fill_dim_aperture`, radius
+  `SD_RADIUS_SM*scale`, hole = selection expanded by 3px so the exact crop
+  rect is always fully bright), two soft celadon glow strokes (`accent@0.10`
+  16px + `accent-bright@0.14` 8px), and a rounded frame (`sd_draw_round_frame`:
+  radius `SD_RADIUS_SM`, 2px `accent-bright@0.96` main over 4px `bg-base@0.55`
+  keyline; `hairline` off) whose inner edge aligns with the crop boundary. No
+  arc corner brackets in the selector, and none in the OCR HUD either (the
+  `sd_draw_arc_brackets` helper stays available in the header only). Live size
+  pill (“W × H”, Inter `13*scale`, accent dot + glass pill) centered below the
+  selection (flips above when no room), clamped inside the screen.
+- **Preview card + OCR excerpt**: non-OCR shots compute the popup image's real
+  display size (`magick identify -format '%wx%h'`, aspect-fitted into
+  `455x292`, ≥1px) and publish `screenshot_thumb_w`/`screenshot_thumb_h` with
+  `screenshot_text=""` / `screenshot_delete_armed=false`; the auto-close timer
+  prefers `~/.config/eww/scripts/screenshot-popup-timer.sh 10` (pid filed in
+  `/tmp/eww-screenshot-timer.pid`) and falls back to the inline `sleep 6`.
+  On OCR success (text written to the clipboard), the same preview card is
+  opened with `screenshot_kind=png`, the fitted size, and `screenshot_text`
+  carrying a ≤3-line / ≤120-char excerpt of the recognized text (quotes and
+  backslashes stripped for eww-variable safety), then the 10 s timer starts.
+  Empty / failure / cancel paths keep their existing HUD/dunst behaviour
+  unchanged.
 - **Preload**: `RapidOCR()` in 3.10.1 is lazy — the worker calls
   `_load_det_model()` / `_load_cls_model()` / `_load_rec_model()` and asserts each
   session exists before writing `ocr.ready`, so slop-drag time hides the load.
@@ -117,9 +178,10 @@ rebuild it in place (`ocr-install.sh`) instead of copying; verify with
   Xrender + Cairo HUD compiled by `ensure_hud_bin` to
   `~/.config/i3/scripts/ocr-hud` when missing or source is newer
   (`gcc -O2 -Wall -Wextra`, `pkg-config --cflags --libs cairo-xlib x11 xext
-  xrender`, `-lm`). Compile happens once in OCR mode before slop (hidden under
-  the frozen overlay/drag); compile failure falls back silently to no HUD and
-  never aborts the screenshot. `ocr_hud_start` runs after slop, requires
+  xrender`, `-lm`). Compile happens once in OCR mode before the selector drag
+  (hidden under the frozen frame); compile failure falls back silently to no HUD
+  and never aborts the screenshot. `ocr_hud_start` runs after the selector
+  returns, requires
   `$work`, launches the binary detached via `setsid` with `9>&-` (never
   inherits the single-instance lock), `--x/--y/--w/--h` from `_ocr_parse_geo`
   (root pixels, negative allowed), `--crop-bmp $work/full.bmp`,
@@ -139,10 +201,12 @@ rebuild it in place (`ocr-install.sh`) instead of copying; verify with
   `[0.75, 2.0]`, default `1.0`. It paints the cropped full-desktop BMP 1:1 inside
   the selection (frozen selection; missing crop skipped/transparent) and leaves
   outside live desktop visible; no full-screen freeze during OCR.
-  **Rendering**: persistent 2px accent frame (0.90 alpha) + subtle outer halo
-  (≤6px spread), 1px inner hairline inset 3px (0.45 alpha), four 14×3px
-  L corner brackets (`accent-bright` 0.95; entrance 160 ms slide/flush; terminal
-  retract 2px). Active scan line only when motion on and `min(sw,sh) >= 40*scale`:
+  **Rendering**: persistent clean rounded-rectangle frame shared with the
+  selector — radius `SD_RADIUS_SM`, 2px `accent-bright@0.96` (terminal states
+  shift to success/error/fg-secondary) over 4px `bg-base@0.55` keyline, plus a
+  soft two-stroke glow (16px@0.10 + 8px@0.15 scaled by border alpha); frame
+  inner edge aligns with the crop boundary. No inset hairline and no corner
+  brackets. Active scan line only when motion on and `min(sw,sh) >= 40*scale`:
   wide (`sw >= sh*1.35`) or near-square selects top→bottom, tall selects
   left→right; 900 ms linear loop, 2px bright head + 120px fading tail, clipped
   to selection, alpha ×0.65 for huge selections (`sw>1200` or `sh>1200` or area
@@ -153,7 +217,7 @@ rebuild it in place (`ocr-install.sh`) instead of copying; verify with
   (`bg-base` 0.88) + 1.5px accent ring + 270° rotating arc spinner (2.2px,
   round caps, radius 6px, 360°/900 ms) + center dot. Terminal icons are vector
   only (no font): SUCCESS solid `success` badge + check draw-on 160 ms (scale
-  0.92→1), border/brackets shift success; EMPTY dark badge + muted ring/icon
+  0.92→1), border shifts success; EMPTY dark badge + muted ring/icon
   `fg-secondary` (document with slash); FAILED dark badge + `error` ring/triangle
   + exclamation; CANCELLED dark badge + muted X. Terminal transition ~120 ms
   spinner/scan fade + ~160 ms icon/border colour (motion off: no animation).
@@ -162,7 +226,7 @@ rebuild it in place (`ocr-install.sh`) instead of copying; verify with
   then global fade 160 ms (0 ms and instant exit after hold when motion off).
   Motion off also hides scan line/rotation/slide/scale/check draw-on and draws a
   static frame; two frames in the same state are pixel-identical. No frame 0
-  flash: crop+border+brackets flush+badge present in first frame.
+  flash: crop+border+glow+badge present in first frame.
   **Signals / lifecycle**: `ocr_hud_signal STATE` maps success→SIGUSR1,
   empty→SIGUSR2, failed→SIGHUP, cancelled→SIGQUIT; it is a no-op if the HUD was
   never started/already gone, first terminal state wins (`hud_terminal=1` blocks
