@@ -9,6 +9,10 @@
 #      VOICE_DICTATE_BIN) that logs every subcommand and can create/remove a
 #      live recording pid.  VD_HOLD_MS=200 keeps the timing-sensitive cases
 #      fast (whole script: a few seconds).
+#      Recording-state press is deferred (new contract): press only records
+#      down=1/action=stop_pending/mode=none without calling stop, so a
+#      Caps+Esc cancel can preempt while Caps is still held; release calls
+#      stop once (unless cancel rewrote the state to action=ignored first).
 #   B. Static assertions on the i3 template bindings (listen autostart +
 #      Scroll_Lock cancel, old combo bindings gone), the listen support in
 #      the hotkey script, and on the start/stop/__finish dispatch in
@@ -20,6 +24,9 @@
 #      real ASR/recording): a cancel landing mid-gesture (down=1) must keep
 #      hotkey.state as action=ignored so the in-flight press auto-repeats
 #      harmlessly; down=0 deletes it; an idle cancel touches nothing.
+#      D-d additionally drives the real `cancel` against a genuine
+#      stop_pending gesture created via the fake stub, then a real release
+#      must not add a stop.
 #      Section B additionally covers the static i3/dispatch assertions —
 #      this script never starts real ASR/recording (no model, no microphone).
 #   E. listen bridge against a fake `keyd` on PATH (KEYD_BIN override):
@@ -161,6 +168,19 @@ expect_no_down1() {
   if state_has_down1; then bad "$1: hotkey.state still has down=1"; else ok "$1: no down=1 residue"; fi
 }
 
+state_field_is() { # state_field_is <key> <value>
+  [ -f "$STATE/hotkey.state" ] && grep -Eq "(^|[^A-Za-z_])$1([^0-9]{0,3})$2([^0-9]|$)" "$STATE/hotkey.state"
+}
+
+# expect_state_field <label> <key> <value>
+expect_state_field() {
+  if state_field_is "$2" "$3"; then
+    ok "$1: $2=$3"
+  else
+    bad "$1: expected $2=$3 (hotkey.state: $(tr '\n' ' ' < "$STATE/hotkey.state" 2>/dev/null || echo missing))"
+  fi
+}
+
 run_hotkey() { # run_hotkey press|release ; rc in $HK_RC (124 = blocked by timeout)
   local tpopt=""
   command -v timeout >/dev/null 2>&1 && tpopt="timeout 5"
@@ -243,7 +263,9 @@ if [ ! -f "$HOTKEY" ]; then
 else
 
   # A1: tap (< HOLD_MS) while idle -> start once, release keeps recording;
-  #     then press while recording -> stop once, its release does not re-stop.
+  #     then press while recording -> deferred stop_pending (no stop yet),
+  #     its release stops exactly once (new contract: press must not stop
+  #     immediately, leaving a Caps+Esc cancel preemption window).
   reset_case
   press;   expect_rc_ok "A1 tap press"; expect_calls "A1 tap press starts once" 1 0
   sleep 0.05
@@ -254,9 +276,19 @@ else
     bad "A1 recording still alive after tap"
   fi
   expect_no_down1 "A1 after tap release"
-  press;   expect_rc_ok "A1 press-while-recording"; expect_calls "A1 press while recording stops once" 1 1
-  release; expect_rc_ok "A1 release after stop-sent"; expect_calls "A1 release after stop-sent is a no-op" 1 1
+  press;   expect_rc_ok "A1 press-while-recording"
+  expect_calls "A1 press while recording defers stop (no stop yet)" 1 0
+  expect_state_field "A1 press while recording" down 1
+  expect_state_field "A1 press while recording" action stop_pending
+  expect_state_field "A1 press while recording" mode none
+  if [ -f "$STATE/recording.pid" ] && kill -0 "$(cat "$STATE/recording.pid")" 2>/dev/null; then
+    ok "A1 recording still alive after deferred press"
+  else
+    bad "A1 recording still alive after deferred press"
+  fi
+  release; expect_rc_ok "A1 release after stop_pending"; expect_calls "A1 release after stop_pending stops exactly once" 1 1
   expect_no_down1 "A1 final"
+  release; expect_rc_ok "A1 repeated release after stop"; expect_calls "A1 repeated release after stop is a no-op" 1 1
 
   # A2: hold (>= HOLD_MS) while idle -> press starts, release stops exactly once.
   reset_case
@@ -325,6 +357,26 @@ else
   release; expect_calls "A6 repeated orphan release still no side effects" 0 0
   if [ ! -e "$STATE/recording.pid" ]; then ok "A6 orphan release created no recording"; else bad "A6 orphan release created no recording"; fi
 
+  # A7: toggle recording, then press -> auto-repeat press -> release.
+  #     The repeats must keep action=stop_pending (only last_event_ms
+  #     refreshes), never call stop early; release stops exactly once.
+  reset_case
+  press;   expect_calls "A7 setup toggle tap press starts" 1 0
+  sleep 0.05
+  release; expect_calls "A7 setup toggle tap release keeps recording" 1 0
+  press;   expect_rc_ok "A7 press while toggle-recording"
+  expect_calls "A7 press while toggle-recording defers stop" 1 0
+  expect_state_field "A7 press while toggle-recording" action stop_pending
+  expect_state_field "A7 press while toggle-recording" down 1
+  press; press
+  expect_rc_ok "A7 auto-repeat presses"
+  expect_calls "A7 auto-repeat presses keep stop deferred" 1 0
+  expect_state_field "A7 auto-repeat presses" action stop_pending
+  expect_state_field "A7 auto-repeat presses" mode none
+  expect_state_field "A7 auto-repeat presses" down 1
+  release; expect_rc_ok "A7 release after auto-repeats"; expect_calls "A7 release after auto-repeats stops exactly once" 1 1
+  expect_no_down1 "A7 final"
+
   # --- D. real voice-dictate cancel regression (no ASR/recording) ------------
   # Minimal fake recording: hotkey.state seeded by hand + live dummy sleep pid
   # in recording.pid + minimal preview.json.  A cancel landing mid-gesture
@@ -361,9 +413,6 @@ EOF
   }
   expect_cancel_rc_ok() { # expect_cancel_rc_ok <label>
     if [ "${CANCEL_RC:-1}" -eq 0 ]; then ok "$1 (rc=0)"; else bad "$1 expected rc=0 got rc=${CANCEL_RC:-?}"; fi
-  }
-  state_field_is() { # state_field_is <key> <value>
-    [ -f "$STATE/hotkey.state" ] && grep -Eq "(^|[^A-Za-z_])$1([^0-9]{0,3})$2([^0-9]|$)" "$STATE/hotkey.state"
   }
 
   # D-a: cancel while the gesture is held (down=1, start_pending) -> the state
@@ -408,6 +457,45 @@ EOF
   run_real_cancel; expect_cancel_rc_ok "D-c idle cancel (existing state file)"
   after_state="$(cat "$STATE/hotkey.state" 2>/dev/null || echo MISSING)"
   if [ "$before_state" = "$after_state" ]; then ok "D-c idle cancel leaves hotkey.state untouched"; else bad "D-c idle cancel leaves hotkey.state untouched (got: $after_state)"; fi
+
+  # D-d: integration of the deferred stop with a real cancel.  Drive the
+  # real hotkey press while toggle-recording (stop_pending, down=1) using
+  # the fake stub's live sleeper as recording.pid+session.pid, then run the
+  # real `voice-dictate cancel`: it must rewrite the state to
+  # down=1/action=ignored/mode=none, and the following real release must
+  # not add a stop.  Skipped (not failed) if python3 is unavailable, since
+  # the real cancel's preview rewrite shells out to it.
+  if command -v python3 >/dev/null 2>&1; then
+    reset_case; seed_preview
+    press;   expect_calls "D-d setup toggle tap press starts" 1 0
+    sleep 0.05
+    release; expect_calls "D-d setup toggle tap release keeps recording" 1 0
+    if [ -f "$STATE/recording.pid" ] && kill -0 "$(cat "$STATE/recording.pid")" 2>/dev/null; then
+      ok "D-d setup recording alive before deferred press"
+      cp "$STATE/recording.pid" "$STATE/session.pid"
+      press;   expect_rc_ok "D-d press while toggle-recording"
+      expect_calls "D-d press while toggle-recording defers stop (no stop yet)" 1 0
+      expect_state_field "D-d press while toggle-recording" action stop_pending
+      expect_state_field "D-d press while toggle-recording" down 1
+      stop_before="$(calls stop)"
+      run_real_cancel; expect_cancel_rc_ok "D-d real cancel during stop_pending"
+      expect_state_field "D-d after real cancel" down 1
+      expect_state_field "D-d after real cancel" action ignored
+      expect_state_field "D-d after real cancel" mode none
+      release; expect_rc_ok "D-d release after cancel"
+      if [ "$(calls stop)" = "$stop_before" ]; then
+        ok "D-d release after cancel adds no stop (stop=$stop_before)"
+      else
+        bad "D-d release after cancel adds no stop (stop_before=$stop_before got stop=$(calls stop))"
+      fi
+      expect_calls "D-d final fake calls (start only)" 1 0
+      expect_no_down1 "D-d final"
+    else
+      bad "D-d setup recording alive before deferred press"
+    fi
+  else
+    skip "D-d python3 not available (real cancel needs it)"
+  fi
 
   # --- E. listen bridge (fake keyd, KEYD_BIN override; no real keyd) --------
   # Fake keyd emits the v2.6 `keyd listen` shape (layout line, then +voice/-voice

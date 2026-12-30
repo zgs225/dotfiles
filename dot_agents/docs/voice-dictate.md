@@ -31,7 +31,8 @@ Caps（keyd overload(voice, noop)：按住激活 voice 层，点按不输出键�
   手势语义见下节）。
 - 取消：Caps 按住时按 Esc，keyd voice 层把 `esc` 映射为 Scroll_Lock
   （吞掉原 Esc），i3 的 `Scroll_Lock` 绑定 → `voice-dictate cancel`
-  （丢弃本次录音，不转写、不动剪贴板）。
+  （丢弃本次录音，不转写、不动剪贴板）。录音中按下 Caps 只记 `stop_pending`、
+  松开才 `stop`，故按住期间 Esc 仍能先行抢占取消（见「快切键」）。
 - 三层边界：`transcribe.cpp/transcribe-cli` 只做 ASR；sherpa-onnx 预处理域
   （Silero VAD v5 ONNX + CAM++ + DPDFNet）只在预处理 worker 子进程内加载；
   bash/helper 只做编排、状态与 UI，helper 永不直接加载 sherpa。
@@ -51,14 +52,15 @@ keyd 系统配置把 `capslock = overload(voice, noop)`：按住 Caps 激活 `vo
 层、松开失活，点按不输出任何键（CapsLock 功能有意丢弃）。常驻的
 `voice-dictate-hotkey listen` 桥接监听 `keyd listen` 的层进出沿
 （`+voice`/`-voice`），转换为自身 `press`/`release` 事件，由同一脚本的
-既有手势状态机在按下时立即开始/停止、松开时按按下时长区分手势
+既有手势状态机在空闲按下时立即开始、录音中按下只记 `stop_pending` 并在
+松开时停止，松开时按按下时长区分手势
 （点按保持 / 按住收尾），再调用 `voice-dictate` 的方向性命令：
 
 | 手势 | 语义 | 调用 |
 |---|---|---|
-| 点按（press→release < `VD_HOLD_MS`，默认 300ms） | 切换模式：空闲按下即开始录音并保持，录音中再点按按下即停止并转写（等待松开确认时长） | 空闲 `start`；录音中 `stop` |
+| 点按（press→release < `VD_HOLD_MS`，默认 300ms） | 切换模式：空闲按下即开始录音并保持，录音中再点按按下只记 `stop_pending`、松开才停止并转写（等待松开确认时长；期间按 Esc 可被 cancel 抢占） | 空闲 `start`；录音中松开时 `stop` |
 | 按住（按住 >= `VD_HOLD_MS` 后松开） | 按住说话：按下立即 `start` 开始录音（不等到阈值），松开时按时长判定，>= 阈值则停止并转写 | 按下立即 `start`；松开且 >= `VD_HOLD_MS` 时 `stop` |
-| Caps+Esc（voice 层内 Esc→Scroll_Lock） | 取消：丢弃本次录音（不转写、不动剪贴板） | `voice-dictate cancel`（i3 `Scroll_Lock` 绑定触发） |
+| Caps+Esc（voice 层内 Esc→Scroll_Lock） | 取消：丢弃本次录音（不转写、不动剪贴板）；录音中已按下 Caps（`stop_pending`，`stop` 尚未发出）时按 Esc 仍可抢占，取消后状态改写为 `ignored`，松开不误 `stop` | `voice-dictate cancel`（i3 `Scroll_Lock` 绑定触发） |
 
 实现要点：
 
@@ -73,8 +75,10 @@ keyd 系统配置把 `capslock = overload(voice, noop)`：按住 Caps 激活 `vo
   无需真实 keyd 服务）。
 - hotkey 脚本只做手势状态机，不录音/不转写：状态写 `$STATE_DIR/hotkey.state`，
   并发保护用 `$STATE_DIR/hotkey.lock`；长按自动重复（auto-repeat）只更新状态、
-  不重复触发 `start`/`stop`。按下即调用（空闲 `start` / 录音中 `stop`），阈值
-  `VD_HOLD_MS`（默认 300ms）只在松开时判定：< 阈值保持点按切换、>= 阈值按住说话收尾。
+  不重复触发 `start`/`stop`。空闲按下即调用 `start`；录音中按下只记
+  `stop_pending`、松开才调用 `stop`（延迟 stop，为 Caps+Esc cancel 留窗口：
+  期间 cancel 成功会把状态改写为 `down=1`/`action=ignored`，松开 release
+  不误 `stop`、不转写不粘贴），阈值 `VD_HOLD_MS`（默认 300ms）只在松开时判定：< 阈值保持点按切换、>= 阈值按住说话收尾。
 - `voice-dictate` 方向性命令：`start` 只开始、`stop` 只停止；`stop` 异步
   detach 内部子命令 `__finish` 执行终稿（转写/粘贴）并快速返回，抬手不等待转写完。
   `$STATE_DIR/lock` 的 flock 从 `start`/`__finish` 一直持有到终稿完成，

@@ -4,10 +4,12 @@
 # keyd 将 Caps 配置为 overload(voice, noop)：按住 Caps 激活 voice 层、
 # 松开失活，点按不输出任何键（CapsLock 功能有意丢弃）。常驻 `listen`
 # 子命令桥接 `keyd listen` 的层进出沿到本脚本的 press/release（见下）。
-# 本脚本只做手势状态机，不录音/不转写：按下即开始（空闲）或停止（录音中），松开时
+# 本脚本只做手势状态机，不录音/不转写：空闲按下即开始（start），录音中按下只记
+# stop_pending、松开时才 stop，为 Caps+Esc cancel 留下抢占窗口（期间 cancel 成功
+# 会把状态改写为 down=1/action=ignored，release 不会误 stop）；按住说话则松开时
 # 按按住时长决定 push-to-talk 收尾还是保持点按切换。
 #
-#   点按（< VD_HOLD_MS）：空闲按下 start 并保持录音；录音中按下 stop。
+#   点按（< VD_HOLD_MS）：空闲按下 start 并保持录音；录音中按下只记 stop_pending，松开 stop。
 #   按住（>= VD_HOLD_MS）：按下 start，松开 stop（按住说话，松开转写）。
 #   自动重复：长按时 X/i3 每 ~40ms 重发 press，只刷新 last_event_ms，
 #             不重复 start/stop、不重启计时（快路径，尽量不 fork）。
@@ -20,7 +22,7 @@
 # 防长命子进程继承单实例锁。只做事件桥接，不重新实现手势逻辑。
 #
 # 状态：$STATE_DIR/hotkey.state（key=value 行：down/press_ms/last_event_ms/
-#   action=none|start_pending|stop_sent|ignored|failed/
+#   action=none|start_pending|stop_pending|stop_sent|ignored|failed/
 #   mode=none|pending|toggle|hold），tmp+mv 原子写；并发串行用
 #   $STATE_DIR/hotkey.lock 的 flock 8（fd 7）。处理互斥探测复用 voice-dictate
 #   的 $STATE_DIR/lock（fd 8 短临探测，调 voice-dictate 前一定关闭释放）。
@@ -101,7 +103,7 @@ read_state() {
       down) case "$v" in 0|1) st_down="$v" ;; esac ;;
       press_ms) case "$v" in ''|*[!0-9]*) ;; *) st_press_ms="$v" ;; esac ;;
       last_event_ms) case "$v" in ''|*[!0-9]*) ;; *) st_last_ms="$v" ;; esac ;;
-      action) case "$v" in none|start_pending|stop_sent|ignored|failed) st_action="$v" ;; esac ;;
+      action) case "$v" in none|start_pending|stop_pending|stop_sent|ignored|failed) st_action="$v" ;; esac ;;
       mode) case "$v" in none|pending|toggle|hold) st_mode="$v" ;; esac ;;
     esac
   done <"$STATE_FILE"
@@ -249,10 +251,11 @@ if [ "$1" = press ]; then
     exit 0
   fi
   if recording_alive; then
-    # 录音中按下 = 切换停止：先落 stop_sent（防松开重复 stop），再异步停。
-    write_state 1 "$NOW_MS" "$NOW_MS" stop_sent none
-    dbg_log "press while recording -> stop"
-    call_vd stop || dbg_log "voice-dictate stop failed rc=$?"
+    # 录音中按下只记 stop_pending、松开才 stop（延迟 stop）：为 Caps+Esc cancel
+    # 留窗口，避免按下即 stop 持锁后 cancel 等锁超时失效。自动重复走上方快路径，
+    # 只刷新 last_event_ms 并保留 stop_pending。
+    write_state 1 "$NOW_MS" "$NOW_MS" stop_pending none
+    dbg_log "press while recording -> deferred stop_pending (stop on release)"
     exit 0
   fi
   # 空闲按下 = 开始（点按保持 / 按住松开停都由 release 按时长后判）。
@@ -279,6 +282,12 @@ fi
 old_action="$st_action"
 old_press_ms="$st_press_ms"
 need_stop=0; new_mode="none"
+# stop_pending：录音中按下延迟到松开才 stop；若期间已被 Caps+Esc cancel 抢占，
+# 状态会被改写为 down=1/action=ignored（见下方 old_action=ignored 不调 stop），
+# 故不会误 stop。stop_sent 为旧版本残留状态，release 同样不调 stop 防双 stop。
+if [ "$old_action" = stop_pending ] && recording_alive; then
+  need_stop=1; new_mode="none"
+fi
 if [ "$old_action" = start_pending ] && recording_alive; then
   if (( NOW_MS - old_press_ms >= HOLD_MS )); then
     need_stop=1; new_mode="hold"
