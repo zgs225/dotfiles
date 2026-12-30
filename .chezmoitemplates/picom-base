@@ -89,6 +89,8 @@ rules = (
     { match = "name = 'Notification'"; shadow = false; },
     # slop region selector: no shadow / blur / corners
     { match = "class_g = 'slop'"; shadow = false; blur-background = false; corner-radius = 0; },
+    # selection-overlay (self-drawn region selector): no shadow / blur / corners
+    { match = "class_g = 'selection-overlay'"; shadow = false; blur-background = false; corner-radius = 0; },
     # lightdm greeter: no shadow
     { match = "class_g *= 'lightdm'"; shadow = false; },
     # override-redirect windows: no shadow / blur, square corners — EXCEPT fcitx5

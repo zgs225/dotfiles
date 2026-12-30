@@ -17,6 +17,8 @@
 #include <cairo/cairo.h>
 #include <cairo/cairo-xlib.h>
 
+#include "selection-draw.h"
+
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -594,7 +596,7 @@ static void draw_scanline(cairo_t *cr, const Canvas *cv, double elapsed,
     if (iw <= 0.0 || ih <= 0.0) return;
 
     cairo_save(cr);
-    cairo_rectangle(cr, sx, sy, sw, sh);
+    sd_round_rect_path(cr, sx, sy, sw, sh, SD_RADIUS_SM * scale);
     cairo_clip(cr);
     double tail = 120.0 * scale;
     Color acc = cv->accent;
@@ -643,104 +645,44 @@ static void draw_scanline(cairo_t *cr, const Canvas *cv, double elapsed,
     cairo_restore(cr);
 }
 
-static void draw_border_and_hairline(cairo_t *cr, const Canvas *cv,
-                                     double sx, double sy, double sw, double sh,
-                                     Color border_col, double border_a,
-                                     Color hair_col, double hair_a,
-                                     bool small)
+/* Clean rounded-rectangle frame shared with the self-drawn selector:
+ * 2px accent over a 4px dark keyline, radius SD_RADIUS_SM, plus a soft
+ * two-stroke glow. No inset hairline and no corner brackets (those stacked
+ * into multiple parallel lines along the right edge). The frame's inner
+ * edge aligns with the exact selection crop boundary. */
+static void draw_frame_border(cairo_t *cr, const Canvas *cv,
+                              double sx, double sy, double sw, double sh,
+                              Color border_col, double border_a,
+                              bool small)
 {
     double scale = cv->scale;
-    double bw = 2.0 * scale;
-    double kw = 4.0 * scale;
-    cairo_save(cr);
-    cairo_rectangle(cr, sx, sy, sw, sh);
-    cairo_clip(cr);
-    /* 4px dark keyline under the 2px accent border (kept in all states) */
-    cairo_new_path(cr);
-    cairo_rectangle(cr, sx, sy, kw, sh);
-    cairo_rectangle(cr, sx + sw - kw, sy, kw, sh);
-    cairo_rectangle(cr, sx, sy, sw, kw);
-    cairo_rectangle(cr, sx, sy + sh - kw, sw, kw);
-    set_rgba(cr, cv->bg_base, 0.55);
-    cairo_fill(cr);
-    cairo_new_path(cr);
-    cairo_rectangle(cr, sx, sy, bw, sh);
-    cairo_rectangle(cr, sx + sw - bw, sy, bw, sh);
-    cairo_rectangle(cr, sx, sy, sw, bw);
-    cairo_rectangle(cr, sx, sy + sh - bw, sw, bw);
-    set_rgba(cr, border_col, border_a);
-    cairo_fill(cr);
-    cairo_restore(cr);
+    double pad_out = 0.5 * (SD_STROKE_RIM + 2.0 * SD_STROKE_RIM) * scale;
+    double frame_x = sx - pad_out;
+    double frame_y = sy - pad_out;
+    double frame_w = sw + 2.0 * pad_out;
+    double frame_h = sh + 2.0 * pad_out;
+    double radius = SD_RADIUS_SM;
 
-    double inset = 3.0 * scale;
-    if (!small && sw > 2.0 * inset + 0.5 && sh > 2.0 * inset + 0.5) {
+    if (!small) {
         cairo_save(cr);
-        cairo_rectangle(cr, sx, sy, sw, sh);
-        cairo_clip(cr);
-        cairo_new_path(cr);
-        cairo_rectangle(cr, sx + inset, sy + inset,
-                        sw - 2.0 * inset, sh - 2.0 * inset);
-        cairo_set_line_width(cr, 1.0 * scale);
-        set_rgba(cr, hair_col, hair_a);
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+        cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+        sd_round_rect_path(cr, frame_x, frame_y, frame_w, frame_h,
+                           radius * scale);
+        set_rgba(cr, border_col, border_a * 0.10);
+        cairo_set_line_width(cr, 16.0 * scale);
+        cairo_stroke_preserve(cr);
+        set_rgba(cr, border_col, border_a * 0.15);
+        cairo_set_line_width(cr, 8.0 * scale);
         cairo_stroke(cr);
         cairo_restore(cr);
     }
-}
 
-static void draw_brackets(cairo_t *cr, const Canvas *cv,
-                          double sx, double sy, double sw, double sh,
-                          Color col, double alpha,
-                          double ent_p, double retract_p)
-{
-    double scale = cv->scale;
-    double L = 16.0 * scale;
-    double T = 3.0 * scale;
-    /* Baseline sits 2px outside the selection edge, slides in from +8px
-     * further out on entrance and retracts 2px inward on terminal. */
-    double gap = 2.0 * scale + 8.0 * scale * (1.0 - ent_p) -
-                 2.0 * scale * retract_p;
-    if (gap < 0.0) gap = 0.0;
-    double maxx = (double)cv->win_w;
-    double maxy = (double)cv->win_h;
-
-    cairo_new_path(cr);
-    for (int i = 0; i < 4; i++) {
-        bool left = (i == 0 || i == 2);
-        bool top = (i < 2);
-        double outer_x = left ? (sx - gap - T) : (sx + sw + gap + T);
-        double outer_y = top ? (sy - gap - T) : (sy + sh + gap + T);
-        /* Clamp the L corner so the whole 16px bracket stays in-window. */
-        if (left) {
-            double hi = maxx - L;
-            if (hi < 0.0) hi = 0.0;
-            if (outer_x < 0.0) outer_x = 0.0;
-            if (outer_x > hi) outer_x = hi;
-        } else {
-            double lo = L;
-            if (lo > maxx) lo = maxx;
-            if (outer_x < lo) outer_x = lo;
-            if (outer_x > maxx) outer_x = maxx;
-        }
-        if (top) {
-            double hi = maxy - L;
-            if (hi < 0.0) hi = 0.0;
-            if (outer_y < 0.0) outer_y = 0.0;
-            if (outer_y > hi) outer_y = hi;
-        } else {
-            double lo = L;
-            if (lo > maxy) lo = maxy;
-            if (outer_y < lo) outer_y = lo;
-            if (outer_y > maxy) outer_y = maxy;
-        }
-        double hx = left ? outer_x : outer_x - L;
-        double hy = top ? outer_y : outer_y - T;
-        double vx = left ? outer_x : outer_x - T;
-        double vy = top ? outer_y : outer_y - L;
-        cairo_rectangle(cr, hx, hy, L, T);
-        cairo_rectangle(cr, vx, vy, T, L);
-    }
-    set_rgba(cr, col, alpha);
-    cairo_fill(cr);
+    sd_draw_round_frame(cr, frame_x, frame_y, frame_w, frame_h, scale,
+                        radius, SD_STROKE_RIM, SD_STROKE_RIM,
+                        border_col.r, border_col.g, border_col.b, border_a,
+                        cv->bg_base.r, cv->bg_base.g, cv->bg_base.b, 0.55,
+                        0.0, 0.0, 0.0, 0.0, 1, 0);
 }
 
 static void draw_check_icon(cairo_t *cr, double p, Color col)
@@ -997,38 +939,24 @@ static void render_frame(cairo_t *cr, const Canvas *cv, State state,
     }
     bool small = fmin(sw, sh) < 40.0 * scale;
 
-    Color border_col, bracket_col, hair_col;
-    double border_a, bracket_a, hair_a;
+    Color border_col;
+    double border_a;
     if (state == ST_ACTIVE) {
-        border_col = cv->accent;
-        border_a = 0.90;
-        bracket_col = cv->accent_bright;
-        bracket_a = 0.95;
-        hair_col = cv->accent;
-        hair_a = 0.45;
+        border_col = cv->accent_bright;
+        border_a = 0.96;
     } else {
-        Color tb, tk, th;
-        double ba, ka, ha;
+        Color tb;
+        double ba;
         if (state == ST_SUCCESS) {
             tb = cv->success; ba = 0.90;
-            tk = cv->success; ka = 0.95;
-            th = cv->success; ha = 0.45;
         } else if (state == ST_FAILED) {
             tb = cv->error; ba = 0.90;
-            tk = cv->error; ka = 0.95;
-            th = cv->error; ha = 0.45;
         } else {
             tb = cv->fg_secondary; ba = 0.50;
-            tk = cv->fg_secondary; ka = 0.50;
-            th = cv->fg_secondary; ha = 0.32;
         }
         double p = ease_out(a.ecol);
-        border_col = color_lerp(cv->accent, tb, p);
-        border_a = lerp_d(0.90, ba, p);
-        bracket_col = color_lerp(cv->accent_bright, tk, p);
-        bracket_a = lerp_d(0.95, ka, p);
-        hair_col = color_lerp(cv->accent, th, p);
-        hair_a = lerp_d(0.45, ha, p);
+        border_col = color_lerp(cv->accent_bright, tb, p);
+        border_a = lerp_d(0.96, ba, p);
     }
 
     cairo_save(cr);
@@ -1038,20 +966,6 @@ static void render_frame(cairo_t *cr, const Canvas *cv, State state,
     cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.0);
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-
-    /* Subtle outer halo (skipped for tiny selections) */
-    if (!small) {
-        cairo_new_path(cr);
-        cairo_rectangle(cr, sx, sy, sw, sh);
-        cairo_set_line_width(cr, 6.0 * scale);
-        set_rgba(cr, border_col, border_a * 0.08);
-        cairo_stroke(cr);
-        cairo_new_path(cr);
-        cairo_rectangle(cr, sx, sy, sw, sh);
-        cairo_set_line_width(cr, 3.0 * scale);
-        set_rgba(cr, border_col, border_a * 0.14);
-        cairo_stroke(cr);
-    }
 
     /* Frozen crop inside selection, 1:1 */
     if (cv->crop) {
@@ -1074,10 +988,8 @@ static void render_frame(cairo_t *cr, const Canvas *cv, State state,
         draw_scanline(cr, cv, scan_elapsed, scan_a, sx, sy, sw, sh);
     }
 
-    draw_border_and_hairline(cr, cv, sx, sy, sw, sh,
-                             border_col, border_a, hair_col, hair_a, small);
-    draw_brackets(cr, cv, sx, sy, sw, sh,
-                  bracket_col, bracket_a, a.ent_p, a.retract_p);
+    draw_frame_border(cr, cv, sx, sy, sw, sh,
+                      border_col, border_a, small);
     draw_badge(cr, cv, &a);
 
     if (global_alpha < 0.999999) {

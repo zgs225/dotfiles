@@ -631,6 +631,30 @@ ensure_hud_bin() {
     return 0
 }
 
+# Compile $script_dir/selection-overlay.c -> $script_dir/selection-overlay
+# when missing or stale. Same style as ensure_hud_bin; nonzero on failure
+# (callers fall back to freeze-overlay + slop).
+ensure_selector_bin() {
+    local bin="$script_dir/selection-overlay" src="$script_dir/selection-overlay.c"
+    if [[ -x "$bin" && ( ! -f "$src" || ! "$src" -nt "$bin" ) ]]; then
+        return 0
+    fi
+    [[ -f "$src" ]] || return 1
+    local cflags libs tmpbin="$bin.tmp.$$"
+    cflags="$(pkg-config --cflags cairo-xlib x11 xext xinerama 2>/dev/null || true)"
+    libs="$(pkg-config --libs cairo-xlib x11 xext xinerama 2>/dev/null || true)"
+    # shellcheck disable=SC2086
+    if ! gcc -O2 -Wall -Wextra -o "$tmpbin" "$src" $cflags $libs -lm 2>/dev/null; then
+        rm -f "$tmpbin" 2>/dev/null || true
+        return 1
+    fi
+    if ! mv -f "$tmpbin" "$bin" 2>/dev/null; then
+        rm -f "$tmpbin" 2>/dev/null || true
+        return 1
+    fi
+    return 0
+}
+
 # Start the HUD for the selection, wait for its ready handshake (~500 ms).
 # It maps above the freeze overlay; caller hides overlays only after this.
 ocr_hud_start() {  # $1=RW $2=RH $3=RX $4=RY
@@ -753,17 +777,42 @@ overlays_hide() {
 # Returns 1 when the user cancels.
 freeze_select() {
     work=$(mktemp -d -t screenshot-freeze.XXXXXX)
-    mkfifo "$work/ready"
     maim -u -f bmp "$work/full.bmp"
-    ensure_overlay_bin
-    "$script_dir/freeze-overlay" "$work/ready" "$work/full.bmp" 9>&- &
-    overlay_pids+=("$!")
-    if ! read -r -t 5 _ <> "$work/ready"; then
-        return 1
+    # Preferred: self-drawn selection-overlay over the frozen frame.
+    # Fallback (compile fails / selector exits 2): freeze-overlay + slop
+    # (original flow, kept intact below).
+    local _selector_ok=0
+    if ensure_selector_bin; then
+        local _sel_accent _sel_accent_bright _sel_bg_base _sel_fg
+        _sel_accent="$(_ocr_scss_color accent '#9ec8c0')"
+        _sel_accent_bright="$(_ocr_scss_color accent-bright '#b8dcd4')"
+        _sel_bg_base="$(_ocr_scss_color bg-base '#131619')"
+        _sel_fg="$(_ocr_scss_color fg-primary '#eae8e1')"
+        local _geo="" _src=0
+        _geo=$("$script_dir/selection-overlay" "$work/full.bmp" \
+            --accent "$_sel_accent" --accent-bright "$_sel_accent_bright" \
+            --bg-base "$_sel_bg_base" --fg "$_sel_fg" 9>&-) || _src=$?
+        if (( _src == 0 )) && [[ -n "$_geo" ]]; then
+            _selector_ok=1
+        elif (( _src == 1 )); then
+            # User cancelled in the self-drawn selector: stay silent,
+            # never fall through to slop (would double-prompt).
+            return 1
+        fi
+        # rc 2 (startup/X error) or empty geometry: fall back to slop.
+    fi
+    if (( _selector_ok == 0 )); then
+        mkfifo "$work/ready"
+        ensure_overlay_bin
+        "$script_dir/freeze-overlay" "$work/ready" "$work/full.bmp" 9>&- &
+        overlay_pids+=("$!")
+        if ! read -r -t 5 _ <> "$work/ready"; then
+            return 1
+        fi
     fi
     if [[ "$mode" == "ocr" ]]; then
-        # Pre-compile once before slop: compile cost hides under the frozen
-        # overlay/drag, and a failure silently falls back to no HUD.
+        # Pre-compile once before selection: compile cost hides under the
+        # frozen overlay/drag, and a failure silently falls back to no HUD.
         ensure_hud_bin || true
         local _pick _m _py
         if _pick="$(ocr_pick_attempt)"; then
@@ -773,16 +822,20 @@ freeze_select() {
         fi
     fi
     local geo="" rc=0
-    local _theme_args=""
-    _theme_args="$(_slop_theme_args)"
-    local -a _slop_args=(-t 0 -f "%wx%h+%x+%y")
-    if [[ -n "$_theme_args" ]]; then
-        local -a _ta=()
-        read -r -a _ta <<< "$_theme_args"
-        _slop_args=("${_ta[@]}" -t 0 -f "%wx%h+%x+%y")
+    if (( _selector_ok )); then
+        geo="$_geo"
+    else
+        local _theme_args=""
+        _theme_args="$(_slop_theme_args)"
+        local -a _slop_args=(-t 0 -f "%wx%h+%x+%y")
+        if [[ -n "$_theme_args" ]]; then
+            local -a _ta=()
+            read -r -a _ta <<< "$_theme_args"
+            _slop_args=("${_ta[@]}" -t 0 -f "%wx%h+%x+%y")
+        fi
+        geo=$(slop "${_slop_args[@]}") || rc=$?
     fi
-    geo=$(slop "${_slop_args[@]}") || rc=$?
-    if (( rc != 0 )) || [[ -z "$geo" ]]; then
+    if [[ -z "$geo" ]] || { (( _selector_ok == 0 )) && (( rc != 0 )); }; then
         overlays_hide
         return 1
     fi
@@ -801,7 +854,8 @@ freeze_select() {
     fi
     # Only hide the full-screen overlay after the HUD is mapped/ready (or
     # failed): the HUD window must stay above the overlay; outside the
-    # selection the live desktop returns immediately.
+    # selection the live desktop returns immediately. (No-op-safe when the
+    # self-drawn selector was used: there is no overlay left to hide.)
     overlays_hide
     magick "$work/full.bmp" -crop "$geo" +repage "$tmp"
     if [[ "$mode" == "ocr" && -n "${ocr_pid:-}" ]]; then
@@ -837,20 +891,51 @@ if [[ "$mode" != "ocr" ]]; then
     write_image_clipboard || true
     thumb="/tmp/screenshot-thumb.png"
     magick "$tmp" -resize 400x300 "$thumb" 2>/dev/null || cp "$tmp" "$thumb"
+    # Real display size for the popup image: original aspect, fitted into
+    # 455x292 (popup agent's box), at least 1px per side.
+    _thumb_w=455; _thumb_h=292
+    _orig="$(magick identify -format '%wx%h' "$tmp" 2>/dev/null || true)"
+    if [[ "$_orig" =~ ^([0-9]+)x([0-9]+)$ ]]; then
+        _ow="${BASH_REMATCH[1]}"; _oh="${BASH_REMATCH[2]}"
+        _ow=$((10#$_ow)); _oh=$((10#$_oh))
+        if (( _ow > 0 && _oh > 0 )); then
+            _thumb_w=$_ow; _thumb_h=$_oh
+            # Integer fit without float: shrink the larger ratio first.
+            if (( _thumb_w > 455 )); then
+                _thumb_h=$(( _thumb_h * 455 / _thumb_w ))
+                _thumb_w=455
+            fi
+            if (( _thumb_h > 292 )); then
+                _thumb_w=$(( _thumb_w * 292 / _thumb_h ))
+                _thumb_h=292
+            fi
+            (( _thumb_w < 1 )) && _thumb_w=1
+            (( _thumb_h < 1 )) && _thumb_h=1
+        fi
+    fi
     eww_ensure
-    ewwc update screenshot_path="$dir/$timestamp.png" screenshot_thumb="$thumb" screenshot_kind=png || true
+    ewwc update screenshot_path="$dir/$timestamp.png" screenshot_thumb="$thumb" screenshot_kind=png \
+        screenshot_thumb_w="$_thumb_w" screenshot_thumb_h="$_thumb_h" \
+        screenshot_text="" screenshot_delete_armed=false || true
     ewwc open screenshot-popup || true
     timer_pid_file="/tmp/eww-screenshot-timer.pid"
     if [ -f "$timer_pid_file" ]; then
         kill "$(cat "$timer_pid_file")" 2>/dev/null || true
     fi
-    (
-        sleep 6
-        eww_ensure
-        ewwc close screenshot-popup 2>/dev/null || true
-        rm -f "$timer_pid_file"
-    ) &
-    echo $! > "$timer_pid_file"
+    # Prefer the popup agent's dedicated timer (10s); fall back to inline 6s.
+    _timer_script="$HOME/.config/eww/scripts/screenshot-popup-timer.sh"
+    if [[ -x "$_timer_script" ]]; then
+        "$_timer_script" 10 9>&- &
+        echo $! > "$timer_pid_file"
+    else
+        (
+            sleep 6
+            eww_ensure
+            ewwc close screenshot-popup 2>/dev/null || true
+            rm -f "$timer_pid_file"
+        ) &
+        echo $! > "$timer_pid_file"
+    fi
     exit 0
 fi
 
@@ -936,6 +1021,47 @@ case "$_ocr_state" in
         if printf '%s' "$_text" | xclip -selection clipboard 9>&-; then
             # Success is HUD-only: no dunst toast (the HUD badge is terminal).
             ocr_hud_signal success
+            # OCR preview card: same popup as select/full, plus a <=3-line /
+            # <=120-char excerpt of the recognized text. Newlines are kept
+            # (eww vars carry them as \n via %q); quotes/backslashes escaped
+            # by printf %q quoting below.
+            thumb="/tmp/screenshot-thumb.png"
+            magick "$tmp" -resize 400x300 "$thumb" 2>/dev/null || cp "$tmp" "$thumb"
+            _thumb_w=455; _thumb_h=292
+            _orig="$(magick identify -format '%wx%h' "$tmp" 2>/dev/null || true)"
+            if [[ "$_orig" =~ ^([0-9]+)x([0-9]+)$ ]]; then
+                _ow="${BASH_REMATCH[1]}"; _oh="${BASH_REMATCH[2]}"
+                _ow=$((10#$_ow)); _oh=$((10#$_oh))
+                if (( _ow > 0 && _oh > 0 )); then
+                    _thumb_w=$_ow; _thumb_h=$_oh
+                    if (( _thumb_w > 455 )); then _thumb_h=$(( _thumb_h * 455 / _thumb_w )); _thumb_w=455; fi
+                    if (( _thumb_h > 292 )); then _thumb_w=$(( _thumb_w * 292 / _thumb_h )); _thumb_h=292; fi
+                    (( _thumb_w < 1 )) && _thumb_w=1
+                    (( _thumb_h < 1 )) && _thumb_h=1
+                fi
+            fi
+            _excerpt="$(printf '%s' "$_text" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | awk 'NF{print; c++} c>=3{exit}' | tr -s ' \t' ' ' | head -c 360)"
+            # Collapse to at most 3 lines / 120 chars (incl. ellipsis hook):
+            _excerpt="$(printf '%s' "$_excerpt" | awk 'BEGIN{n=0} {if(n<3){print; n++}}' | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')"
+            if (( ${#_excerpt} > 120 )); then _excerpt="${_excerpt:0:119}…"; fi
+            # Keep a single safe line for eww update: no double quotes or
+            # backslashes (eww would parse them as expression syntax).
+            _excerpt="$(printf '%s' "$_excerpt" | sed 's/["\\]/ /g; s/  */ /g; s/^ //; s/ $//')"
+            eww_ensure
+            ewwc update screenshot_path="$dir/$timestamp.png" screenshot_thumb="$thumb" screenshot_kind=png \
+                screenshot_thumb_w="$_thumb_w" screenshot_thumb_h="$_thumb_h" \
+                screenshot_text="$_excerpt" screenshot_delete_armed=false || true
+            ewwc open screenshot-popup || true
+            timer_pid_file="/tmp/eww-screenshot-timer.pid"
+            if [ -f "$timer_pid_file" ]; then kill "$(cat "$timer_pid_file")" 2>/dev/null || true; fi
+            _timer_script="$HOME/.config/eww/scripts/screenshot-popup-timer.sh"
+            if [[ -x "$_timer_script" ]]; then
+                "$_timer_script" 10 9>&- &
+                echo $! > "$timer_pid_file"
+            else
+                ( sleep 6; eww_ensure; ewwc close screenshot-popup 2>/dev/null || true; rm -f "$timer_pid_file" ) &
+                echo $! > "$timer_pid_file"
+            fi
         else
             _image_write_fallback
             ocr_hud_signal failed

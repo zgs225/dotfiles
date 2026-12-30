@@ -4,21 +4,41 @@
 .screenshot-card {
   @include glass-shell($glass-popup);
   border-radius: $radius-lg;
-  padding: 20px 24px;
+  padding: 28px 32px;
 }
 .screenshot-thumb {
   border-radius: $radius-md;
-  margin-bottom: 14px;
+  margin-bottom: 2px;
+}
+.screenshot-text-block {
+  background-color: rgba($ink, 0.45);
+  border: $stroke-hairline solid $hairline-card;
+  border-radius: $radius-md;
+  padding: 12px 16px;
+}
+.screenshot-text-label {
+  color: $fg-secondary;
+  font-family: $font-sans, $font-cjk, sans-serif;
+  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-weight: normal;
 }
 .screenshot-actions { padding-top: 4px; }
 .screenshot-btn {
-  padding: 8px 20px;
-  border-radius: $radius-sm;
-  border: 1px solid $hairline-subtle;
+  min-height: 38px;
+  padding: 9px 20px;
+  border-radius: $radius-md;
+  border: $stroke-rim solid $hairline-default;
   @include transition-fast;
 }
+.screenshot-btn-icon {
+  color: inherit;
+  font-family: $font-icon;
+  font-size: {{ $eww.popupIconSize }}px;
+  font-weight: normal;
+}
 .screenshot-btn-label {
-  font-size: {{ mulf $eww.popupFontSize 0.78 | int }}px;
+  font-family: $font-sans, $font-cjk, sans-serif;
+  font-size: {{ mulf $eww.popupFontSize 0.82 | int }}px;
   font-weight: bold;
   @include transition-fast;
 }
@@ -31,7 +51,8 @@
   background-color: $accent-bright;
   border-color: $accent-bright;
 }
-.screenshot-annotate .screenshot-btn-label { color: $ink-text; }
+.screenshot-annotate .screenshot-btn-label,
+.screenshot-annotate .screenshot-btn-icon { color: $ink-text; }
 
 .screenshot-copy,
 .screenshot-open {
@@ -42,14 +63,29 @@
   background-color: rgba($ink-strong, 0.75);
 }
 .screenshot-copy .screenshot-btn-label,
-.screenshot-open .screenshot-btn-label { color: $fg-primary; }
+.screenshot-open .screenshot-btn-label,
+.screenshot-copy .screenshot-btn-icon,
+.screenshot-open .screenshot-btn-icon { color: $fg-primary; }
 
 .screenshot-delete {
-  background-color: rgba($error, 0.14);
-  border-color: rgba($error, 0.35);
+  background-color: rgba($error, 0.10);
+  border-color: rgba($error, 0.38);
 }
 .screenshot-delete:hover {
-  background-color: rgba($error, 0.26);
-  border-color: rgba($error, 0.55);
+  background-color: rgba($error, 0.24);
+  border-color: rgba($error, 0.60);
 }
-.screenshot-delete .screenshot-btn-label { color: $error; }
+.screenshot-delete .screenshot-btn-label,
+.screenshot-delete .screenshot-btn-icon { color: $error; }
+.screenshot-delete.armed {
+  background-color: rgba($error, 0.38);
+  border-color: $error;
+  border-width: $stroke-bold;
+  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.22), 0 0 0 1px rgba($error, 0.35);
+}
+.screenshot-delete.armed:hover {
+  background-color: rgba($error, 0.52);
+  border-color: $error;
+}
+.screenshot-delete.armed .screenshot-btn-label,
+.screenshot-delete.armed .screenshot-btn-icon { color: $fg-primary; }

@@ -14,6 +14,10 @@
 (defvar screenshot_path "")
 (defvar screenshot_thumb "")
 (defvar screenshot_kind "png")
+(defvar screenshot_thumb_w "455")
+(defvar screenshot_thumb_h "292")
+(defvar screenshot_text "")
+(defvar screenshot_delete_armed "false")
 ;; screenrecord.sh toggle state (script-driven, never polled):
 ;; screen_recording="true" only while gpu-screen-recorder is capturing;
 ;; screen_rec_elapsed is the m:ss string pushed by the script's 1s updater.

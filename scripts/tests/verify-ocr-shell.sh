@@ -216,6 +216,51 @@ PYEOF
 )"
 check "freeze_select/cleanup HUD flow order (${_hud_flow_err:-ok})" "[[ -z '$_hud_flow_err' ]]"
 
+# --- T) self-drawn selector preference (selection-overlay first, slop fallback) ---
+# Added for the selection-overlay migration: freeze_select must try
+# ensure_selector_bin + selection-overlay BEFORE the freeze-overlay/slop
+# fallback, treat selector rc1 as a silent cancel (never fall through to
+# slop), and the OCR-success preview card must carry screenshot_text.
+check "ensure_selector_bin defined + wired in freeze_select" \
+    "grep -q '^ensure_selector_bin()' '$SRC' && grep -q 'ensure_selector_bin' '$SRC'"
+_sel_flow_err="$(python3 - "$SRC" <<'PYEOF'
+import re, sys
+from pathlib import Path
+text = Path(sys.argv[1]).read_text()
+def body(name):
+    m = re.search(rf'^{name}\(\\) \{{[^\n]*\n(.*?)\n^\}}', text, re.M | re.S)
+    return m.group(1) if m else ''
+errs = []
+fs = body('freeze_select')
+if not fs:
+    errs.append('freeze_select missing')
+else:
+    ens = fs.find('ensure_selector_bin')
+    sel = fs.find('selection-overlay" "$work/full.bmp')
+    fov = fs.find('freeze-overlay" "$work/ready"')
+    slop = fs.find('geo=$(slop')
+    if sel < 0: errs.append('selector exec missing')
+    if not (0 <= ens < sel): errs.append('ensure_selector_bin not before selector exec')
+    if fov < 0: errs.append('freeze-overlay fallback missing')
+    if slop < 0: errs.append('slop fallback missing')
+    if not (sel < fov < slop): errs.append('order not selector->freeze-overlay->slop')
+    if not re.search(r'_src == 1[^#]*return 1', fs, re.S):
+        errs.append('selector rc1 must return 1 (no slop fallthrough)')
+    if 'fall back to slop' not in fs:
+        errs.append('rc2 fallback comment/flow missing')
+# preview-card wiring (non-OCR + OCR success both set thumb size + text vars)
+for needle in ['screenshot_thumb_w=', 'screenshot_thumb_h=', 'screenshot_delete_armed=false', 'screenshot_text=']:
+    if needle not in text:
+        errs.append(f'preview var {needle} missing')
+if text.count('screenshot_thumb_w=') < 2:
+    errs.append('thumb_w must be set in both select/full and OCR-success paths')
+if 'screenshot-popup-timer.sh' not in text:
+    errs.append('popup timer script not referenced')
+print('; '.join(errs))
+PYEOF
+)"
+check "selector-first flow + preview-card vars (${_sel_flow_err:-ok})" "[[ -z '$_sel_flow_err' ]]"
+
 
 # --- stubbed notify-send / xclip for H-L (log to files, never real desktop) ---
 mkdir -p "$ROOT/bin"

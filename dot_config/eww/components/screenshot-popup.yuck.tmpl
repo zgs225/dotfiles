@@ -9,22 +9,39 @@
   :class "eww-screenshot-popup"
   :geometry (geometry :width "{{ $eww.screenshotPopupW }}px" :height "0px"
              :x "-{{ $eww.edgeGap }}" :y "-{{ $eww.edgeGap }}" :anchor "bottom right")
-  (box :class "screenshot-card motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "v" :spacing 0 :space-evenly false :valign "center" :halign "center"
+  (box :class "screenshot-card motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "v" :spacing 12 :space-evenly false :valign "center" :halign "center"
     (image :path "${screenshot_thumb}"
            :class "screenshot-thumb"
-           :image-width {{ $eww.screenshotThumbW }}
-           :image-height {{ $eww.screenshotThumbH }})
+           :image-width {screenshot_thumb_w}
+           :image-height {screenshot_thumb_h})
+    (box :class "screenshot-text-block"
+         :visible "${screenshot_text != ''}"
+         :spacing 0 :halign "center" :valign "center"
+      (label :text "${screenshot_text}"
+             :class "screenshot-text-label"
+             :wrap true
+             :xalign 0
+             :limit-width 42
+             :halign "fill"))
     (box :class "screenshot-actions" :orientation "h" :spacing 10 :halign "center" :valign "center"
       (button :class "screenshot-btn screenshot-annotate"
               :visible "${screenshot_kind == 'png'}"
               :onclick "~/.config/eww/scripts/screenshot-action.sh annotate"
-        (label :text "标注" :class "screenshot-btn-label"))
+        (box :orientation "h" :spacing 6 :valign "center" :space-evenly false
+          (label :text "" :class "screenshot-btn-icon")
+          (label :text "标注" :class "screenshot-btn-label")))
       (button :class "screenshot-btn screenshot-copy"
               :onclick "~/.config/eww/scripts/screenshot-action.sh copy"
-        (label :text "复制" :class "screenshot-btn-label"))
+        (box :orientation "h" :spacing 6 :valign "center" :space-evenly false
+          (label :text "" :class "screenshot-btn-icon")
+          (label :text "复制" :class "screenshot-btn-label")))
       (button :class "screenshot-btn screenshot-open"
               :onclick "~/.config/eww/scripts/screenshot-action.sh open"
-        (label :text "打开" :class "screenshot-btn-label"))
-      (button :class "screenshot-btn screenshot-delete"
-              :onclick "~/.config/eww/scripts/screenshot-action.sh delete"
-        (label :text "删除" :class "screenshot-btn-label")))))
+        (box :orientation "h" :spacing 6 :valign "center" :space-evenly false
+          (label :text "" :class "screenshot-btn-icon")
+          (label :text "打开" :class "screenshot-btn-label")))
+      (button :class "screenshot-btn screenshot-delete${screenshot_delete_armed == 'true' ? ' armed' : ''}"
+              :onclick "${screenshot_delete_armed == 'true' ? '~/.config/eww/scripts/screenshot-action.sh delete' : '~/.config/eww/scripts/screenshot-action.sh arm-delete'}"
+        (box :orientation "h" :spacing 6 :valign "center" :space-evenly false
+          (label :text "" :class "screenshot-btn-icon")
+          (label :text "${screenshot_delete_armed == 'true' ? '确认删除' : '删除'}" :class "screenshot-btn-label"))))))

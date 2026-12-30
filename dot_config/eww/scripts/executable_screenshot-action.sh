@@ -22,6 +22,7 @@ if [ -z "${EWW_SCREENSHOT_ACTION_DETACHED:-}" ]; then
 fi
 
 TIMER_PID_FILE="/tmp/eww-screenshot-timer.pid"
+DELETE_TIMER_PID_FILE="/tmp/eww-screenshot-delete-timer.pid"
 
 action="${1:-}"
 path="$(eww get screenshot_path | tr -d '"')"
@@ -35,9 +36,33 @@ kill_timer() {
     fi
 }
 
+kill_delete_timer() {
+    if [ -f "$DELETE_TIMER_PID_FILE" ]; then
+        local old_pid
+        old_pid=$(cat "$DELETE_TIMER_PID_FILE")
+        kill "$old_pid" 2>/dev/null || true
+        rm -f "$DELETE_TIMER_PID_FILE"
+    fi
+}
+
 close_popup() {
     kill_timer
+    kill_delete_timer
+    eww update screenshot_delete_armed=false 2>/dev/null || true
     eww close screenshot-popup 2>/dev/null || true
+}
+
+# arm-delete: enter the two-step confirm state without closing the popup.
+# Starts a 3s reset timer; the second click (armed) runs `delete`.
+arm_delete() {
+    kill_delete_timer
+    eww update screenshot_delete_armed=true 2>/dev/null || true
+    (
+        sleep 3
+        eww update screenshot_delete_armed=false 2>/dev/null || true
+        rm -f "$DELETE_TIMER_PID_FILE"
+    ) &
+    echo $! > "$DELETE_TIMER_PID_FILE"
 }
 
 case "$action" in
@@ -61,12 +86,21 @@ case "$action" in
         close_popup
         xdg-open "$path" &
         ;;
+    arm-delete)
+        arm_delete
+        ;;
     delete)
+        # Conservative guard: an unarmed delete becomes arm-delete.
+        armed="$(eww get screenshot_delete_armed 2>/dev/null | tr -d '"' || true)"
+        if [ "$armed" != "true" ]; then
+            arm_delete
+            exit 0
+        fi
         close_popup
         rm -f "$path"
         ;;
     *)
-        echo "Usage: screenshot-action.sh [annotate|copy|open|delete]" >&2
+        echo "Usage: screenshot-action.sh [annotate|copy|open|delete|arm-delete]" >&2
         exit 1
         ;;
 esac
