@@ -36,15 +36,23 @@
 #   VD_CHUNK_TARGET_S（默认 25)、VD_CHUNK_MAX_S（默认 35）、
 #   VD_SPEECH_TRIM（默认 0=关；1=开启块首尾静音裁剪）、VD_KEEP_GAP_MS（默认 1e9=不压缩块内 gap，仅裁首尾）、VD_VAD_THRESHOLD（默认 0.5）、
 #   VD_SILENCE_GATE（默认 1；0=关静音门控，纯静音会原样送 Q5 可能幻觉上屏）、
-#   VD_VAD_MODEL（默认 $BASE/models/silero-vad-v6.2-F32.gguf）、
+#   VD_VAD_MODEL（默认 $BASE/models/silero_vad_v5.onnx）、
 #   VD_FINAL_THREADS（默认 VD_THREADS 或 8）、
+#   VD_VAD_MIN_SILENCE_S、VD_VAD_MIN_SPEECH_S、VD_VAD_MAX_SPEECH_S、VD_VAD_TIMEOUT_S（Silero VAD v5 ONNX 透传；未设=模块默认）、
 #   VD_SESSION_HELPER（默认同目录 voice-dictate-session.py）
 #   VD_LLM（默认 1；0=关渐进 LLM 优化，完全回归旧路径）、VD_LLM_HELPER、
 #   VD_LLM_BACKEND/CONFIG/MODEL/THINKING/TIMEOUT_MS/FINAL_WAIT_MS/
 #   CALL_TIMEOUT_MS/WARMUP/PROMPT/PROMPT_TEMPLATE/PROMPT_FILE/
 #   SYSTEM_PROMPT/SYSTEM_PROMPT_FILE/INSTRUCTIONS_FILE/HOTWORDS/
 #   API_BASE/API_KEY/API_MODEL（均透传给 helper→voice-dictate-llm，不回显密钥）
-#   VD_MISSING_WARN_TTL（默认 604800；ASR 未安装时桌面通知节流秒数，0=每次）
+#   VD_MISSING_WARN_TTL（默认 604800；ASR 未安装告警节流秒数，0=每次 stderr/log 提醒）
+#   VD_PREPROCESS（默认 1；0=关整段/会话预处理 CS/Sharpa 降噪，完全回旧路径）、
+#   VD_PREPROCESS_HELPER（显式预处理模块路径）、VD_PREPROCESS_TIMEOUT_S（默认 30，整段预处理超时）、
+#   VD_PREPROCESS_DENOISE（auto/0/1）、VD_PREPROCESS_BUDGET_S、VD_SHARPA_LIB_DIR、
+#   VD_EMBED_MODEL、VD_DENOISE_MODEL、VD_EMBED_THREADS、VD_VAD_THRESHOLD（同上）、
+#   VD_VAD_MODEL（同上，默认 silero_vad_v5.onnx）、VD_VAD_MIN_SILENCE_S、
+#   VD_VAD_MIN_SPEECH_S、VD_VAD_MAX_SPEECH_S、VD_VAD_TIMEOUT_S
+#   等预处理参数透传 helper 模块（缺模型自动降级）
 #   VD_BASE（仅安装脚本/告警用；本脚本 BASE 固定 ~/.local/share/voice-dictate，
 #     BIN/MODEL 分别可用 VD_BIN/VD_MODEL 覆盖）
 #
@@ -55,12 +63,13 @@
 #   visible_until=0）；预览阶段绝不粘贴、不动剪贴板。finish 时向 helper
 #   发 SIGTERM 等它补完尾块并写 .final-raw.txt/.final-raw.meta 后退出，再由本脚本
 #   对 meta（session 匹配 + ready + 非空白）采用 chunked 终稿、否则权威整段回退
-#   → L1 → 既有粘贴/焦点校验，最后依次写 preview 的 processing → done/error/
-#   empty（终态带 final/detail/visible_until）。
+#   → L1 → 既有粘贴/焦点校验，最后依次写 preview 的 processing → done/copied/
+#   error/empty（终态带 final/detail/visible_until）。
 #   preview.json 契约（schema=1，字符串字段永不为 null，原子写）：
 #   state/committed/tentative/final/elapsed/error/detail/target_win/
-#   target_cls/session/visible_until/updated_at；done +2.5s、error +4s、
-#   empty +1.5s、cancelled/idle 立即隐藏。
+#   target_cls/session/visible_until/updated_at；终态时长：done（已上屏）+1.0s、
+#   copied（文本已入剪贴板待手动粘贴）+4.0s、error +5.0s、empty +1.5s、
+#   starting/recording/processing 持续（0）、cancelled/idle 立即隐藏。
 set -uo pipefail
 
 HOME_DIR="${HOME:?HOME must be set}"
@@ -84,13 +93,41 @@ SPEECH_TRIM="${VD_SPEECH_TRIM:-0}"
 SILENCE_GATE="${VD_SILENCE_GATE:-1}"
 KEEP_GAP_MS="${VD_KEEP_GAP_MS:-1000000000}"
 VAD_THRESHOLD="${VD_VAD_THRESHOLD:-0.5}"
-VAD_MODEL="${VD_VAD_MODEL:-$BASE/models/silero-vad-v6.2-F32.gguf}"
+VAD_MODEL="${VD_VAD_MODEL:-$BASE/models/silero_vad_v5.onnx}"
+# Silero VAD v5 ONNX 参数（透传给预处理/helper；未设置保持空，由模块内部取默认）：导出以保证 preprocess 子进程继承。
+VAD_MIN_SILENCE_S="${VD_VAD_MIN_SILENCE_S:-}"
+VAD_MIN_SPEECH_S="${VD_VAD_MIN_SPEECH_S:-}"
+VAD_MAX_SPEECH_S="${VD_VAD_MAX_SPEECH_S:-}"
+VAD_TIMEOUT_S="${VD_VAD_TIMEOUT_S:-}"
+[ -n "$VAD_MIN_SILENCE_S" ] && export VD_VAD_MIN_SILENCE_S="$VAD_MIN_SILENCE_S" || true
+[ -n "$VAD_MIN_SPEECH_S" ] && export VD_VAD_MIN_SPEECH_S="$VAD_MIN_SPEECH_S" || true
+[ -n "$VAD_MAX_SPEECH_S" ] && export VD_VAD_MAX_SPEECH_S="$VAD_MAX_SPEECH_S" || true
+[ -n "$VAD_TIMEOUT_S" ] && export VD_VAD_TIMEOUT_S="$VAD_TIMEOUT_S" || true
 FINAL_THREADS="${VD_FINAL_THREADS:-${VD_THREADS:-8}}"
 # 渐进 LLM 优化开关（透传 VD_LLM_*；0=关时完全回归旧路径，不产生 .final-llm.*）
 LLM_ENABLED="${VD_LLM:-1}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo "$HOME_DIR/.local/bin")"
-SESSION_HELPER="${VD_SESSION_HELPER:-$SCRIPT_DIR/voice-dictate-session.py}"
-[ -f "$SESSION_HELPER" ] || SESSION_HELPER="$HOME_DIR/.local/bin/voice-dictate-session.py"
+SESSION_HELPER="${VD_SESSION_HELPER:-}"
+if [ -z "$SESSION_HELPER" ]; then
+  for _cand in "$SCRIPT_DIR/voice-dictate-session.py" \
+               "$SCRIPT_DIR/executable_voice-dictate-session.py" \
+               "$HOME_DIR/.local/bin/voice-dictate-session.py" \
+               "$HOME_DIR/.local/bin/executable_voice-dictate-session.py"; do
+    [ -f "$_cand" ] && { SESSION_HELPER="$_cand"; break; }
+  done
+fi
+[ -n "${SESSION_HELPER:-}" ] && [ -f "$SESSION_HELPER" ] || SESSION_HELPER="$SCRIPT_DIR/voice-dictate-session.py"
+# 预处理模块定位（仓库内 executable_ / 部署后裸名 / ~/.local/bin；VD_PREPROCESS_HELPER 优先）。
+PREPROCESS_HELPER="${VD_PREPROCESS_HELPER:-}"
+if [ -z "$PREPROCESS_HELPER" ]; then
+  for _cand in "$SCRIPT_DIR/voice-dictate-preprocess.py" \
+               "$SCRIPT_DIR/executable_voice-dictate-preprocess.py" \
+               "$HOME_DIR/.local/bin/voice-dictate-preprocess.py" \
+               "$HOME_DIR/.local/bin/executable_voice-dictate-preprocess.py"; do
+    [ -f "$_cand" ] && { PREPROCESS_HELPER="$_cand"; break; }
+  done
+fi
+[ -n "${PREPROCESS_HELPER:-}" ] && [ -f "$PREPROCESS_HELPER" ] || PREPROCESS_HELPER=""
 LANG_HINT="${VD_LANG:-zh}"
 STYLE="${VD_STYLE:-clean}"
 HOTWORDS="${VD_HOTWORDS:-$HOME_DIR/.config/voice-dictate/hotwords.txt}"
@@ -119,7 +156,7 @@ try:
 except ValueError:
     vu_f = -1.0
 if vu_f < 0:
-    vu_f = now + {"done": 2.5, "error": 4.0, "empty": 1.5}.get(st, 0.0)
+    vu_f = now + {"done": 1.0, "copied": 4.0, "error": 5.0, "empty": 1.5}.get(st, 0.0)
 payload = {"schema": 1, "state": st or "idle", "committed": com, "tentative": ten,
            "final": fin, "elapsed": elapsed, "error": err, "detail": det,
            "target_win": win, "target_cls": cls, "session": ses,
@@ -157,7 +194,7 @@ try:
 except ValueError:
     vu_f = -1.0
 if vu_f < 0:
-    vu_f = now + {"done": 2.5, "error": 4.0, "empty": 1.5}.get(st, 0.0)
+    vu_f = now + {"done": 1.0, "copied": 4.0, "error": 5.0, "empty": 1.5}.get(st, 0.0)
 try:
     elapsed = float(cur.get("elapsed") or 0.0)
 except (TypeError, ValueError):
@@ -218,31 +255,26 @@ _mark_asr_missing_warned() {
 }
 
 # 检查 BIN 可执行且 MODEL 存在；齐全返回 0（行为与改造前完全一致）。
-# 缺失：写 preview.json error 浮层（复用 preview_py 通道）+ 节流桌面通知，
-# 并向 stderr 说明原因/预期路径/安装命令，返回 1（调用方据此不启动录音/转写）。
+# 缺失：每次写 preview.json error 浮层（复用 preview_py 通道，仅 HUD 错误卡，
+# 不再发桌面通知）；stderr/logline 按 VD_MISSING_WARN_TTL 节流（首次/过期才写，
+# TTL 内重复尝试只写 preview），返回 1（调用方据此不启动录音/转写）。
 asr_precheck() {
   local missing=""
   [ -x "$BIN" ] || missing="${missing}缺二进制 transcribe-cli（预期路径：$BIN）。"
   [ -f "$MODEL" ] || missing="${missing}缺模型（预期路径：$MODEL）。"
   [ -n "$missing" ] || return 0
-  local reason="ASR 未安装：${missing}运行 ~/.local/bin/voice-dictate-install.sh 安装"
+  local reason="ASR 未安装：运行 ~/.local/bin/voice-dictate-install.sh 安装。${missing}"
   mkdir -p "$STATE_DIR" 2>/dev/null || true
   printf 'error' >"$STATE_DIR/state" 2>/dev/null || true
   preview_py error "" "" "" 0 "$reason" "$reason" "" "" "" -1 || true
-  logline "asr-missing: $reason"
-  say "$reason" >&2
   if ! _asr_missing_marker_fresh; then
-    if command -v notify-send >/dev/null 2>&1; then
-      notify-send -u critical -t 8000 "voice-dictate: ASR 未安装" "$missing 安装：~/.local/bin/voice-dictate-install.sh（见浮层）" 2>/dev/null || true
-    fi
+    logline "asr-missing: $reason"
+    say "$reason" >&2
     _mark_asr_missing_warned
   fi
   return 1
 }
 
-beep() { # $1=freq $2=dur_ms；失败不挡道
-  (command -v paplay >/dev/null 2>&1 && paplay /usr/share/sounds/freedesktop/stereo/message.oga >/dev/null 2>&1) || true
-}
 
 # ---------- L1 后处理（纯文本变换，幂等） ----------
 l1_process() {
@@ -324,12 +356,53 @@ is_terminal_window() {
 # ---------- 转写 ----------
 transcribe_wav() {
   # $1=wav 输出到 stdout（纯文本）；失败非 0。日志走 stderr 文件由调用方留存。
+  # 预处理（VD_PREPROCESS!=0 且 helper 存在）：先跑 CLI 等长预处理到 $WORK_DIR
+  # 临时 wav（超时/失败/空/非法全降级原始 wav），再对临时 wav 转写，结束删临时。
+  # 覆盖整段回退/file/dry 全路径；日志只走 stderr/logline，绝不上 stdout（dry 格式冻结）。
   local wav="$1" out="$STATE_DIR/.raw.txt"
   rm -f "$out" 2>/dev/null || true
+  local use_wav="$wav" tmp_wav=""
+  if [ "${VD_PREPROCESS:-1}" != "0" ] && [ -n "${PREPROCESS_HELPER:-}" ] && [ -f "$PREPROCESS_HELPER" ]; then
+    mkdir -p "$WORK_DIR" 2>/dev/null || true
+    tmp_wav="$WORK_DIR/.preprocess-$$.wav"
+    local pp_timeout="${VD_PREPROCESS_TIMEOUT_S:-30}"
+    case "$pp_timeout" in ''|*[!0-9]*) pp_timeout=30 ;; esac
+    [ "$pp_timeout" -gt 0 ] 2>/dev/null || pp_timeout=30
+    if timeout "$pp_timeout" /usr/bin/python3 "$PREPROCESS_HELPER" --input "$wav" --output "$tmp_wav" >/dev/null 2>>"$STATE_DIR/.preprocess.err"; then
+      if [ -s "$tmp_wav" ]; then
+        local _in_sz _out_sz
+        _in_sz="$(stat -c %s "$wav" 2>/dev/null || echo 0)"
+        _out_sz="$(stat -c %s "$tmp_wav" 2>/dev/null || echo 0)"
+        # 等长 wav 校验：帧数一致（用 python 探针，失败即降级原始）；同名样本数不等即拒。
+        if [ "$_out_sz" -gt 0 ] && /usr/bin/python3 - "$wav" "$tmp_wav" <<'PYEOF' 2>/dev/null
+import sys, wave
+try:
+    a = wave.open(sys.argv[1]); b = wave.open(sys.argv[2])
+    ok = (a.getnframes() == b.getnframes() and a.getframerate() == b.getframerate()
+          and a.getnchannels() == b.getnchannels() and a.getsampwidth() == b.getsampwidth())
+except Exception:
+    ok = False
+sys.exit(0 if ok else 1)
+PYEOF
+        then
+          use_wav="$tmp_wav"
+          dbg "preprocess ok in=$wav out=$tmp_wav frames-equal"
+        else
+          dbg "preprocess output invalid/non-equal, fallback raw in_bytes=$_in_sz out_bytes=$_out_sz"
+          logline "preprocess fallback invalid-output out_bytes=$_out_sz" 2>/dev/null || true
+        fi
+      else
+        dbg "preprocess output empty, fallback raw"
+      fi
+    else
+      dbg "preprocess failed/timeout rc=$? pp_timeout=$pp_timeout, fallback raw"
+    fi
+  fi
   local args=(-q -m "$MODEL" -l "$LANG_HINT" --style "$STYLE" --timestamps none -o "$out")
   [ -n "${VD_THREADS:-}" ] && args+=(--threads "$VD_THREADS")
-  timeout 120 "$BIN" "${args[@]}" "$wav" >/dev/null 2>"$STATE_DIR/.transcribe.err"
+  timeout 120 "$BIN" "${args[@]}" "$use_wav" >/dev/null 2>"$STATE_DIR/.transcribe.err"
   local rc=$?
+  [ -n "$tmp_wav" ] && rm -f "$tmp_wav" 2>/dev/null || true
   if [ $rc -ne 0 ]; then return $rc; fi
   cat "$out" 2>/dev/null || true
 }
@@ -383,12 +456,37 @@ PYEOF
   # 峰值探针失败/不可读（peak=1）绝不判静音，走正常转写。
   if [ -z "$peak" ] || [ -z "$rms" ]; then return 1; fi
   local vad_state="unavailable"
-  if [ -f "$VAD_MODEL" ] && [ -x "$BIN" ]; then
-    local vad_out
-    vad_out="$(timeout 30 "$BIN" -m "$VAD_MODEL" --vad-threshold "$VAD_THRESHOLD" "$wav" 2>/dev/null || true)"
-    if printf '%s' "$vad_out" | grep -q 'speech segments:'; then
-      if printf '%s' "$vad_out" | grep -q 'speech segments: *0$'; then vad_state="none"; else vad_state="some"; fi
-    fi
+  if [ -n "${PREPROCESS_HELPER:-}" ] && [ -f "$PREPROCESS_HELPER" ] && [ -f "$VAD_MODEL" ]; then
+    local vad_out="" vad_rc=0
+    mkdir -p "$STATE_DIR" 2>/dev/null || true
+    vad_out="$(VD_VAD_MODEL="$VAD_MODEL" timeout 30 /usr/bin/python3 "$PREPROCESS_HELPER" --vad-only --input "$wav" 2>>"$STATE_DIR/.vad.err")" || vad_rc=$?
+    vad_state="$(/usr/bin/python3 - "$vad_rc" "$vad_out" <<'PYEOF'
+import json, sys
+state = "unavailable"
+try:
+    rc = int(sys.argv[1])
+except (TypeError, ValueError):
+    rc = 1
+if rc == 0:
+    lines = [ln for ln in sys.argv[2].splitlines() if ln.strip()]
+    if lines:
+        try:
+            obj = json.loads(lines[0])
+        except Exception:
+            obj = None
+        if isinstance(obj, dict) and obj.get("ok") is True:
+            segs = obj.get("segments")
+            count = obj.get("count")
+            detected = obj.get("detected")
+            nseg = len(segs) if isinstance(segs, list) else 0
+            if (isinstance(count, int) and count > 0) or nseg > 0 or detected is True:
+                state = "some"
+            elif (isinstance(count, int) and count == 0) or (isinstance(segs, list) and nseg == 0) or detected is False:
+                state = "none"
+print(state)
+PYEOF
+)"
+    case "$vad_state" in some|none) ;; *) vad_state="unavailable" ;; esac
   fi
   printf '%s vad=%s' "$stats" "$vad_state"
   # 双条件：VAD 无段 + 峰值极小（-54dBFS）→ 静音；VAD 不可用时更严（-60dBFS 且 RMS 极小）。
@@ -447,16 +545,24 @@ start_recording() {
     # 否则 helper 会永久持锁导致后续 start/finish 死等或被误判忙碌。
     local helper_out="$STATE_DIR/.session.log"
     # LLM 环境显式透传（只导出已设置项，不打印密钥；VD_LLM 默认 1）。
+    # 预处理环境同步透传（VD_PREPROCESS* / Sharpa / 模型 / 线程 / 阈值类；
+    # 已设置项才导出，未设置由模块内部默认，与基线行为一致）。
     local llm_env=("VD_LLM=${LLM_ENABLED}")
     local _v _k
     for _k in VD_LLM VD_LLM_BACKEND VD_LLM_CONFIG VD_LLM_HELPER VD_LLM_MODEL \
       VD_LLM_THINKING VD_LLM_TIMEOUT_MS VD_LLM_FINAL_WAIT_MS VD_LLM_CALL_TIMEOUT_MS \
       VD_LLM_WARMUP VD_LLM_PROMPT VD_LLM_PROMPT_TEMPLATE VD_LLM_PROMPT_FILE \
       VD_LLM_SYSTEM_PROMPT VD_LLM_SYSTEM_PROMPT_FILE VD_LLM_INSTRUCTIONS_FILE \
-      VD_LLM_HOTWORDS VD_LLM_API_BASE VD_LLM_API_KEY VD_LLM_API_MODEL VD_HOTWORDS; do
+      VD_LLM_HOTWORDS VD_LLM_API_BASE VD_LLM_API_KEY VD_LLM_API_MODEL VD_HOTWORDS \
+      VD_PREPROCESS VD_PREPROCESS_HELPER VD_PREPROCESS_TIMEOUT_S VD_PREPROCESS_DENOISE \
+      VD_PREPROCESS_BUDGET_S VD_SHARPA_LIB_DIR VD_EMBED_MODEL VD_DENOISE_MODEL \
+      VD_EMBED_THREADS VD_VAD_THRESHOLD VD_VAD_MODEL VD_VAD_MIN_SILENCE_S \
+      VD_VAD_MIN_SPEECH_S VD_VAD_MAX_SPEECH_S VD_VAD_TIMEOUT_S; do
       _v="${!_k:-}"
       [ -n "$_v" ] && llm_env+=("$_k=$_v")
     done
+    # 预处理模块路径已定位时显式钉死（仓库/部署双名兼容），未定位不导出（helper 侧自找）。
+    [ -n "${PREPROCESS_HELPER:-}" ] && llm_env+=("VD_PREPROCESS_HELPER=$PREPROCESS_HELPER")
     env "${llm_env[@]}" \
     VD_PREVIEW_HOP="$PREVIEW_HOP" VD_PREVIEW_WINDOW="$PREVIEW_WINDOW" \
     VD_PREVIEW_THREADS="$PREVIEW_THREADS" \
@@ -464,6 +570,10 @@ start_recording() {
     VD_CHUNK_TARGET_S="$CHUNK_TARGET_S" VD_CHUNK_MAX_S="$CHUNK_MAX_S" \
     VD_SPEECH_TRIM="$SPEECH_TRIM" VD_KEEP_GAP_MS="$KEEP_GAP_MS" \
     VD_VAD_THRESHOLD="$VAD_THRESHOLD" VD_VAD_MODEL="$VAD_MODEL" \
+    ${VAD_MIN_SILENCE_S:+VD_VAD_MIN_SILENCE_S="$VAD_MIN_SILENCE_S"} \
+    ${VAD_MIN_SPEECH_S:+VD_VAD_MIN_SPEECH_S="$VAD_MIN_SPEECH_S"} \
+    ${VAD_MAX_SPEECH_S:+VD_VAD_MAX_SPEECH_S="$VAD_MAX_SPEECH_S"} \
+    ${VAD_TIMEOUT_S:+VD_VAD_TIMEOUT_S="$VAD_TIMEOUT_S"} \
     VD_FINAL_THREADS="$FINAL_THREADS" \
     nohup /usr/bin/python3 "$SESSION_HELPER" --session "$session" --wav "$wav" \
       --target-win "$win" --target-cls "$cls" \
@@ -623,7 +733,7 @@ PYEOF
     say "转写失败 rc=$rc"
     logline "transcribe fail rc=$rc wav=$wav err=$(head -c 300 "$STATE_DIR/.transcribe.err" 2>/dev/null)"
     printf 'error' >"$STATE_DIR/state" 2>/dev/null || true
-    preview_transition error "转写失败，见日志" "转写失败 rc=$rc" "" -1 "$win" "$cls" "$session" || true
+    preview_transition error "转写失败（rc=$rc），详见日志" "转写失败（rc=$rc），详见日志" "" -1 "$win" "$cls" "$session" || true
     return 1
   fi
   if [ -z "$(printf '%s' "${raw:-}" | tr -d '[:space:]')" ]; then
@@ -635,27 +745,30 @@ PYEOF
   fi
   text="$(l1_process "$raw")"
   printf '%s' "$text" >"$STATE_DIR/result.txt"
-  printf 'done' >"$STATE_DIR/state" 2>/dev/null || true
   logline "ok text=$(printf '%s' "$text" | head -c 120)"
 
   if [ "${VD_NO_PASTE:-0}" = 1 ]; then
     clip_set_all "$text"
     say "clipboard-only: $text"
-    preview_transition done "已入剪贴板" "" "$text" -1 "$win" "$cls" "$session" || true
+    printf 'copied' >"$STATE_DIR/state" 2>/dev/null || true
+    preview_transition copied "已复制，按 Ctrl+V" "" "$text" -1 "$win" "$cls" "$session" || true
     return 0
   fi
   local prc=0
   paste_text "$text" "$win"; prc=$?
   if [ $prc -eq 3 ]; then
     say "焦点已漂移，未自动粘贴；文本已在剪贴板：$text"
-    preview_transition done "焦点已变，文本已入剪贴板" "" "$text" -1 "$win" "$cls" "$session" || true
+    printf 'copied' >"$STATE_DIR/state" 2>/dev/null || true
+    preview_transition copied "焦点已变，文本已入剪贴板" "" "$text" -1 "$win" "$cls" "$session" || true
   elif [ $prc -eq 0 ]; then
     say "pasted: $text"
+    printf 'done' >"$STATE_DIR/state" 2>/dev/null || true
     preview_transition done "已上屏" "" "$text" -1 "$win" "$cls" "$session" || true
   else
     clip_set_all "$text"
     say "paste rc=$prc，已保留在剪贴板：$text"
-    preview_transition done "已入剪贴板" "" "$text" -1 "$win" "$cls" "$session" || true
+    printf 'copied' >"$STATE_DIR/state" 2>/dev/null || true
+    preview_transition copied "已复制，按 Ctrl+V" "" "$text" -1 "$win" "$cls" "$session" || true
   fi
 }
 
@@ -739,14 +852,28 @@ case "${1:-toggle}" in
     [ -n "${2:-}" ] && [ -s "$2" ] || { say "用法: voice-dictate file <wav>"; exit 2; }
     mkdir -p "$STATE_DIR" "$WORK_DIR"
     asr_precheck || exit 1
-    raw="$(transcribe_wav "$2")" || { say "转写失败"; exit 1; }
+    raw="$(transcribe_wav "$2")" || { _frc=$?; say "转写失败 rc=$_frc"; printf 'error' >"$STATE_DIR/state" 2>/dev/null || true; preview_transition error "转写失败（rc=$_frc），详见日志" "转写失败（rc=$_frc），详见日志" "" -1 "" "" "" || true; exit 1; }
     text="$(l1_process "$raw")"
     printf '%s' "$text" >"$STATE_DIR/result.txt"
     if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then
+      printf 'empty' >"$STATE_DIR/state" 2>/dev/null || true
       preview_py empty "" "" "" 0 "未检测到语音" "" "" "" "" -1 || true
+    elif [ "${VD_NO_PASTE:-0}" = 1 ]; then
+      clip_set_all "$text"; say "clipboard-only: $text"
+      printf 'copied' >"$STATE_DIR/state" 2>/dev/null || true
+      preview_transition copied "已复制，按 Ctrl+V" "" "$text" -1 "" "" "" || true
+    else
+      paste_text "$text" ""; prc=$?
+      if [ $prc -eq 0 ]; then
+        say "pasted: $text"
+        printf 'done' >"$STATE_DIR/state" 2>/dev/null || true
+        preview_transition done "已上屏" "" "$text" -1 "" "" "" || true
+      else
+        clip_set_all "$text"; say "clipboard: $text"
+        printf 'copied' >"$STATE_DIR/state" 2>/dev/null || true
+        preview_transition copied "已复制，按 Ctrl+V" "" "$text" -1 "" "" "" || true
+      fi
     fi
-    if [ "${VD_NO_PASTE:-0}" = 1 ]; then clip_set_all "$text"; say "clipboard-only: $text"; preview_transition done "已入剪贴板" "" "$text" -1 "" "" "" || true;
-    else paste_text "$text" ""; prc=$?; [ $prc -eq 0 ] && { say "pasted: $text"; preview_transition done "已上屏" "" "$text" -1 "" "" "" || true; } || { clip_set_all "$text"; say "clipboard: $text"; preview_transition done "已入剪贴板" "" "$text" -1 "" "" "" || true; }; fi
     ;;
   dry)
     [ -n "${2:-}" ] && [ -s "$2" ] || { say "用法: voice-dictate dry <wav>"; exit 2; }
