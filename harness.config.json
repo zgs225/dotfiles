@@ -38,6 +38,36 @@
       "stage": "static",
       "command": "bash scripts/tests/verify-voice-dictate-waveform.sh",
       "timeoutMs": 120000
+    },
+    {
+      "id": "voice-dictate-speaker",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-voice-dictate-speaker.sh",
+      "timeoutMs": 120000
+    },
+    {
+      "id": "voice-dictate",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-voice-dictate.sh",
+      "timeoutMs": 120000
+    },
+    {
+      "id": "voice-dictate-vad",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-voice-dictate-vad.sh",
+      "timeoutMs": 180000
+    },
+    {
+      "id": "voice-dictate-worker",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-voice-dictate-worker.sh",
+      "timeoutMs": 180000
+    },
+    {
+      "id": "voice-dictate-acceptance",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-voice-dictate-acceptance.sh",
+      "timeoutMs": 900000
     }
   ]
 }

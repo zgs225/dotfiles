@@ -148,14 +148,29 @@ lt = D.live_tail("a" * 20, "b" * 20)
 check("live_tail_truncated", lt == "\u2026" + "b" * 16 and len(lt) == 17, repr(lt))
 d = D.derive({"state": "recording", "committed": "x" * 30, "tentative": "y", "elapsed": 65})
 check("derive_live_tail", d["live_tail"] == "\u2026" + "x" * 15 + "y" and d["elapsed"] == "1:05", d)
+check("derive_no_hint_field", "hint" not in d, sorted(d.keys()))
+dc = D.derive({"state": "copied", "final": "hello"})
+check("derive_copied_label", dc["status_label"] == "已复制，按 Ctrl+V" and dc["status_tone"] == "ochre", dc)
+check("derive_done_label", D.derive({"state": "done", "final": "hi"})["status_label"] == "已上屏")
+err_install = D.derive({"state": "error", "error": "ASR 未安装：缺二进制，见 ~/.local/bin/voice-dictate-install.sh"})
+check("derive_error_install_label", err_install["status_label"] == "语音识别未安装" and err_install["status_tone"] == "error", err_install)
+err_generic = D.derive({"state": "error", "error": "转写失败（rc=1），详见日志"})
+check("derive_error_generic_label", err_generic["status_label"] == "转写失败" and err_generic["status_tone"] == "error", err_generic)
+err_long = D.derive({"state": "error", "error": "E" * 200})
+check("derive_error_head_kept", err_long["error"].startswith("E" * 10) and err_long["error"].endswith("…") and len(err_long["error"].replace("\n", "")) <= 79, err_long["error"][:40])
+# helper visible_for terminal durations are asserted in the helper section
+# below (helper path is known there); collector-side expiry already covered
+# by desired_window_expired above.
 
 # dual-window state machine + bottom-center geometry for both windows
 want = {"starting": "dictation-pill", "recording": "dictation-pill",
-        "processing": "dictation-pill", "done": "dictation", "error": "dictation",
-        "empty": "dictation", "cancelled": None, "idle": None}
+        "processing": "dictation-pill", "done": "dictation-pill", "copied": "dictation-pill",
+        "error": "dictation", "empty": "dictation-pill", "cancelled": None, "idle": None}
 got = {s: D.desired_window(s, 100.0, 50.0) for s in want}
 check("desired_window_map", got == want, got)
-check("desired_window_expired", D.desired_window("done", 10.0, 50.0) is None)
+check("desired_window_expired", D.desired_window("done", 10.0, 50.0) is None
+      and D.desired_window("copied", 10.0, 50.0) is None
+      and D.desired_window("error", 10.0, 50.0) is None)
 mon = {"x": 0, "y": 0, "w": 1920, "h": 1080, "primary": True}
 pw, ph = D.WIN_SIZES["dictation-pill"]; cw, ch = D.WIN_SIZES["dictation"]
 check("bottom_center_pill", D.bottom_center(mon, "dictation-pill")
@@ -249,6 +264,18 @@ check("levels_disabled_no_file", not os.path.exists(os.path.join(state0, "levels
       [s.get("session") for s in seen0])
 check("speech_field_bool", bool(seen) and all(isinstance(s.get("speech"), bool) for s in seen),
       seen[:1])
+# helper visible_for terminal durations (plan 2 sync: done1/copied4/error5/empty1.5)
+import importlib.util as _ilu
+_spec = _ilu.spec_from_file_location("_vd_helper_mod", helper)
+_mod = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_mod)
+_now = 1000.0
+try:
+    _ok = (_mod.visible_for("done", _now) == _now + 1.0 and _mod.visible_for("copied", _now) == _now + 4.0
+           and _mod.visible_for("error", _now) == _now + 5.0 and _mod.visible_for("empty", _now) == _now + 1.5
+           and _mod.visible_for("recording", _now) == 0.0)
+except Exception as _e:
+    _ok = False; print("FAIL detail visible_for:", _e)
+check("helper_visible_for_durations", _ok)
 
 # --- mixed gate regressions (energy gate unless noted) ---------------------
 # Poll helper until `done(seen)` or deadline; SIGTERM in finally. Never a
@@ -340,10 +367,10 @@ check("gate_speech_field_bool_c", bool(seen_c) and all(isinstance(s.get("speech"
 # Pure 440Hz tone is (correctly) not speech to Silero, so with VAD on the
 # gate must stay shut even though energy is loud; assert that invariant
 # rather than requiring tone-as-speech. Missing model -> skip, not fail.
-home = os.path.expanduser("~")
-real_bin = os.path.join(home, ".local/share/voice-dictate/transcribe.cpp/build/bin/transcribe-cli")
-real_vad = os.path.join(home, ".local/share/voice-dictate/models/silero-vad-v6.2-F32.gguf")
-if os.path.isfile(real_bin) and os.access(real_bin, os.X_OK) and os.path.isfile(real_vad):
+real_bin = os.environ.get("VD_BIN", "")
+real_vad = os.environ.get("VD_VAD_MODEL", "")
+_use_real_vad = os.environ.get("VD_TEST_PREPROCESS_REAL") == "1" and real_bin and os.path.isfile(real_bin) and os.access(real_bin, os.X_OK) and real_vad and os.path.isfile(real_vad) and real_vad.endswith(".onnx")
+if _use_real_vad:
     seen_d = run_gate("gd-tonevad", wav_path,
         {"VD_BIN": real_bin, "VD_VAD_MODEL": real_vad},
         lambda s: len(post_frames(s, 2.5)) >= 20, timeout_s=7.0)
@@ -362,7 +389,7 @@ if os.path.isfile(real_bin) and os.access(real_bin, os.X_OK) and os.path.isfile(
     check("gate_fakevad_breaker_fallback_loud", bool(tone_e), tone_e[:1])
     check("gate_speech_field_bool_e", bool(seen_e) and all(isinstance(s.get("speech"), bool) for s in seen_e))
 else:
-    print("ok: gate_vad_skip (real Silero model/bin not present)")
+    print("ok: gate_vad_skip (real VAD v5 requires VD_TEST_PREPROCESS_REAL=1 + VD_BIN + VD_VAD_MODEL *.onnx)")
     print("ok: gate_fakevad_skip (real transcribe-cli not present)")
 
 # --- spectral bars mode (default): FFT log bands, low->high --------------

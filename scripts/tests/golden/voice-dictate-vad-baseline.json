@@ -1,0 +1,501 @@
+{
+  "description": "Frozen GGUF (threshold 0.5) baseline segments + fixture sha256 extracted from Phase 0 parity run. Segments are [start_sample,end_sample) at 16kHz mono. Tests compare production silero_vad_v5.onnx (threshold 0.5,min_silence 0.15,min_speech 0.25,max_speech 20,window 512,threads 1, 512-chunk feeding + zero-padded tail + Flush) against this golden via IoU. Never hardcode /tmp paths in tests: locate fixtures via VD_TEST_FIXTURES_DIR or per-fixture VD_TEST_FIXTURE_* env vars; skip when absent.",
+  "fixtures": {
+    "a_only.wav": {
+      "complex": false,
+      "core": false,
+      "dur_s": 4.0,
+      "env_var": "VD_TEST_FIXTURE_A_ONLY",
+      "expected_iou_min": 0.7,
+      "file_name": "a_only.wav",
+      "gguf_n": 2,
+      "gguf_segments": [
+        [
+          0,
+          21472
+        ],
+        [
+          23584,
+          48608
+        ]
+      ],
+      "gguf_speech_s": 2.906,
+      "must_be_empty": false,
+      "origin": "vd-verify",
+      "sha256": "06f6816fe31c388902b29525938c05fb98f50dec7b733eebc58dfb0c29745e08",
+      "special": null
+    },
+    "b_only.wav": {
+      "complex": false,
+      "core": true,
+      "dur_s": 6.6,
+      "env_var": "VD_TEST_FIXTURE_B_ONLY",
+      "expected_iou_min": 0.9,
+      "expected_iou_v5_defaults": 0.999,
+      "file_name": "b_only.wav",
+      "gguf_n": 1,
+      "gguf_segments": [
+        [
+          15904,
+          105600
+        ]
+      ],
+      "gguf_speech_s": 5.606,
+      "must_be_empty": false,
+      "origin": "vd-verify",
+      "sha256": "6fd0b51b7f79637d048bf6103fc35d96c277d75932cb366ac67750822b81abbb",
+      "special": null
+    },
+    "long30s.wav": {
+      "complex": false,
+      "core": false,
+      "dur_s": 30.0,
+      "env_var": "VD_TEST_FIXTURE_LONG30S",
+      "expected_iou_min": 0.7,
+      "file_name": "long30s.wav",
+      "gguf_n": 11,
+      "gguf_segments": [
+        [
+          32,
+          23520
+        ],
+        [
+          28704,
+          71648
+        ],
+        [
+          77344,
+          119264
+        ],
+        [
+          124960,
+          167392
+        ],
+        [
+          172576,
+          215520
+        ],
+        [
+          220704,
+          263136
+        ],
+        [
+          269344,
+          311264
+        ],
+        [
+          316960,
+          359392
+        ],
+        [
+          364576,
+          407520
+        ],
+        [
+          412704,
+          455136
+        ],
+        [
+          461344,
+          480000
+        ]
+      ],
+      "gguf_speech_s": 26.534,
+      "must_be_empty": false,
+      "origin": "synthetic(seed42)",
+      "sha256": "653075b2a3d811b7aafd1452ae4ea0b7db8ce1d4fe03b5813da03606aa05e946",
+      "special": null
+    },
+    "mixed.wav": {
+      "complex": true,
+      "core": false,
+      "dur_s": 9.8,
+      "env_var": "VD_TEST_FIXTURE_MIXED",
+      "expected_iou_min": 0.7,
+      "expected_iou_v5_defaults": 0.878,
+      "file_name": "mixed.wav",
+      "gguf_n": 4,
+      "gguf_segments": [
+        [
+          9760,
+          34272
+        ],
+        [
+          36896,
+          61408
+        ],
+        [
+          98848,
+          109536
+        ],
+        [
+          124448,
+          156800
+        ]
+      ],
+      "gguf_speech_s": 5.754,
+      "must_be_empty": false,
+      "origin": "vd-verify",
+      "sha256": "7907c3a606a78260e63e8909429bad6e9ac44e8d7d596b9368e28d5c979a01c4",
+      "special": null
+    },
+    "mixed2.wav": {
+      "complex": false,
+      "core": true,
+      "dur_s": 16.65,
+      "env_var": "VD_TEST_FIXTURE_MIXED2",
+      "expected_iou_min": 0.9,
+      "expected_iou_v5_defaults": 0.963,
+      "file_name": "mixed2.wav",
+      "gguf_n": 5,
+      "gguf_segments": [
+        [
+          32,
+          24544
+        ],
+        [
+          27168,
+          55264
+        ],
+        [
+          61472,
+          100832
+        ],
+        [
+          116768,
+          205792
+        ],
+        [
+          222240,
+          266400
+        ]
+      ],
+      "gguf_speech_s": 14.072,
+      "must_be_empty": false,
+      "origin": "vd-verify",
+      "sha256": "56ec9510196eff58ffe4ce9ade8ad5bd4073aa87bfacb862347790bf52be9c35",
+      "special": null
+    },
+    "noisy3s.wav": {
+      "complex": false,
+      "core": true,
+      "dur_s": 3.0,
+      "env_var": "VD_TEST_FIXTURE_NOISY3S",
+      "expected_iou_min": 0.9,
+      "expected_iou_v5_defaults": 0.988,
+      "file_name": "noisy3s.wav",
+      "gguf_n": 2,
+      "gguf_segments": [
+        [
+          32,
+          21984
+        ],
+        [
+          24608,
+          48000
+        ]
+      ],
+      "gguf_speech_s": 2.834,
+      "must_be_empty": false,
+      "origin": "vd-verify",
+      "sha256": "104eba00b70b331b3b4b48deb10c0ba67a9e3967f3c310eed82fedc1fe941cbe",
+      "special": null
+    },
+    "pause_0p3.wav": {
+      "complex": true,
+      "core": false,
+      "dur_s": 2.3,
+      "env_var": "VD_TEST_FIXTURE_PAUSE_0P3",
+      "expected_iou_min": 0.7,
+      "expected_iou_v5_defaults": 0.753,
+      "file_name": "pause_0p3.wav",
+      "gguf_n": 2,
+      "gguf_segments": [
+        [
+          32,
+          16864
+        ],
+        [
+          22560,
+          27616
+        ]
+      ],
+      "gguf_speech_s": 1.368,
+      "must_be_empty": false,
+      "origin": "synthetic(seed42)",
+      "sha256": "a9a50a18ee95c72b06bdea989865c30b1f857cd67df6c76415873ff5a5358ec9",
+      "special": null
+    },
+    "pause_0p8.wav": {
+      "complex": true,
+      "core": false,
+      "dur_s": 2.8,
+      "env_var": "VD_TEST_FIXTURE_PAUSE_0P8",
+      "expected_iou_min": 0.7,
+      "expected_iou_v5_defaults": 0.935,
+      "file_name": "pause_0p8.wav",
+      "gguf_n": 2,
+      "gguf_segments": [
+        [
+          32,
+          16864
+        ],
+        [
+          29216,
+          36320
+        ]
+      ],
+      "gguf_speech_s": 1.496,
+      "must_be_empty": false,
+      "origin": "synthetic(seed42)",
+      "sha256": "d8d8ca6c08d9ca1b3e8da3bde0e2ecc5ed860b10f22236bd8e371e114082e599",
+      "special": null
+    },
+    "pause_1p5.wav": {
+      "complex": true,
+      "core": false,
+      "dur_s": 3.5,
+      "env_var": "VD_TEST_FIXTURE_PAUSE_1P5",
+      "expected_iou_min": 0.7,
+      "expected_iou_v5_defaults": 0.976,
+      "file_name": "pause_1p5.wav",
+      "gguf_n": 2,
+      "gguf_segments": [
+        [
+          32,
+          16864
+        ],
+        [
+          39456,
+          47584
+        ]
+      ],
+      "gguf_speech_s": 1.56,
+      "must_be_empty": false,
+      "origin": "synthetic(seed42)",
+      "sha256": "7d337d2c2c0cdf46931f63d288edf8de3d84578206e4f25bc045f284614a6be4",
+      "special": null
+    },
+    "short0p3.wav": {
+      "complex": false,
+      "core": false,
+      "dur_s": 0.3,
+      "env_var": "VD_TEST_FIXTURE_SHORT0P3",
+      "expected_iou_min": 0.7,
+      "expected_iou_v5_defaults": 0.931,
+      "file_name": "short0p3.wav",
+      "gguf_n": 1,
+      "gguf_segments": [
+        [
+          32,
+          4800
+        ]
+      ],
+      "gguf_speech_s": 0.298,
+      "must_be_empty": false,
+      "origin": "synthetic(seed42)",
+      "sha256": "fe6e7d0406480e3facca7cb54a44b596170343a17528ad4404d51dc297bb6842",
+      "special": "short_detected"
+    },
+    "short0p5.wav": {
+      "complex": false,
+      "core": false,
+      "dur_s": 0.5,
+      "env_var": "VD_TEST_FIXTURE_SHORT0P5",
+      "expected_iou_min": 0.7,
+      "file_name": "short0p5.wav",
+      "gguf_n": 1,
+      "gguf_segments": [
+        [
+          32,
+          8000
+        ]
+      ],
+      "gguf_speech_s": 0.498,
+      "must_be_empty": false,
+      "origin": "synthetic(seed42)",
+      "sha256": "7830dce32a15c1061b4c4f13a858b970e03e1797b603f79b2f864bf8d752c583",
+      "special": null
+    },
+    "silence3.wav": {
+      "complex": false,
+      "core": false,
+      "dur_s": 3.0,
+      "env_var": "VD_TEST_FIXTURE_SILENCE3",
+      "expected_iou_min": 0.9,
+      "file_name": "silence3.wav",
+      "gguf_n": 0,
+      "gguf_segments": [],
+      "gguf_speech_s": 0.0,
+      "must_be_empty": true,
+      "origin": "synthetic(seed42)",
+      "sha256": "d303811b8c84619667cd0501342f84ec6cbe69f7aa3856dcf52fabda374c92b8",
+      "special": null
+    },
+    "slice10s.wav": {
+      "complex": false,
+      "core": false,
+      "dur_s": 10.0,
+      "env_var": "VD_TEST_FIXTURE_SLICE10S",
+      "expected_iou_min": 0.7,
+      "file_name": "slice10s.wav",
+      "gguf_n": 5,
+      "gguf_segments": [
+        [
+          9760,
+          34272
+        ],
+        [
+          36896,
+          64992
+        ],
+        [
+          71200,
+          110560
+        ],
+        [
+          112672,
+          131552
+        ],
+        [
+          137248,
+          160000
+        ]
+      ],
+      "gguf_speech_s": 8.35,
+      "must_be_empty": false,
+      "origin": "vd-bench four-speakers crop",
+      "sha256": "38091a53f0545a651b3fccffb5b0e65baa9d34bd8fa74942f225794d774130f5",
+      "special": null
+    },
+    "slice30s.wav": {
+      "complex": false,
+      "core": true,
+      "dur_s": 30.0,
+      "env_var": "VD_TEST_FIXTURE_SLICE30S",
+      "expected_iou_min": 0.9,
+      "expected_iou_v5_defaults": 0.983,
+      "file_name": "slice30s.wav",
+      "gguf_n": 8,
+      "gguf_segments": [
+        [
+          9760,
+          34272
+        ],
+        [
+          36896,
+          64992
+        ],
+        [
+          71200,
+          110560
+        ],
+        [
+          112672,
+          131552
+        ],
+        [
+          137248,
+          173024
+        ],
+        [
+          184352,
+          273888
+        ],
+        [
+          354848,
+          398816
+        ],
+        [
+          443424,
+          472544
+        ]
+      ],
+      "gguf_speech_s": 19.328,
+      "must_be_empty": false,
+      "origin": "vd-bench four-speakers crop",
+      "sha256": "57b36c38b5f9830b558fb3196e8faabbbeefaf998b4013cb8526c74daf219fd0",
+      "special": null
+    },
+    "speech_at_end.wav": {
+      "complex": true,
+      "core": false,
+      "dur_s": 4.0,
+      "env_var": "VD_TEST_FIXTURE_SPEECH_AT_END",
+      "expected_iou_min": 0.7,
+      "expected_iou_v5_defaults": 0.984,
+      "file_name": "speech_at_end.wav",
+      "gguf_n": 1,
+      "gguf_segments": [
+        [
+          31776,
+          55776
+        ]
+      ],
+      "gguf_speech_s": 1.5,
+      "must_be_empty": false,
+      "origin": "synthetic(seed42)",
+      "sha256": "19ff5193506175a3ce1eee269bbef42c1337fa937ab1931bab79e0e9c874613c",
+      "special": "tail_detected"
+    },
+    "speech_at_start.wav": {
+      "complex": true,
+      "core": false,
+      "dur_s": 4.0,
+      "env_var": "VD_TEST_FIXTURE_SPEECH_AT_START",
+      "expected_iou_min": 0.7,
+      "expected_iou_v5_defaults": 0.985,
+      "file_name": "speech_at_start.wav",
+      "gguf_n": 1,
+      "gguf_segments": [
+        [
+          32,
+          23520
+        ]
+      ],
+      "gguf_speech_s": 1.468,
+      "must_be_empty": false,
+      "origin": "synthetic(seed42)",
+      "sha256": "cb09f10eb80f6463c99d4f7d35e46783b2b047de989156d8fdb00bcc1318a562",
+      "special": null
+    },
+    "tone440_3.wav": {
+      "complex": false,
+      "core": false,
+      "dur_s": 3.0,
+      "env_var": "VD_TEST_FIXTURE_TONE440_3",
+      "expected_iou_min": 0.9,
+      "file_name": "tone440_3.wav",
+      "gguf_n": 0,
+      "gguf_segments": [],
+      "gguf_speech_s": 0.0,
+      "must_be_empty": true,
+      "origin": "synthetic(seed42)",
+      "sha256": "db6d6600a9938503c515630fff747021fddffd046813b199bc505f080b5ebacc",
+      "special": null
+    },
+    "whitenoise3.wav": {
+      "complex": false,
+      "core": false,
+      "dur_s": 3.0,
+      "env_var": "VD_TEST_FIXTURE_WHITENOISE3",
+      "expected_iou_min": 0.9,
+      "file_name": "whitenoise3.wav",
+      "gguf_n": 0,
+      "gguf_segments": [],
+      "gguf_speech_s": 0.0,
+      "must_be_empty": true,
+      "origin": "synthetic(seed42)",
+      "sha256": "0696f0c107565cfbb46b8a043c8989466401d992c39dbd9951d60f326c856733",
+      "special": null
+    }
+  },
+  "sample_rate": 16000,
+  "source": "Phase 0 parity.json gguf05 (GGUF threshold 0.5) and tune.json; fixture sha256 computed at extraction time",
+  "vad_model": {
+    "env_var": "VD_VAD_MODEL",
+    "file_name": "silero_vad_v5.onnx",
+    "sha256": "6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396",
+    "size": 2313101
+  }
+}
