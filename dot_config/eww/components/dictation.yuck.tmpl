@@ -1,102 +1,124 @@
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
 ;; ============================================ DICTATION PREVIEW ============================================
-;; Bottom-center HUD for live voice-dictation preview (plan C, success-
-;; quiet, dynamic-width prototype). Four lightweight pill variants, each
-;; containing ONLY its own state's elements (eww sizes a window to its
-;; widest child even when :visible hides it, so a single parameterized
-;; pill cannot shrink per state -- Xvfb-verified 240px floor):
-;;   dictation-pill-wave  starting (wave only) / recording (+timer/tail)
-;;   dictation-pill-spin  processing (3-dot spinner only)
-;;   dictation-pill-done  done (check glyph only)
-;;   dictation-pill-text  copied/empty (tight text via dictate.pill_text)
-;; Widths are parameterized ({width} from the collector pill_width(),
-;; like rec-frame); height comes from eww-sizes. The expanded dictation
-;; card is reserved for error alone (status row + error text).
-;; Cancelled/idle show neither window. No hint anywhere (success-quiet).
+;; Bottom-center HUD for live voice-dictation preview -- plan A (fixed
+;; canvas, inner-shell width transition, content fade, XShape click-
+;; through; supersedes the four-variant dynamic-width windows).
+;;
+;; One fixed-size transparent canvas window `dictation-pill`
+;; (dictatePillW x dictatePillH tokens, e.g. 560x68 @168). Everything
+;; pill-like (starting/recording/processing/done/copied/empty) happens
+;; inside it: the collector opens it once at the target monitor's
+;; bottom-center (pos_x = screen center - PILL_W/2, fixed) and never
+;; re-opens/re-args it per state; only leaving the pill (idle/cancelled/
+;; expired) or switching to the error card `dictation` closes/opens.
+;;
+;; Inside the canvas, one centered inner shell (class dictate-pill)
+;; carries the glass look. Its width comes from the collector-derived
+;; `dictate.pill_shell_w` (the old per-variant window width) applied as
+;; inline min-width, animated by a CSS transition (see dictation.scss).
+;; Content sits directly in the shell (single-wave structure): same-
+;; state growth (recording tail) animates smoothly; cross-state jumps
+;; are masked by the content fade (.dictate-fade transitions opacity on
+;; state changes). The collector guarantees the shell target width is
+;; at least the content natural width, so text is never clipped by the
+;; window (only cross-state min-width animation is clamped by nature).
+;;
+;; Empty/placeholder nodes must stay zero-width: wave slot collapses to
+;; min-width:0 (bars keep their floor heights but zero footprint), and
+;; timer/tail/spin/check/text labels are :visible-gated per state --
+;; invisible GTK nodes still claim natural width otherwise (measured:
+;; hidden siblings inflated a single pill to a 240px floor, and the
+;; proto2 multi-label stack to 1664px; see isolated Xvfb reports).
+;;
+;; The expanded `dictation` card is reserved for error alone (status row
+;; + error text), geometry/styling unchanged. Cancelled/idle show
+;; neither window. No hint anywhere (success-quiet).
+;;
 ;; Position is supplied by the dictate collector via pos_x/pos_y (anchor
 ;; top left, pixel placement like rec-controls, so multi-monitor
-;; placement is under collector control instead of :anchor center). Pure
-;; display: :focusable false and no buttons -- keyboard-only interaction,
-;; the window must never steal focus. The collector opens/closes all.
-;; Fixed geometry is baked from eww-sizes at the 168dpi frame; position is
-;; supplied by the dictate collector via pos_x/pos_y (anchor top left, pixel
-;; placement like rec-controls, so multi-monitor placement is under collector
-;; control instead of :anchor center). Pure display: :focusable false and no
-;; buttons -- keyboard-only interaction, the window must never steal focus.
-;; The `dictate` JSON topic (collectors/dictate.py.tmpl) carries the derived
-;; display fields; the collector also opens/closes all windows.
+;; placement stays under collector control). Pure display: :focusable
+;; false, wm-ignore, no buttons -- the window never steals focus. The
+;; collector also impression click-through: it keeps the canvas window's
+;; X ShapeInput empty while open (see dictate.py _ShapeKeeper), since
+;; the transparent canvas would otherwise eat every click.
 
 (deflisten dictate
-  :initial `{"state":"idle","status_label":"","status_tone":"accent","elapsed":"0:00","live_tail":"","committed":"","tentative":"","final":"","detail":"","error":"","text_mode":"empty","pill_text":""}`
+  :initial `{"state":"idle","status_label":"","status_tone":"accent","elapsed":"0:00","live_tail":"","committed":"","tentative":"","final":"","detail":"","error":"","text_mode":"empty","pill_text":"","pill_shell_w":72,"pill_phase":0}`
   "~/.config/eww/scripts/ewwstate listen dictate")
 
 ;; Waveform bar pixel heights (JSON int array, old->new), from levels.json
 ;; via the dictate collector. Fed by defpoll (instant snapshot, no listen
 ;; stream): at 20Hz a listen would replay startup values anyway, and the
-;; collector only publishes changed values. Verified in the isolated
-;; Xvfb harness: (for b in dictate_bars ...) parses and renders.
+;; collector only publishes changed values. Bar heights are data-driven
+;; via :style min-height (no CSS transition: data is 20Hz). Each bar
+;; needs :valign "end": a bare box defaults to fill and stretches to the
+;; slot height, silently defeating :style.
 (defpoll dictate_bars :interval "50ms" :initial "[3,3,3,3,3,3,3,3,3,3,3,3]"
   "~/.config/eww/scripts/ewwstate get dictate_bars '[3,3,3,3,3,3,3,3,3,3,3,3]'")
 
-;; Wave window: starting (wave only) / recording (+timer, +live_tail).
-;; Timer/tail use empty-text when absent so this window stays narrow;
-;; the collector width arg tracks the same content. Bar heights are
-;; data-driven via :style min-height (no CSS transition: data is 20Hz).
-;; Each bar needs :valign "end": a bare box defaults to fill and
-;; stretches to the slot height, silently defeating :style.
-(defwindow dictation-pill-wave [pos_x pos_y width]
+(defwindow dictation-pill [pos_x pos_y]
   :stacking "overlay"
   :windowtype "dialog"
   :focusable false
   :wm-ignore true
   :class "eww-dictation-pill"
-  :geometry (geometry :width { width } :height "{{ $eww.dictatePillH }}px"
+  :geometry (geometry :width "{{ $eww.dictatePillW }}px" :height "{{ $eww.dictatePillH }}px"
              :x { pos_x } :y { pos_y } :anchor "top left")
-  (box :class "dictate-pill motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "h" :space-evenly false :spacing {{ $eww.dictateGap }} :valign "center"
-    (box :class "dictate-wave-slot" :orientation "h" :space-evenly false :spacing {{ $eww.dictateWaveGap }} :valign "end"
-      (for b in dictate_bars
-        (box :class "dictate-bar dictate-bar-${dictate.status_tone}" :valign "end" :style "min-height:${b}px")))
-    (label :text "${dictate.state == 'recording' ? dictate.elapsed : ''}" :class "dictate-timer" :valign "center")
-    (label :text "${dictate.state == 'recording' ? dictate.live_tail : ''}" :class "dictate-pill-tail" :xalign 0 :wrap false :valign "center")))
-
-;; Spin window: processing only (3-dot pulse). Each dot needs
-;; :valign "center" (bare box defaults to fill -> vertical sticks).
-(defwindow dictation-pill-spin [pos_x pos_y width]
-  :stacking "overlay"
-  :windowtype "dialog"
-  :focusable false
-  :wm-ignore true
-  :class "eww-dictation-pill"
-  :geometry (geometry :width { width } :height "{{ $eww.dictatePillH }}px"
-             :x { pos_x } :y { pos_y } :anchor "top left")
-  (box :class "dictate-pill motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "h" :space-evenly false :spacing {{ $eww.dictateWaveGap }} :valign "center" :halign "center"
-    (box :class "dictate-spin-dot dictate-spin-1" :valign "center")
-    (box :class "dictate-spin-dot dictate-spin-2" :valign "center")
-    (box :class "dictate-spin-dot dictate-spin-3" :valign "center")))
-
-;; Done window: success check glyph only.
-(defwindow dictation-pill-done [pos_x pos_y width]
-  :stacking "overlay"
-  :windowtype "dialog"
-  :focusable false
-  :wm-ignore true
-  :class "eww-dictation-pill"
-  :geometry (geometry :width { width } :height "{{ $eww.dictatePillH }}px"
-             :x { pos_x } :y { pos_y } :anchor "top left")
-  (box :class "dictate-pill motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "h" :space-evenly false :spacing 0 :valign "center" :halign "center"
-    (label :text "✓" :class "dictate-check" :valign "center" :halign "center")))
-
-;; Text window: copied/empty tight text (dictate.pill_text from collector).
-(defwindow dictation-pill-text [pos_x pos_y width]
-  :stacking "overlay"
-  :windowtype "dialog"
-  :focusable false
-  :wm-ignore true
-  :class "eww-dictation-pill"
-  :geometry (geometry :width { width } :height "{{ $eww.dictatePillH }}px"
-             :x { pos_x } :y { pos_y } :anchor "top left")
-  (box :class "dictate-pill motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "h" :space-evenly false :spacing 0 :valign "center" :halign "center"
-    (label :text "${dictate.pill_text}" :class "dictate-status dictate-status-${dictate.status_tone}" :valign "center")))
+  ;; Root centers the shell in the fixed canvas (halign center: a bare
+  ;; root box defaults to fill and would eat the shell min-width).
+  ;; Content fade: the shell carries a fade-phase class whose animation
+  ;; restarts (opacity 0.15 -> 1) only when the collector flips
+  ;; pill_phase, i.e. on real state-group changes -- tail growth within
+  ;; recording keeps the phase and never re-fades (Xvfb-verified; the
+  ;; two phase classes must use DIFFERENT animation names or GTK treats
+  ;; them as the same animation and does not restart). The shell
+  ;; min-width transition runs underneath throughout. Content
+  ;; visibility is per-state :visible gating inside, so hidden nodes
+  ;; add no natural width. The shell min-width is a CONTENT-box width
+  ;; (GTK adds padding/border on top -- Xvfb-measured overage exactly
+  ;; 2*padH+2 border), so the inline value subtracts 2*PILL_PAD_H+2;
+  ;; pill_shell_w itself stays the outer (window-era) width and now
+  ;; carries the design padding + constant lead (CSS horizontal
+  ;; padding is 0; see styles/dictation.scss.tmpl + pill_width), so
+  ;; the visible side gap is padH+border+LEAD/2 at any width. The guard
+  ;; compares the STRING form (`+ ''`) because eww has no null literal
+  ;; and ==/&&/! on a missing/null field raise f64/bool conversion
+  ;; errors that fail the whole window (Xvfb-verified on eww 0.5): a
+  ;; missing pill_shell_w interpolates as the literal text "null", so
+  ;; 'null'/'true'/'' fall back to the 72px minimum shell (content-box
+  ;; 72-(2*padH+2)) while numbers and numeric strings pass through and
+  ;; animate normally. pill_phase needs no guard: `== 1` on a missing
+  ;; or null phase is simply false (-> fadeph-a), verified clean.
+  ;; Inner content is wrapped in its own halign-center box: a shell with
+  ;; min-width > content would otherwise left-align its children
+  ;; (the old variant windows centered via the ROOT box instead).
+  (box :class "dictate-canvas motion-${motion_mode == 'on' ? 'on' : 'off'}" :orientation "h" :space-evenly false :spacing 0 :halign "center" :valign "center"
+    (box :class "dictate-pill dictate-shell dictate-shell-${dictate.status_tone} dictate-fadeph-${dictate.pill_phase == 1 ? 'b' : 'a'}" :orientation "h" :space-evenly false :halign "center" :valign "center" :hexpand false
+      :style "min-width:${dictate.pill_shell_w + '' == 'null' || dictate.pill_shell_w + '' == 'true' || dictate.pill_shell_w + '' == '' ? 72 - (2 * {{ $eww.dictatePillPadH }} + 2) : dictate.pill_shell_w - (2 * {{ $eww.dictatePillPadH }} + 2)}px"
+      (box :class "dictate-shell-inner" :orientation "h" :space-evenly false :halign "center" :valign "center" :hexpand true
+      :spacing {{ $eww.dictateGap }}
+      ;; Wave slot: true footprint only in starting/recording; collapses
+      ;; to 0 in spin/done/text states (bars render at floor height with
+      ;; zero width, so they never widen the shell).
+      (box :class "dictate-wave-slot ${dictate.state == 'starting' || dictate.state == 'recording' ? 'dictate-wave-on' : 'dictate-wave-off'}"
+           :orientation "h" :space-evenly false :spacing {{ $eww.dictateWaveGap }} :valign "end"
+           :visible "${dictate.state == 'starting' || dictate.state == 'recording'}"
+        (for b in dictate_bars
+          (box :class "dictate-bar dictate-bar-${dictate.status_tone}" :valign "end" :style "min-height:${b}px")))
+      (label :text "${dictate.elapsed}" :class "dictate-timer" :valign "center"
+             :visible "${dictate.state == 'recording'}")
+      (label :text "${dictate.live_tail}" :class "dictate-pill-tail" :xalign 0 :wrap false :valign "center"
+             :visible "${dictate.state == 'recording' && dictate.live_tail != ''}")
+      ;; Processing 3-dot spinner (visible only while processing).
+      (box :class "dictate-spin-row" :orientation "h" :space-evenly false :spacing {{ $eww.dictateWaveGap }} :valign "center"
+           :visible "${dictate.state == 'processing'}"
+        (box :class "dictate-spin-dot dictate-spin-1" :valign "center")
+        (box :class "dictate-spin-dot dictate-spin-2" :valign "center")
+        (box :class "dictate-spin-dot dictate-spin-3" :valign "center"))
+      (label :text "✓" :class "dictate-check" :valign "center"
+             :visible "${dictate.state == 'done'}")
+      (label :text "${dictate.pill_text}" :class "dictate-status dictate-status-${dictate.status_tone}" :valign "center"
+             :visible "${dictate.pill_text != ''}")))))
 
 (defwindow dictation [pos_x pos_y]
   :stacking "overlay"

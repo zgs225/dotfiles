@@ -7,17 +7,31 @@ Polls the backend single-source state file
 ``dictate`` (JSON object string, consumed by a deflisten in
 components/dictation.yuck.tmpl) plus ``dictate_bars`` (JSON int array,
 the 12 waveform bar pixel heights old->new), and drives the dictation
-eww windows (plan C dual-state, success-quiet, dynamic-width pill):
-the compact pill variants (``dictation-pill-wave`` for
-starting/recording, ``dictation-pill-spin`` for processing,
-``dictation-pill-done`` for done, ``dictation-pill-text`` for
-copied/empty) while the state is active or a quiet terminal, each
-content-sized via a ``width`` window arg (see ``pill_width`` and
-``pill_surface``), and the expanded ``dictation`` card for error only.
-Cancelled and idle show neither. Windows open on the monitor holding
-the dictation target window (bottom-center), and close when the state
-expires.
-target window (bottom-center), and close when the state expires.
+eww windows (plan A: one fixed canvas + inner-shell CSS transition +
+content fade + XShape click-through; supersedes the plan-C four-variant
+dynamic-width windows): a single fixed-size transparent canvas window
+``dictation-pill`` (``PILL_W`` x ``PILL_H`` tokens) hosts every pill
+state, opened once at the target monitor's bottom-center (pos_x =
+screen center - PILL_W/2, fixed) and never re-opened/re-argued per
+state; the inner shell width target (``pill_shell_w`` in the payload,
+derived by ``pill_width`` from the same content budgeting as before)
+animates via CSS ``min-width`` transition for same-state growth, and
+the ``pill_phase`` payload bit flips on state-group changes to restart
+the content fade. The expanded ``dictation`` card remains for error
+only (opened/closed via window switching). Cancelled and idle show
+neither. Windows open on the monitor holding the dictation target
+window (bottom-center), and close when the state expires.
+
+Click-through: the 560x68 transparent canvas would otherwise eat every
+click in its rectangle (GTK windows own the full input shape). While
+the canvas is open, a lightweight daemon thread (``_ShapeKeeper``)
+keeps its X ShapeInput empty via python-xlib, re-asserting at
+``SHAPE_INTERVAL`` (GTK/GDK resets the input shape to the full window
+on expose/redraw, measured ~100ms in isolated Xvfb; the keeper beats
+that with margin). The HUD has no clickable controls, so full
+click-through loses nothing. Missing python-xlib/display degrades to
+no keeper -- the collector keeps working, the canvas just blocks
+clicks like before.
 
 Backend contract (frozen; this collector only reads it)::
 
@@ -68,6 +82,8 @@ import json
 import math
 import os
 import re
+import subprocess
+import threading
 import time
 
 from framework import PollCollector, collector
@@ -92,7 +108,11 @@ WAVE_H = {{ $eww.dictateWaveH }}
 WAVE_FLOOR = {{ $eww.dictateWaveFloor }}
 
 def text_px(text: str, font: int) -> int:
-    """Rough rendered width: fullwidth ~1.0x font, ASCII ~0.55x, space 0.3x."""
+    """Fallback text estimate: CJK 1.0x font, ASCII 0.55x, space 0.3x.
+
+    Retained only as the no-PIL/no-fontconfig fallback inside
+    :func:`measured_text_px` (and for source-compat callers).
+    """
     total = 0.0
     for ch in text or "":
         if ch == " ":
@@ -105,98 +125,304 @@ def text_px(text: str, font: int) -> int:
 
 
 def text_px_wide(text: str, font: int) -> int:
-    """text_px with CJK budgeted at 1.25x font (WenKai renders wide;
-    measured ~19.5px per fullwidth char at the 16px tail font)."""
-    total = 0.0
-    for ch in text or "":
-        if ch == " ":
-            total += 0.3 * font
-        elif ord(ch) >= 0x1100:
-            total += 1.25 * font
-        else:
-            total += 0.55 * font
-    return int(round(total))
+    """Legacy alias of :func:`text_px` (the old 1.25x CJK budget was a
+    ~25% over-estimate -- see :func:`measured_text_px`)."""
+    return text_px(text, font)
+
+
+# ----------------------------------------------------------------------
+# Measured text widths (PIL + fontconfig), with heuristic fallback
+# ----------------------------------------------------------------------
+# The pill shell centres its content; any systematic error in the
+# content budget becomes visible left/right breathing room (the
+# excess is split evenly by the halign-centre inner box). The old
+# heuristic budgeted CJK at 1.25x font, the ellipsis as halfwidth,
+# the timer at 0.65x + 12px, etc. -- up to ~80px too wide on a full
+# tail (~40px extra gap per side, Xvfb-baseline-measured).
+#
+# Font resolution MUST be exact-family: `fc-match "LXGW WenKai"`
+# fuzzily falls back to JetBrainsMono (no CJK glyphs; PIL then
+# measures ~9.6px/char while GTK renders fullwidth 16px), which
+# under-measures every CJK string. _fc_exact_file() instead scans
+# `fc-list` output and matches the family field exactly
+# ("LXGW WenKai" preferred, "Noto Sans CJK SC" as CJK fallback;
+# "JetBrains Mono" for the timer), cached per process. No absolute
+# font paths are hardcoded. Same-family bold: WenKai ships no Bold
+# face, GTK synthesises from Medium -- Regular and Medium advances
+# are identical for these strings (measured), so status/check use
+# the regular file.
+
+_FONT_CACHE: dict = {}
+_FONT_LOCK = threading.Lock()
+_FC_LIST_CACHE: str | None = None
+
+
+def _fc_list_text() -> str:
+    """Full `fc-list -f '%{family}|%{style}|%{file}'` dump (cached)."""
+    global _FC_LIST_CACHE
+    if _FC_LIST_CACHE is not None:
+        return _FC_LIST_CACHE
+    try:
+        out = subprocess.run(
+            ["fc-list", "-f", "%{family}|%{style}|%{file}\n"],
+            capture_output=True, text=True, timeout=5.0,
+        ).stdout
+    except Exception:
+        out = ""
+    _FC_LIST_CACHE = out
+    return out
+
+
+def _fc_exact_file(families: tuple[str, ...]) -> str | None:
+    """Font file whose family field EXACTLY matches one of ``families``.
+
+    Scans the cached fc-list dump; first family in preference order
+    wins, Regular style preferred within a family. Returns None when
+    fontconfig/fc-list is unavailable or no exact family exists --
+    callers then fall back to the heuristic estimator.
+    """
+    cache_key = ("exact", families)
+    with _FONT_LOCK:
+        if cache_key in _FONT_CACHE:
+            return _FONT_CACHE[cache_key]
+    path = None
+    try:
+        rows = []
+        for line in _fc_list_text().splitlines():
+            parts = line.split("|")
+            if len(parts) < 3:
+                continue
+            rows.append((parts[0], parts[1], parts[2]))
+        for fam in families:
+            exact = [r for r in rows
+                     if fam in [f.strip() for f in r[0].split(",")]]
+            if not exact:
+                continue
+            regular = [r for r in exact if "Regular" in r[1]
+                       and "Italic" not in r[1]
+                       and "ExtraLight" not in r[0] and "ExtraBold" not in r[0]
+                       and "Light" not in r[1]]
+            chosen = (regular or exact)[0]
+            if chosen[2] and os.path.isfile(chosen[2]):
+                path = chosen[2]
+                break
+    except Exception:
+        path = None
+    with _FONT_LOCK:
+        _FONT_CACHE[cache_key] = path
+    return path
+
+
+def _pil_font(kind: str, size: int):
+    """Cached PIL font for a pill label kind, or None if unavailable."""
+    key = ("font", kind, size)
+    with _FONT_LOCK:
+        if key in _FONT_CACHE:
+            return _FONT_CACHE[key]
+    font = None
+    if kind == "mono":
+        families = ("JetBrains Mono",)
+    elif kind in ("tail", "status", "check"):
+        families = ("LXGW WenKai", "Noto Sans CJK SC")
+    else:
+        families = ("LXGW WenKai", "Noto Sans CJK SC")
+    path = _fc_exact_file(families)
+    if path:
+        try:
+            from PIL import ImageFont
+            font = ImageFont.truetype(path, size)
+        except Exception:
+            font = None
+    with _FONT_LOCK:
+        _FONT_CACHE[key] = font
+    return font
+
+
+_PANGO_LAYOUTS: dict = {}
+
+
+def _pango_layout(kind: str, size: int):
+    """Cached Pango layout for a pill label kind+size, or None.
+
+    Families mirror styles/dictation.scss.tmpl exactly (the eww
+    global * rule prepends JetBrainsMono Nerd Font, whose CJK/ASCII
+    advances match JetBrains Mono; Pango per-character fallback then
+    lands identically for the pill strings). Absolute size so Pango
+    units are CSS pixels (size * Pango.SCALE). Bold for status/check
+    (.dictate-status/.dictate-check font-weight: bold); letter
+    spacing (+0.6px/char for .dictate-status) is added arithmetically
+    in measured_text_px since this Pango build exposes no
+    AttrLetterSpacing setter. Returns None (caller falls back) when
+    PyGObject/PangoCairo/cairo are unavailable.
+    """
+    key = (kind, size)
+    with _FONT_LOCK:
+        if key in _PANGO_LAYOUTS:
+            return _PANGO_LAYOUTS[key]
+    layout = None
+    try:
+        import gi
+        gi.require_version("Pango", "1.0")
+        gi.require_version("PangoCairo", "1.0")
+        from gi.repository import Pango, PangoCairo
+        import cairo
+        families = {
+            "tail": "LXGW WenKai, Noto Sans CJK SC, sans-serif",
+            "mono": "JetBrains Mono, monospace",
+            "status": "LXGW WenKai, Noto Sans CJK SC, sans-serif",
+            "check": "LXGW WenKai, Noto Sans CJK SC, sans-serif",
+        }
+        fd = Pango.FontDescription.from_string(families.get(kind, families["tail"]))
+        if kind in ("status", "check"):
+            fd.set_weight(Pango.Weight.BOLD)
+        fd.set_absolute_size(int(size * Pango.SCALE))
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 16, 16)
+        ctx = PangoCairo.create_context(cairo.Context(surf))
+        layout = Pango.Layout.new(ctx)
+        layout.set_font_description(fd)
+    except Exception:
+        layout = None
+    with _FONT_LOCK:
+        _PANGO_LAYOUTS[key] = layout
+    return layout
+
+
+def measured_text_px(text: str, kind: str, size: int) -> int:
+    """Rendered advance width (px) of ``text`` for pill label ``kind``.
+
+    Primary path is PangoCairo layout measurement (:func:`_pango_layout`),
+    which resolves per-character font fallback exactly like the GTK
+    renderer (ASCII from JetBrainsMono, CJK from WenKai/Noto), so
+    mixed strings measure true. Fallback chain when Pango is absent:
+    PIL with per-character family choice (ASCII -> JetBrains Mono file,
+    CJK -> WenKai file, via _pil_font), then the :func:`text_px`
+    heuristic (CJK 1.0x font). This is the ONLY definition -- an
+    earlier duplicate definition silently shadowed the correct one
+    (kind="mono" was measured with WenKai); do not re-add a second
+    measured_text_px.
+    """
+    if not text:
+        return 0
+    layout = _pango_layout(kind, size)
+    if layout is not None:
+        try:
+            layout.set_text(text, -1)
+            w, _ = layout.get_pixel_size()
+            if kind == "status":
+                w += int(round(0.6 * len(text)))  # CSS letter-spacing .6px
+            return int(w)
+        except Exception:
+            pass
+    font = _pil_font(kind, size)
+    if font is not None:
+        try:
+            if kind == "mono":
+                return int(round(font.getlength(text)))
+            # Per-character split keeps ASCII on the mono advances and
+            # CJK on the WenKai advances (GTK fallback semantics).
+            mono = _pil_font("mono", size)
+            total = 0.0
+            buf_ascii = ""
+            def flush(s):
+                nonlocal total
+                if s:
+                    total += (mono or font).getlength(s)
+            for ch in text:
+                if ord(ch) < 0x1100:
+                    buf_ascii += ch
+                else:
+                    flush(buf_ascii); buf_ascii = ""
+                    total += font.getlength(ch)
+            flush(buf_ascii)
+            if kind == "status":
+                total += 0.6 * len(text)
+            return int(round(total))
+        except Exception:
+            pass
+    return text_px(text, size)
 
 
 def _quantize_width(raw: int) -> int:
-    """Clamp to [PILL_MIN_W, PILL_MAX_W] and round up to the 8px grid."""
-    raw = max(PILL_MIN_W, min(PILL_MAX_W, raw))
-    return ((raw + PILL_GRID - 1) // PILL_GRID) * PILL_GRID
+    """Clamp to [PILL_MIN_W, PILL_MAX_W], 1px resolution (ceil).
+
+    The former 8px grid injected up to 4px/side of width-dependent
+    gap error (target rounded up, natural width did not); strict
+    constant-gap needs the target to track measured content at 1px.
+    Ceil (not round) keeps target >= natural+2*G on fractional sums.
+    """
+    raw = max(PILL_MIN_W, min(PILL_MAX_W, int(math.ceil(raw))))
+    return raw
 
 
 def pill_width(payload: dict) -> int:
-    """Dynamic pill width (px) for a derive() payload.
+    """Inner-shell target width (outer px) for a derive() payload.
 
-    Content-only sizing (the pill yuck renders icon-only states; the
-    status_label field still exists for compat but is not visible):
-      starting   wave only, but the wave window always carries timer+
-                 tail boxes (empty text in starting), so budget both
-                 inter-child gaps             (expect ~144 @168, measured
-                 natural width 139 in Xvfb)
-      recording  wave + gap + timer+safety [+ gap+tail+safety]
-                 (expect ~184 no-tail / ~280 short / <=560 full @168;
-                 safety margins per the constants above)
-      processing spinner dots only               (expect ~72)
-      done       check glyph only                (expect ~72)
-      copied     COPIED_TEXT + safety margin     (expect ~176)
-      empty      EMPTY_TEXT + safety margin      (expect ~152)
-    The text variants add a safety margin: eww ellipsizes a label whose
-    estimated width is even slightly under the rendered width (measured:
-    copied at the raw estimate truncates to "Ctrl…"). Timer is the mono
-    `elapsed` string estimated at 0.65*font per char + TIMER_SAFETY_
-    MARGIN ("0:07" = 4 chars); live_tail is capped at TAIL_MAX_CHARS
-    and budgeted via text_px_wide + TAIL_SAFETY_MARGIN so the full
-    16-char tail plus its ellipsis fits under PILL_MAX_W without a
-    second GTK ellipsize. Unknown states fall back to the timer-only
-    width (they never open the pill anyway).
+    Strict constant-gap semantics (field name unchanged)::
+
+        target = measured_content + 2 * PILL_GAP
+        visible_gap_each_side = PILL_GAP  (32px @168, 17px @96)
+
+    for EVERY pill state and width: the centred inner box splits the
+    slack, the CSS padding/border are inside the measured budget, so
+    target-natural == PILL_GAP always -- which doubles as the
+    animation lead (a publish step growing content by <= PILL_GAP
+    never lets the new natural width overtake the old animated
+    min-width, so the CSS transition never clamps). The yuck
+    subtracts 2*PILL_PAD_H+2 when applying the inline min-width
+    (content-box), as before.
+
+    Content widths are MEASURED from the exact-family font files
+    (measured_text_px; PIL + fc-list, cached) -- GTK's own advances,
+    verified screenshot-side to keep target >= natural in every
+    state (no clamp regime). The pre-fix fuzzy fc-match path and
+    the older 1.25x heuristic both mis-measured CJK by tens of px.
+
+    Per-state content @168 (expect): starting wave (~145);
+    recording wave+gap+timer [+gap+tail] (217\u2013\u2264484);
+    processing spin (~105); done check (~90); copied/empty (~190/~155).
+    Full-tail worst case = 484 <= PILL_MAX_W canvas-clamped only by
+    the 8px quantization grid; quantize-up may exceed the cap by <8px
+    and _quantize_width clamps back. Unknown states fall back to the
+    timer-only width (never shown).
     """
     state = payload.get("state") or "idle"
-    pad = 2 * PILL_PAD_H
     gap = DICTATE_GAP
+    base = 2 * PILL_GAP  # strict constant side gap (also the anim lead)
     if state == "starting":
-        return _quantize_width(pad + WAVE_SLOT_W + 2 * gap)
+        return _quantize_width(base + WAVE_SLOT_W)
     if state == "recording":
         elapsed = payload.get("elapsed") or "0:00"
-        timer_w = (int(round(0.65 * TIMER_FONT * len(elapsed)))
-                   + TIMER_SAFETY_MARGIN)
-        width = pad + WAVE_SLOT_W + gap + timer_w
+        timer_w = measured_text_px(elapsed, "mono", TIMER_FONT)
+        width = base + WAVE_SLOT_W + gap + timer_w
         tail = payload.get("live_tail") or ""
         if tail:
-            width += (gap + text_px_wide(tail[:TAIL_MAX_CHARS], TAIL_FONT)
-                      + TAIL_SAFETY_MARGIN)
+            width += gap + measured_text_px(tail[:TAIL_MAX_CHARS],
+                                            "tail", TAIL_FONT)
         return _quantize_width(width)
     if state == "processing":
-        return _quantize_width(pad + SPIN_SLOT_W)
+        return _quantize_width(base + max(SPIN_SLOT_W, 2 * SPIN_DOT))
     if state == "done":
-        return _quantize_width(pad + CHECK_W)
+        return _quantize_width(base + CHECK_W)
     if state == "copied":
-        return _quantize_width(pad + text_px(COPIED_TEXT, META_FONT) + 16)
+        return _quantize_width(base + measured_text_px(COPIED_TEXT, "status", META_FONT))
     if state == "empty":
-        return _quantize_width(pad + text_px(EMPTY_TEXT, META_FONT) + 16)
+        return _quantize_width(base + measured_text_px(EMPTY_TEXT, "status", META_FONT))
     elapsed = payload.get("elapsed") or "0:00"
-    timer_w = (int(round(0.65 * TIMER_FONT * len(elapsed)))
-               + TIMER_SAFETY_MARGIN)
-    return _quantize_width(pad + timer_w)
+    timer_w = measured_text_px(elapsed, "mono", TIMER_FONT)
+    return _quantize_width(base + timer_w)
 
 
-# Window name -> (width, height) for bottom-center placement. The pill
-# entries are the legacy fixed size; the live pill variants are
-# dynamic-width, so bottom_center() takes an explicit width override.
+# Window name -> (width, height) for bottom-center placement. Plan A:
+# one fixed canvas ``dictation-pill`` (PILL_W x PILL_H tokens) hosts
+# every pill state; ``dictation`` is the error-only card. bottom_center
+# keeps its explicit-width override for compatibility/tests.
 WIN_SIZES = {
     "dictation": (W, H),
     "dictation-pill": (PILL_W, PILL_H),
-    "dictation-pill-wave": (PILL_W, PILL_H),
-    "dictation-pill-spin": (PILL_W, PILL_H),
-    "dictation-pill-done": (PILL_W, PILL_H),
-    "dictation-pill-text": (PILL_W, PILL_H),
 }
-PILL_SURFACES = (
-    "dictation-pill-wave",
-    "dictation-pill-spin",
-    "dictation-pill-done",
-    "dictation-pill-text",
-)
-ALL_WINDOWS = PILL_SURFACES + ("dictation",)
+#: The canvas window whose X input shape the keeper empties.
+CANVAS_WINDOW = "dictation-pill"
+ALL_WINDOWS = (CANVAS_WINDOW, "dictation")
 
 # Dynamic pill width grammar (prototype): pure function of the derived
 # display payload, quantized to an 8px grid so a growing live_tail only
@@ -207,16 +433,25 @@ SPIN_SLOT_W = 3 * SPIN_DOT + 2 * WAVE_GAP
 PILL_MIN_W = 72
 PILL_MAX_W = 560
 PILL_GRID = 8
-# Safety margins for the recording terms (live WenKai render is wider
-# than the 1.0x/0.6x estimates; at the old widths GTK ellipsized the
-# timer to "0:…" and clipped the tail's last char). Timer gets a flat
-# margin, tail gets a flat margin (the ellipsis budget), and CJK tail
-# chars are budgeted at 1.05x font (see text_px_wide). Copied/empty keep
-# their own +16 margin (already verified complete at live size).
+# Constant visible side gap (strict-spacing fix): every pill state
+# targets measured_content + 2*PILL_GAP, split evenly by the centred
+# inner box + CSS pad/border, so the visible gap is PILL_GAP on each
+# side at ANY width (32px @168 frame, 17px @96 -- the starting-state
+# look). PILL_GAP is also the animation lead: target-natural includes
+# it, so a single publish step growing content by <= PILL_GAP keeps
+# the old animated min-width >= the new natural width and the CSS
+# transition stays smooth with no clamp jump. Scaled from the pad
+# token: G = padH + 14 @168 (18+14=32), proportionally 10+7=17 @96
+# via round(padH * 32/18).
+PILL_GAP = max(12, int(round(PILL_PAD_H * 32 / 18)))
+# Back-compat alias (earlier spacing round named the lead PILL_LEAD).
+PILL_LEAD = PILL_GAP
+# Legacy margins retained for source compat only (no longer added on
+# top of measured widths; pill_width uses measured_text_px + LEAD).
 TEXT_SAFETY_MARGIN = 16
 TIMER_SAFETY_MARGIN = 12
 TAIL_SAFETY_MARGIN = 8
-CHECK_W = max(16, int(round(META_FONT * 1.1)))
+CHECK_W = max(16, int(round(measured_text_px("\u2713", "check", META_FONT))))
 COPIED_TEXT = "已复制，按 Ctrl+V"
 EMPTY_TEXT = "未检测到语音"
 # (TAIL_MAX_CHARS is defined below, next to LIVE_TAIL_CHARS.)
@@ -447,6 +682,25 @@ def tail_text(text: str, limit: int = TAIL_FINAL) -> str:
     return "…" + text[-limit:]
 
 
+def _fade_group(state: str) -> int:
+    """Fade-phase bit for the canvas content fade (plan A).
+
+    0 for the wave family (starting/recording), 1 for everything else
+    (processing/done/copied/empty/error/idle/cancelled). The yuck maps
+    pill_phase 0/1 to two CSS classes with DIFFERENT animation names
+    (dictate-fade-a / dictate-fade-b): GTK only restarts an animation
+    when its name changes, so identical names never re-fade. Keeping
+    starting and recording in one group means starting->recording and
+    per-char tail growth publish the same phase (no fade restart --
+    the min-width transition carries the growth), while entering
+    processing/done/copied/empty flips the bit and the fade masks the
+    cross-state natural-width jump. Pure function of state: the same
+    payload always carries the same phase, so deflisten replays and
+    redundant publishes are harmless.
+    """
+    return 0 if state in ("starting", "recording") else 1
+
+
 def derive(data: dict) -> dict:
     """Backend preview.json -> display fields for dictation.yuck."""
     state = data.get("state") or "idle"
@@ -512,7 +766,7 @@ def derive(data: dict) -> dict:
                                  for m in INSTALL_MARKERS):
         label = INSTALL_LABEL
 
-    return {
+    payload = {
         "state": state,
         "status_label": label,
         "status_tone": tone,
@@ -525,10 +779,19 @@ def derive(data: dict) -> dict:
         "detail": detail,
         "error": error_field,
         "text_mode": mode,
-        # pill-text variant wording (copied/empty only; read-only derive)
+        # pill-text wording (copied/empty only; read-only derive)
         "pill_text": (COPIED_TEXT if state == "copied"
                       else EMPTY_TEXT if state == "empty" else ""),
     }
+    # Plan-A canvas fields (filled here so every payload consumer --
+    # yuck deflisten included -- sees them from the first publish):
+    # pill_shell_w drives the inner shell min-width transition;
+    # pill_phase is a pure function of the state (0/1 by state group,
+    # see _fade_group) so the yuck fade restarts exactly on real
+    # state-group changes and never on recording tail growth.
+    payload["pill_shell_w"] = pill_width(payload)
+    payload["pill_phase"] = _fade_group(state)
+    return payload
 
 
 # ----------------------------------------------------------------------
@@ -576,21 +839,19 @@ def clamp(value: int, lo: int, hi: int) -> int:
 
 
 def pill_surface(state: str) -> str | None:
-    """Internal pill variant for a desired-pill state (see ALL_WINDOWS).
+    """Legacy per-state pill variant (plan C). Retired by plan A.
 
-    eww sizes a window to its widest child even when :visible hides it,
-    so one parameterized pill cannot shrink below the sum of every
-    state's natural widths (measured 240px floor in Xvfb). Each variant
-    window therefore contains only its own state's elements.
+    The four variant windows are gone: every pill state now renders
+    inside the single fixed ``dictation-pill`` canvas, with
+    ``:visible``-gated content (hidden GTK nodes claim spacing but no
+    width when gated -- the old 240px-floor problem was UNGATED empty
+    labels). Kept as a pure compat shim returning the canvas name for
+    pill states: any external caller still asking "which surface for
+    this state" gets the one true answer.
     """
-    if state in ("starting", "recording"):
-        return "dictation-pill-wave"
-    if state == "processing":
-        return "dictation-pill-spin"
-    if state == "done":
-        return "dictation-pill-done"
-    if state in ("copied", "empty"):
-        return "dictation-pill-text"
+    if state in ("starting", "recording", "processing", "done",
+                 "copied", "empty"):
+        return CANVAS_WINDOW
     return None
 
 
@@ -677,21 +938,22 @@ async def focused_window_center() -> tuple[float, float]:
 class _CollectorState:
     """Mutable per-collector cache (monitors TTL + position signature)."""
 
-    __slots__ = ("mons", "mons_at", "sig", "pos", "open", "tries", "pill_w")
+    __slots__ = ("mons", "mons_at", "sig", "pos", "open", "tries", "keeper")
 
     def __init__(self) -> None:
         self.mons: list[dict] = []
         self.mons_at: float = 0.0
-        # (session, target_win, desired_window, width_key); window and the
-        # quantized pill width included so a pill<->card switch OR a
-        # content-width change re-resolves geometry and re-applies open
-        # once (in place for an already-open pill).
-        self.sig: tuple[str, str, str, int] | None = None
+        # (session, target_win, desired_window); NO width term any more
+        # (plan A): the canvas geometry is fixed, inner-shell width is a
+        # payload/CSS matter, so content changes never reposition or
+        # re-open the window.
+        self.sig: tuple[str, str, str] | None = None
         self.pos: tuple[int, int] | None = None
-        self.pill_w: int | None = None  # last applied pill width (px)
         # window name -> bool, tracked locally after seeding in setup()
         self.open: dict[str, bool] = {w: False for w in ALL_WINDOWS}
         self.tries: int = 0  # consecutive target-geometry failures
+        # click-through keeper for the canvas window (started in setup)
+        self.keeper = _ShapeKeeper()
 
 
 async def monitors(st: _CollectorState) -> list[dict]:
@@ -742,6 +1004,133 @@ async def resolve_position(st: _CollectorState, target_win: str,
 
 
 # ----------------------------------------------------------------------
+# Click-through shape keeper (X ShapeInput stays empty while canvas open)
+# ----------------------------------------------------------------------
+
+#: Re-assert period for the empty ShapeInput. GTK/GDK resets a window's
+#: input shape to its full rectangle on expose/redraw (measured ~100ms
+#: in isolated Xvfb round-trips), so the keeper must beat that with
+#: margin; 25ms costs one tiny X request per tick on an idle thread.
+SHAPE_INTERVAL = 0.025
+#: How long the keeper waits for a window id to appear after open.
+SHAPE_LOOKUP_TRIES = 40
+SHAPE_LOOKUP_DELAY = 0.05
+
+
+class _ShapeKeeper:
+    """Daemon thread keeping the canvas window click-transparent.
+
+    While ``enabled`` is set (canvas open), resolves the eww window id
+    for CANVAS_WINDOW ("Eww - dictation-pill") via xdotool once, then
+    re-asserts an empty X ShapeInput (python-xlib ``shape_rectangles``
+    Set/Input) every SHAPE_INTERVAL seconds: GTK resets the input
+    shape to the full window rectangle on every expose/redraw
+    (measured ~100ms cycle in isolated Xvfb), so a one-shot set would
+    silently stop being transparent within a frame or two. The X
+    requests run on this thread's own connection; the collector's
+    asyncio loop is never touched. Any failure (no python-xlib, no
+    DISPLAY, window gone) degrades silently: the canvas simply blocks
+    clicks again, exactly as it did before plan A. No logging spam --
+    errors only clear the resolved id so the next tick retries lookup.
+    """
+
+    def __init__(self) -> None:
+        self._stop = threading.Event()
+        self._enabled = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._wid: int | None = None
+        #: number of successful empty-shape assertions (observability)
+        self.applies: int = 0
+
+    # -- lifecycle ------------------------------------------------------
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(
+            target=self._run, name="dictate-shape-keeper", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._enabled.clear()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+            self._thread = None
+
+    def set_enabled(self, on: bool) -> None:
+        """Canvas open -> keep shape empty; closed -> drop everything."""
+        if on:
+            self._enabled.set()
+        else:
+            self._enabled.clear()
+            self._wid = None
+
+    # -- worker ---------------------------------------------------------
+    def _run(self) -> None:
+        try:
+            from Xlib import display as xdisplay  # python-xlib, optional
+        except Exception:
+            return  # no Xlib: degrade silently, collector unaffected
+        dpy = None
+        try:
+            try:
+                dpy = xdisplay.Display()
+            except Exception:
+                return  # no DISPLAY / unreachable X: degrade silently
+            # window.shape_rectangles(op, kind, ordering, xoff, yoff, rects)
+            # op=0 (Set), kind=2 (Input), ordering=0 (YXSorted): the
+            # python-xlib bound method wraps XShapeCombineRectangles.
+            while not self._stop.is_set():
+                if self._enabled.is_set():
+                    try:
+                        if self._wid is None:
+                            self._wid = self._lookup(dpy)
+                        if self._wid is not None:
+                            win = dpy.create_resource_object(
+                                "window", self._wid)
+                            win.shape_rectangles(0, 2, 0, 0, 0, [])
+                            dpy.sync()
+                            self.applies += 1
+                    except Exception:
+                        # Window died / X hiccup: forget the id, retry
+                        # lookup on a later tick. Never raise, never log.
+                        self._wid = None
+                self._stop.wait(SHAPE_INTERVAL)
+        finally:
+            if dpy is not None:
+                try:
+                    dpy.close()
+                except Exception:
+                    pass
+
+    def _lookup(self, dpy) -> int | None:
+        """Resolve the canvas window id, waiting briefly for map."""
+        import subprocess  # thread-local import: keeper only
+        for _ in range(SHAPE_LOOKUP_TRIES):
+            if self._stop.is_set() or not self._enabled.is_set():
+                return None
+            try:
+                out = subprocess.run(
+                    ["xdotool", "search", "--name",
+                     "^Eww - %s$" % CANVAS_WINDOW],
+                    capture_output=True, text=True, timeout=2.0,
+                ).stdout.strip()
+            except Exception:
+                out = ""
+            first = out.splitlines()[0].strip() if out else ""
+            if first.isdigit():
+                # Confirm it is a live X window on our connection.
+                try:
+                    dpy.get_input_focus()
+                    return int(first)
+                except Exception:
+                    return None
+            time.sleep(SHAPE_LOOKUP_DELAY)
+        return None
+
+
+# ----------------------------------------------------------------------
 # eww window control (spawn-proof, timeout-bounded, open-state gated)
 # ----------------------------------------------------------------------
 
@@ -776,18 +1165,17 @@ async def eww_open(name: str, pos: tuple[int, int]) -> bool:
 
 
 async def eww_open_pill(surface: str, pos: tuple[int, int],
-                      width: int) -> bool:
-    """Open/update a pill variant at ``pos`` with ``width`` px.
+                      width: int = 0) -> bool:
+    """Open the fixed canvas at ``pos`` (plan-A compat shim).
 
-    For an already-open variant eww re-reads --arg in place (resize
-    without close); a variant switch goes through ensure_closed on the
-    old surface in collect() (pre-hide + close, ~40-50ms, no black frame
-    in the isolated Xvfb run).
+    The canvas size is baked into the yuck geometry (PILL_W x PILL_H
+    tokens), so there is no ``width`` arg any more; ``width`` is
+    accepted and ignored for signature compatibility. Never called in
+    steady state by collect() (the canvas opens once per pill entry).
     """
     x, y = pos
     await _eww("open", surface,
-               "--arg", "pos_x=%dpx" % x, "--arg", "pos_y=%dpx" % y,
-               "--arg", "width=%dpx" % width)
+               "--arg", "pos_x=%dpx" % x, "--arg", "pos_y=%dpx" % y)
     return await eww_window_open(surface)
 
 
@@ -818,13 +1206,23 @@ class Dictate(PollCollector):
 
     async def setup(self) -> None:
         # Seed every window's open-state once (daemon restart may leave a
-        # stale pill variant and/or card up); steady state afterwards is
+        # stale canvas and/or card up); steady state afterwards is
         # tracked locally, zero forks per poll. Also warm the monitors
         # cache here: xrandr costs ~1.6s cold on this host, and the first
-        # dictation of a session must not pay it.
+        # dictation of a session must not pay it. Start the click-
+        # through keeper (thread; no-ops silently without python-xlib).
         for win in ALL_WINDOWS:
             self._st.open[win] = await eww_window_open(win)
         await monitors(self._st)
+        self._st.keeper.start()
+        if self._st.open.get(CANVAS_WINDOW):
+            self._st.keeper.set_enabled(True)
+
+    async def teardown(self) -> None:
+        # Stop the keeper thread and drop its X connection; windows are
+        # left as-is (the daemon owns them, next setup re-seeds state).
+        self._st.keeper.set_enabled(False)
+        self._st.keeper.stop()
 
     async def collect(self):
         data = read_preview()
@@ -832,55 +1230,54 @@ class Dictate(PollCollector):
         visible_until = as_float(data.get("visible_until"))
         now = time.time()
         desired = desired_window(state, visible_until, now)
-        # Internal surface: desired_window keeps the legacy outer names
-        # ("dictation-pill"/"dictation") for compat; the live window is
-        # the per-state variant (hidden siblings still size eww windows).
-        surface = pill_surface(state) if desired == "dictation-pill" else desired
+        # Plan A: one fixed canvas for every pill state. desired_window
+        # returns the outer names ("dictation-pill" / "dictation" /
+        # None) and the canvas IS dictation-pill -- no variant mapping.
+        surface = desired
         payload = derive(data)
-        width = pill_width(payload) if desired == "dictation-pill" else 0
         target_win = str(data.get("target_win") or "").strip()
         session = str(data.get("session") or "")
-        sig = (session, target_win, surface or "", width)
+        sig = (session, target_win, surface or "")
         st = self._st
 
         async def open_for(pos: tuple[int, int]) -> bool:
-            """Open the surface at pos (pill variants carry width arg)."""
-            if surface in PILL_SURFACES:
-                ok = await eww_open_pill(surface, pos, width)
-                if ok:
-                    st.pill_w = width
-                return ok
+            """Open the surface at pos (canvas carries no width arg)."""
+            if surface == CANVAS_WINDOW:
+                return await eww_open_pill(surface, pos)
             return await eww_open(surface, pos)
 
         # Window drive, zero subprocess forks in steady state:
         # * position is (re)resolved only when (session, target_win,
-        #   surface, width) changes or the surface is not open yet --
-        #   never per poll;
+        #   surface) changes or the surface is not open yet -- never
+        #   per poll, and never on content/width changes (plan A: the
+        #   canvas is fixed; pos_x = screen center - PILL_W/2 always);
         # * a None position (target geometry not ready yet, L2) defers
         #   opening to a later poll instead of flashing the wrong screen;
-        # * on a surface switch we resolve FIRST, then pre-hide+close
-        #   every other open window and open the surface once. A
-        #   same-variant resize (width key change, variant already open)
-        #   re-applies `eww open` in place -- no close/reopen. Same
-        #   surface same width updates publish topics only.
+        # * on a surfaceENTRY (pill <-> card <-> none) we resolve FIRST,
+        #   then pre-hide+close every other open window and open the
+        #   surface once. Within the pill, state changes (starting ->
+        #   recording tail growth -> processing -> done -> copied ->
+        #   empty) publish topics only: zero eww forks, no close/reopen,
+        #   no --arg. The click-through keeper tracks canvas openness.
         if surface is not None:
             if sig != st.sig:
                 st.sig = sig
                 st.tries = 0
-                pos = await resolve_position(st, target_win, surface,
-                                             width=width or None)
+                pos = await resolve_position(st, target_win, surface)
                 if pos is not None:
                     for win in ALL_WINDOWS:
                         if win != surface and st.open.get(win):
                             await ensure_closed(win)
                             st.open[win] = False
-                    if st.open.get(surface) and surface in PILL_SURFACES:
-                        st.open[surface] = await open_for(pos)
-                        st.pos = pos if st.open[surface] else None
-                        if not st.open[surface]:
-                            st.pill_w = None
-                    elif st.open.get(surface) and pos != st.pos:
+                            if win == CANVAS_WINDOW:
+                                st.keeper.set_enabled(False)
+                    if st.open.get(surface) and pos != st.pos:
+                        # Same surface, new monitor/idle move: re-place
+                        # via close+open (only path that moves a window;
+                        # steady same-monitor dictation never hits this).
                         await ensure_closed(surface)
+                        if surface == CANVAS_WINDOW:
+                            st.keeper.set_enabled(False)
                         st.open[surface] = await open_for(pos)
                         st.pos = pos if st.open[surface] else None
                     elif not st.open.get(surface):
@@ -888,28 +1285,33 @@ class Dictate(PollCollector):
                         st.pos = pos if st.open[surface] else None
                     else:
                         st.pos = pos
+                    if surface == CANVAS_WINDOW and st.open.get(surface):
+                        st.keeper.set_enabled(True)
             elif not st.open.get(surface):
                 # Previous open failed (or setup found it closed): retry
                 # with a fresh resolve -- never stuck believing phantom-open.
                 pos = await resolve_position(st, target_win, surface,
-                                             retry=True,
-                                             width=width or None)
+                                             retry=True)
                 if pos is not None:
                     for win in ALL_WINDOWS:
                         if win != surface and st.open.get(win):
                             await ensure_closed(win)
                             st.open[win] = False
+                            if win == CANVAS_WINDOW:
+                                st.keeper.set_enabled(False)
                     st.open[surface] = await open_for(pos)
                     st.pos = pos if st.open[surface] else None
+                    if surface == CANVAS_WINDOW and st.open.get(surface):
+                        st.keeper.set_enabled(True)
         else:
             for win in ALL_WINDOWS:
                 if st.open.get(win):
                     await ensure_closed(win)
                     st.open[win] = False
+            st.keeper.set_enabled(False)
             st.pos = None
             st.sig = None
             st.tries = 0
-            st.pill_w = None
 
         bars = bars_px(state, read_levels(session, now))
         return {
