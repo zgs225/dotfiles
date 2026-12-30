@@ -3,18 +3,98 @@
   "areas": [
     {
       "id": "docs",
-      "match": ["docs/**", "**/*.md", ".agents/**", "README*.md", "AGENTS.md"],
-      "evidence": ["abs-paths", "abs-paths-test"]
+      "match": [
+        "docs/**",
+        "**/*.md",
+        ".agents/**",
+        "README*.md",
+        "AGENTS.md"
+      ],
+      "evidence": [
+        "abs-paths",
+        "abs-paths-test"
+      ]
     },
     {
       "id": "managed",
-      "match": ["dot_*/**", "dot_*", ".chezmoiscripts/**"],
-      "evidence": ["abs-paths", "abs-paths-test"]
+      "match": [
+        "dot_*/**",
+        "dot_*",
+        ".chezmoiscripts/**"
+      ],
+      "evidence": [
+        "abs-paths",
+        "abs-paths-test",
+        "design-tokens",
+        "fonts-tokens",
+        "selector",
+        "screenshot-popup"
+      ]
     },
     {
       "id": "harness",
-      "match": ["scripts/**", "harness.config.json", "package.json"],
-      "evidence": ["abs-paths", "abs-paths-test"]
+      "match": [
+        "scripts/**",
+        "harness.config.json",
+        "package.json"
+      ],
+      "evidence": [
+        "abs-paths",
+        "abs-paths-test",
+        "design-tokens",
+        "fonts-tokens",
+        "selector",
+        "screenshot-popup",
+        "ocr-shell",
+        "ocr-hud",
+        "ocr-sort",
+        "scale-matrix"
+      ]
+    },
+    {
+      "id": "screenshot",
+      "match": [
+        "dot_config/i3/scripts/*screenshot*",
+        "dot_config/i3/scripts/selection-*",
+        "dot_config/i3/scripts/ocr-hud.c",
+        "dot_config/eww/components/screenshot-popup*",
+        "dot_config/eww/styles/screenshot-popup*",
+        "dot_config/eww/styles/rec-controls*",
+        "dot_config/eww/scripts/*screenshot*"
+      ],
+      "evidence": [
+        "ocr-shell",
+        "ocr-hud",
+        "selector",
+        "screenshot-popup",
+        "design-tokens",
+        "abs-paths"
+      ]
+    },
+    {
+      "id": "ui-design",
+      "match": [
+        "dot_config/eww/styles/**",
+        "dot_config/eww/eww.scss.tmpl",
+        ".chezmoitemplates/fonts",
+        ".chezmoitemplates/eww-sizes",
+        ".chezmoitemplates/scale",
+        "dot_config/display/post-switch.d/*rofi*",
+        "dot_config/rofi/**",
+        "dot_config/gtk-*/**",
+        "dot_config/dunst/**",
+        "dot_config/i3/config.tmpl",
+        "dot_config/i3/scripts/lock-render*",
+        "dot_config/fcitx5/**",
+        "dot_config/wezterm/config/fonts*",
+        "dot_config/fontconfig/**"
+      ],
+      "evidence": [
+        "design-tokens",
+        "fonts-tokens",
+        "scale-matrix",
+        "abs-paths"
+      ]
     }
   ],
   "steps": [
@@ -74,6 +154,54 @@
       "stage": "static",
       "command": "bash scripts/tests/verify-voice-dictate-acceptance.sh",
       "timeoutMs": 900000
+    },
+    {
+      "id": "ocr-shell",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-ocr-shell.sh",
+      "timeoutMs": 300000
+    },
+    {
+      "id": "ocr-hud",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-ocr-hud.sh",
+      "timeoutMs": 300000
+    },
+    {
+      "id": "ocr-sort",
+      "stage": "static",
+      "command": "python3 scripts/tests/verify-ocr-sort.py",
+      "timeoutMs": 120000
+    },
+    {
+      "id": "scale-matrix",
+      "stage": "static",
+      "command": "bash scripts/tests/render-scale-matrix.sh --check",
+      "timeoutMs": 120000
+    },
+    {
+      "id": "design-tokens",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-design-tokens.sh",
+      "timeoutMs": 120000
+    },
+    {
+      "id": "selector",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-selector.sh",
+      "timeoutMs": 300000
+    },
+    {
+      "id": "screenshot-popup",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-screenshot-popup.sh",
+      "timeoutMs": 180000
+    },
+    {
+      "id": "fonts-tokens",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-fonts-tokens.sh",
+      "timeoutMs": 180000
     }
   ]
 }
