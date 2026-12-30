@@ -32,6 +32,7 @@ PREVIEW_ASPECT = 0.70  # legacy fallback only (keys without W×H)
 FONT_MODE = "gray_slight_on"
 IMAGE_MODE = "scale_simple_hyper"
 
+UI_FONT_FAMILY = "{{ (includeTemplate "fonts" . | fromJson).sans }}"
 FG_PRIMARY = "{{ .colors.fg_primary }}"
 FG_SECONDARY = "{{ .colors.fg_secondary }}"
 FG_MUTED = "{{ .colors.fg_muted }}"
@@ -360,7 +361,7 @@ def _make_layout(cr, Pango, PangoCairo, cairo, width_px, font_px):
     except Exception:
         pass
     fd = Pango.FontDescription()
-    fd.set_family("LXGW WenKai")
+    fd.set_family(UI_FONT_FAMILY)
     fd.set_absolute_size(font_px * Pango.SCALE)
     layout.set_font_description(fd)
     layout.set_width(max(1, int(width_px)) * Pango.SCALE)

@@ -1,7 +1,8 @@
+{{- $fonts := includeTemplate "fonts" . | fromJson -}}
 local wezterm = require('wezterm')
 local platform = require('utils.platform')()
 
-local font = 'CaskaydiaCove Nerd Font'
+local font = '{{ $fonts.monoNerd }}'
 local font_size = platform.is_mac and 15 or 13
 
 local chinese_font = ''
@@ -10,7 +11,7 @@ if platform.is_mac then
 elseif platform.is_win then
    chinese_font = 'Microsoft YaHei UI'
 else
-   chinese_font = 'Noto Sans CJK SC'
+   chinese_font = '{{ $fonts.cjkSans }}'
 end
 
 return {

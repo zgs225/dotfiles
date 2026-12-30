@@ -1,0 +1,4 @@
+{{- /* Single source of truth for UI font families.
+       Consumers: eww.scss.tmpl ($font-* SCSS vars), rofi hook template,
+       gtk/dunst/i3/fcitx/wezterm/lock/clipboard templates. Keep pure ASCII. */ -}}
+{"sans":"Inter","cjkSans":"Source Han Sans CN","serif":"Source Han Serif CN","mono":"JetBrains Mono","monoNerd":"JetBrainsMono Nerd Font","icon":"Symbols Nerd Font","seal":"Chong Xi Small Seal","hand":"LXGW WenKai"}

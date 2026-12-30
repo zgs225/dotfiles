@@ -1,4 +1,5 @@
 {{- $s := includeTemplate "scale" . | fromJson -}}
+{{- $fonts := includeTemplate "fonts" . | fromJson -}}
 {{- /* Dunst geometry is scaled by the explicit `scale` setting below (no
        longer relying on dunst's startup auto-detect). Fonts are specified in
        pt, converted using the Xft.dpi value dunst reads at startup; i3's
@@ -8,8 +9,8 @@
        are width 263 -> ~460px window, offset (9,40) -> (16,70)px, corner
        radius 8 -> 14px. */}}
 [global]
-# LXGW WenKai (fontconfig maps the stack with JetBrains Mono fallback)
-font = LXGW WenKai 11
+# Inter (fontconfig falls back to Source Han Sans CN for CJK glyphs)
+font = {{ $fonts.sans }} 11
 # Explicit geometry scale; avoids relying on startup auto-detect
 scale = {{ $s.scale }}
 markup = yes

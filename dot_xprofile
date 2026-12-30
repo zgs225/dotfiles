@@ -5,9 +5,9 @@ export SDL_IM_MODULE=fcitx
 export GLFW_IM_MODULE=fcitx
 
 # FreeType stem darkening — lightweight stand-in for macOS font smoothing.
-# Both rasteriser paths are covered: `autofitter` for TrueType outlines (DejaVu,
-# JetBrainsMono, LXGW WenKai) and `cff` for CFF/OTF outlines (Noto Sans CJK,
-# which ships as an OTC collection). no-stem-darkening=0 means do NOT disable
+# Both rasteriser paths are covered: `autofitter` for TrueType outlines (Inter,
+# JetBrains Mono) and `cff` for CFF/OTF outlines (Source Han Sans CN / Noto
+# Sans CJK, which ship as OTC collections). no-stem-darkening=0 means do NOT disable
 # it, i.e. keep darkening enabled — the property name is inverted from what it
 # sounds, and the module-name prefix selects the driver.
 export FREETYPE_PROPERTIES="autofitter:no-stem-darkening=0 cff:no-stem-darkening=0"

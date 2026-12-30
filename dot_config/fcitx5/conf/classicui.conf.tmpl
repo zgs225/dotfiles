@@ -1,7 +1,8 @@
+{{- $fonts := includeTemplate "fonts" . | fromJson -}}
 ShowTrayIcon=False
-Font="LXGW WenKai 11"
-MenuFont="LXGW WenKai 11"
-TrayFont="LXGW WenKai 11"
+Font="{{ $fonts.sans }} 11"
+MenuFont="{{ $fonts.sans }} 11"
+TrayFont="{{ $fonts.sans }} 11"
 # 候选窗/菜单主题：绢纱琉璃（令牌见 docs/design/song-liquid-glass.md）
 Theme=song-liuli
 DarkTheme=song-liuli

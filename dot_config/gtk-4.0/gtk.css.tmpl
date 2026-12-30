@@ -1,3 +1,4 @@
+{{- $fonts := includeTemplate "fonts" . | fromJson -}}
 /* Song Modern — 墨青极简 2.0 (Ink & Celadon) GTK4 overrides.
  * Managed by chezmoi; every colour comes from .chezmoi.yaml.tmpl data.colors.
  * Base theme is Adwaita Dark (see gtk-4.0/settings.ini: gtk-theme-name =
@@ -51,6 +52,11 @@
 @define-color success_color {{ .colors.success }};
 @define-color link_color {{ .colors.accent }};
 @define-color link_visited_color {{ .colors.accent_bright }};
+
+/* UI font: Inter (CJK falls back via fontconfig to Source Han Sans CN) */
+* {
+  font-family: "{{ $fonts.sans }}", "{{ $fonts.cjkSans }}", sans-serif;
+}
 
 /* libadwaita / GTK4 named colours (used by libadwaita apps and stock widgets) */
 @define-color accent_color {{ .colors.accent }};

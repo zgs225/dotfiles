@@ -48,7 +48,7 @@ expected = {
     "progress_bar_min_width": "69",
     "progress_bar_max_width": "171",
     "offset": "(9, 40)",
-    "font": "LXGW WenKai 11",
+    "font": "Inter 11",
     "notification_limit": "5",
 }
 

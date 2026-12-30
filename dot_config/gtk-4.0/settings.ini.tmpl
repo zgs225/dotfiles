@@ -1,7 +1,8 @@
+{{- $fonts := includeTemplate "fonts" . | fromJson -}}
 [Settings]
 gtk-theme-name = Adwaita
 gtk-icon-theme-name = Papirus-Dark
-gtk-font-name = LXGW WenKai 10
+gtk-font-name = {{ $fonts.sans }} 10
 gtk-cursor-theme-name = Adwaita
 gtk-cursor-theme-size = 0
 gtk-application-prefer-dark-theme = 1

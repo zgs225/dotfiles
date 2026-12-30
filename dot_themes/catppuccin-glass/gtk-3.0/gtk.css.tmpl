@@ -1,3 +1,4 @@
+{{- $fonts := includeTemplate "fonts" . | fromJson -}}
 /* Song Modern — 墨青极简 2.0 (Ink & Celadon) GTK3 theme.
  * Managed by chezmoi; every colour comes from .chezmoi.yaml.tmpl data.colors.
  * Visual spec: docs/design/song-modern.md (§2 tokens, §3 glass, §4 hairlines,
@@ -15,6 +16,10 @@
  */
 
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
+
+* {
+  font-family: "{{ $fonts.sans }}", "{{ $fonts.cjkSans }}", sans-serif;
+}
 
 /* ── Song Modern token palette (single source: data.colors) ── */
 @define-color bg_base {{ .colors.bg_base }};

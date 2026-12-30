@@ -7,12 +7,13 @@
        hairlines never scale, >=4px geometry does. Fonts stay pt (Xft.dpi
        converts them for free). */}}
 {{- $s := includeTemplate "scale" . | fromJson }}
+{{- $fonts := includeTemplate "fonts" . | fromJson }}
 
 set $mod Mod1
 set $term ~/.config/wezterm/wezterm-wrap.sh
 
 # Font for window titles
-font pango:LXGW WenKai 10
+font pango:{{ $fonts.sans }} 10
 
 # Gaps — inner 12 (Song Modern airy rhythm: 4/8/12/16/20/24)
 gaps inner {{ int (addf (mulf 12 $s.rel) 0.5) }}

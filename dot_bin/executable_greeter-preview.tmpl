@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+{{ $fonts := includeTemplate "fonts" . | fromJson }}
 """greeter-preview — headless acceptance render of the LightDM GTK greeter.
 
 Instantiates the REAL lightdm-gtk-greeter widget tree (its .glade, fetched
@@ -85,7 +86,7 @@ def main():
     settings = Gtk.Settings.get_default()
     settings.set_property('gtk-theme-name', 'catppuccin-glass')
     settings.set_property('gtk-icon-theme-name', 'Papirus-Dark')
-    settings.set_property('gtk-font-name', 'LXGW WenKai 10')
+    settings.set_property('gtk-font-name', '{{ $fonts.sans }} 10')
 
     xml = open(glade_path()).read()
     xml = xml.replace('class="GreeterMenuBar"', 'class="GtkMenuBar"')
