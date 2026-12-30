@@ -11,6 +11,10 @@
 #     the unarmed-delete guard (must NOT remove the file)
 #   - screenshot-popup-timer.sh with a 1s budget and stub eww/xdotool:
 #     closes the popup and removes its pid file
+#   - screenshot.sh _shot_* screen helpers with a stub PATH
+#     (i3-msg/xrandr/xdotool/eww): selection-centre screen pick, cross-
+#     screen centre rule, negative offsets, xrandr fallback, full-path
+#     focused->cursor->primary chain, and no-signal plain-open fallback
 #
 # The action script's detach guard (EWW_SCREENSHOT_ACTION_DETACHED) respawns
 # via setsid+nohup when unset; the test exports it so the stub run is direct
@@ -21,6 +25,7 @@ set -u
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ACTION_SH="$REPO_ROOT/dot_config/eww/scripts/executable_screenshot-action.sh"
 TIMER_SH="$REPO_ROOT/dot_config/eww/scripts/executable_screenshot-popup-timer.sh"
+SHOT_SH="$REPO_ROOT/dot_config/i3/scripts/executable_screenshot.sh"
 YUCK_TMPL="$REPO_ROOT/dot_config/eww/components/screenshot-popup.yuck.tmpl"
 POPUP_SCSS_TMPL="$REPO_ROOT/dot_config/eww/styles/screenshot-popup.scss.tmpl"
 REC_SCSS_TMPL="$REPO_ROOT/dot_config/eww/styles/rec-controls.scss.tmpl"
@@ -47,7 +52,7 @@ cleanup_all() {
 }
 trap cleanup_all EXIT INT TERM
 
-for f in "$ACTION_SH" "$TIMER_SH" "$YUCK_TMPL" "$POPUP_SCSS_TMPL" "$REC_SCSS_TMPL"; do
+for f in "$ACTION_SH" "$TIMER_SH" "$SHOT_SH" "$YUCK_TMPL" "$POPUP_SCSS_TMPL" "$REC_SCSS_TMPL"; do
     [[ -f "$f" ]] || { echo "FAIL missing: $f" >&2; exit 1; }
 done
 # Back up any live pid files (never clobber a real popup timer).
@@ -102,6 +107,7 @@ check 'no leftover {{ }} markers in rendered scss' "! grep -q '{{' '$RSCSS' && !
 echo "== shell syntax / shellcheck =="
 check 'bash -n screenshot-action.sh' "bash -n '$ACTION_SH'"
 check 'bash -n screenshot-popup-timer.sh' "bash -n '$TIMER_SH'"
+check 'bash -n screenshot.sh' "bash -n '$SHOT_SH'"
 if command -v shellcheck >/dev/null 2>&1; then
     # shellcheck the *deployed* filenames via copies (SC2086 etc. are not
     # expected; keep this strict but only report — see below).
@@ -244,6 +250,184 @@ if (( timer_done )); then wait "$timer_pid" 2>/dev/null; timer_rc=$?; else timer
 check "timer(1s) exits 0 promptly (rc=$timer_rc)" "[[ '$timer_rc' == '0' ]]"
 check "timer called stub eww close screenshot-popup" "grep -q 'eww close screenshot-popup' '$WORK/eww.log'"
 check "timer removed its pid file" "[[ ! -e '$TIMER_PID_FILE' ]]"
+
+echo "== screenshot.sh popup screen selection (stubbed i3-msg/xrandr/xdotool) =="
+# Extract only the _shot_* helpers (through _shot_open_popup) from
+# screenshot.sh and drive them with a fake display layout. Both real
+# open sites (non-OCR and OCR-success) call _shot_open_popup with the
+# shot_region_geo persisted by freeze_select(), so exercising the helper
+# with that state covers both paths; wiring is asserted statically below.
+SHOT_STUB="$WORK/stubbin2"; mkdir -p "$SHOT_STUB" "$WORK/fakes"
+FAKE_OUTPUTS_FILE="$WORK/fakes/outputs.json"
+FAKE_WORKSPACES_FILE="$WORK/fakes/workspaces.json"
+FAKE_XRANDR_FILE="$WORK/fakes/xrandr.txt"
+export FAKE_OUTPUTS_FILE FAKE_WORKSPACES_FILE FAKE_XRANDR_FILE
+export FAKE_I3_MODE=ok FAKE_XRANDR_FAIL=0 FAKE_MOUSE_FAIL=0 FAKE_EWW_SCREEN_FAIL=0 FAKE_MOUSE_X=100 FAKE_MOUSE_Y=100
+awk '/^_shot_outputs_i3\(\) \{/{f=1} /^ensure_hud_bin\(\) \{/{f=0} f' "$SHOT_SH" > "$WORK/helpers.sh"
+check 'helpers extracted from screenshot.sh' "grep -q '_shot_open_popup()' '$WORK/helpers.sh'"
+cat > "$SHOT_STUB/eww" <<EOF2
+#!/bin/bash
+echo "eww \$*" >> "$WORK/eww2.log"
+if [[ "\$*" == *"--screen"* && "\${FAKE_EWW_SCREEN_FAIL:-0}" == "1" ]]; then exit 1; fi
+exit 0
+EOF2
+cat > "$SHOT_STUB/i3-msg" <<EOF2
+#!/bin/bash
+echo "i3-msg \$*" >> "$WORK/tool2.log"
+f=""
+case " \$* " in
+  *"get_outputs"*) f="\${FAKE_OUTPUTS_FILE:-}" ;;
+  *"get_workspaces"*) f="\${FAKE_WORKSPACES_FILE:-}" ;;
+  *) exit 1 ;;
+esac
+if [[ "\${FAKE_I3_MODE:-ok}" == "fail" ]]; then exit 1; fi
+if [[ "\${FAKE_I3_MODE:-ok}" == "retry" && -n "\${I3SOCK:-}" ]]; then exit 1; fi
+[[ -n "\$f" && -f "\$f" ]] || exit 1
+cat "\$f"
+EOF2
+cat > "$SHOT_STUB/xrandr" <<EOF2
+#!/bin/bash
+echo "xrandr \$*" >> "$WORK/tool2.log"
+if [[ "\${FAKE_XRANDR_FAIL:-0}" == "1" ]]; then exit 1; fi
+cat "\${FAKE_XRANDR_FILE:-}"
+EOF2
+cat > "$SHOT_STUB/xdotool" <<EOF2
+#!/bin/bash
+echo "xdotool \$*" >> "$WORK/tool2.log"
+if [[ "\${1:-}" == "getmouselocation" ]]; then
+  if [[ "\${FAKE_MOUSE_FAIL:-0}" == "1" ]]; then exit 1; fi
+  printf 'X=%s\nY=%s\n' "\${FAKE_MOUSE_X:-0}" "\${FAKE_MOUSE_Y:-0}"
+  exit 0
+fi
+exit 0
+EOF2
+chmod +x "$SHOT_STUB/eww" "$SHOT_STUB/i3-msg" "$SHOT_STUB/xrandr" "$SHOT_STUB/xdotool"
+write_outputs_ab() {
+cat > "$FAKE_OUTPUTS_FILE" <<'JSON'
+[{"name":"OUT-A","active":true,"primary":true,"rect":{"x":0,"y":0,"width":2560,"height":1600},"current_workspace":"1"},{"name":"xroot-0","active":false,"primary":false,"rect":{"x":0,"y":0,"width":6400,"height":2160},"current_workspace":null},{"name":"OUT-B","active":true,"primary":false,"rect":{"x":2560,"y":0,"width":3840,"height":2160},"current_workspace":"2"}]
+JSON
+}
+write_outputs_neg() {
+cat > "$FAKE_OUTPUTS_FILE" <<'JSON'
+[{"name":"OUT-L","active":true,"primary":false,"rect":{"x":-1920,"y":0,"width":1920,"height":1080},"current_workspace":"1"},{"name":"OUT-A","active":true,"primary":true,"rect":{"x":0,"y":0,"width":2560,"height":1600},"current_workspace":"2"}]
+JSON
+}
+write_ws_focused_b() {
+cat > "$FAKE_WORKSPACES_FILE" <<'JSON'
+[{"name":"1","output":"OUT-A","focused":false},{"name":"2","output":"OUT-B","focused":true}]
+JSON
+}
+write_ws_none() {
+cat > "$FAKE_WORKSPACES_FILE" <<'JSON'
+[{"name":"1","output":"OUT-A","focused":false},{"name":"2","output":"OUT-B","focused":false}]
+JSON
+}
+write_ws_unknown_focused() {
+cat > "$FAKE_WORKSPACES_FILE" <<'JSON'
+[{"name":"1","output":"OUT-A","focused":false},{"name":"9","output":"OUT-Z","focused":true}]
+JSON
+}
+write_xrandr_ab() {
+cat > "$FAKE_XRANDR_FILE" <<'TXT'
+Screen 0: minimum 320 x 200, current 6400 x 2160, maximum 16384 x 16384
+OUT-A connected primary 2560x1600+0+0 (normal left inverted right x axis y axis) 344mm x 215mm
+OUT-B connected 3840x2160+2560+0 (normal left inverted right x axis y axis) 619mm x 348mm
+OUT-C disconnected (normal left inverted right x axis y axis)
+TXT
+}
+write_xrandr_neg() {
+cat > "$FAKE_XRANDR_FILE" <<'TXT'
+Screen 0: minimum 320 x 200, current 3840 x 1080, maximum 16384 x 16384
+OUT-L connected 1920x1080+-1920+0 (normal left inverted right x axis y axis) 510mm x 287mm
+OUT-A connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 344mm x 215mm
+TXT
+}
+reset_fake_flags() {
+    FAKE_I3_MODE=ok; FAKE_XRANDR_FAIL=0; FAKE_MOUSE_FAIL=0; FAKE_EWW_SCREEN_FAIL=0
+    FAKE_MOUSE_X=100; FAKE_MOUSE_Y=100
+}
+run_shot_open() { # $1 = shot_region_geo ("" = full path, no selection)
+    : > "$WORK/eww2.log"; : > "$WORK/tool2.log"; rm -f "$WORK/open.rc"
+    (
+        export I3SOCK="${I3SOCK:-/tmp/fake-i3.sock}"
+        PATH="$SHOT_STUB:$PATH"
+        # shellcheck disable=SC1090
+        source "$WORK/helpers.sh"
+        ewwc() { eww "$@"; }
+        shot_region_geo="${1:-}"
+        _shot_open_popup
+        printf '%s\n' "$?" > "$WORK/open.rc"
+    ) >"$WORK/open.out" 2>"$WORK/open.err"
+}
+expect_screen() { # $1 = label, $2 = expected screen ("" = plain open)
+    local logtxt="$(tr '\n' ';' < "$WORK/eww2.log" 2>/dev/null)"
+    if [[ -n "$2" ]]; then
+        if grep -q -- "--screen $2 screenshot-popup" "$WORK/eww2.log" && [[ "$(cat "$WORK/open.rc" 2>/dev/null)" == "0" ]]; then
+            note "ok   $1"
+        else
+            note "FAIL $1 (eww log: $logtxt)"; fail=1
+        fi
+    else
+        if grep -q 'eww open screenshot-popup' "$WORK/eww2.log" && ! grep -q -- '--screen' "$WORK/eww2.log" && [[ "$(cat "$WORK/open.rc" 2>/dev/null)" == "0" ]]; then
+            note "ok   $1"
+        else
+            note "FAIL $1 (eww log: $logtxt)"; fail=1
+        fi
+    fi
+}
+reset_fake_flags; write_outputs_ab; write_ws_none; write_xrandr_ab
+# selection centre on secondary (same shot_region_geo state both the
+# select/full and OCR-success paths hand to _shot_open_popup)
+run_shot_open "600 400 3200 400"; expect_screen "selection centre on secondary -> --screen OUT-B" "OUT-B"
+run_shot_open "600 400 200 200"; expect_screen "selection centre on primary -> --screen OUT-A" "OUT-A"
+# cross-screen selections: centre decides, not the origin corner
+run_shot_open "1600 600 1800 0"; expect_screen "cross-screen origin A centre B -> OUT-B" "OUT-B"
+run_shot_open "1000 600 2000 0"; expect_screen "cross-screen origin A centre A -> OUT-A" "OUT-A"
+# stale I3SOCK: first i3-msg fails, env -u I3SOCK retry succeeds
+reset_fake_flags; FAKE_I3_MODE=retry
+run_shot_open "600 400 3200 400"; expect_screen "stale I3SOCK retry -> OUT-B" "OUT-B"
+check "retry issued >=2 get_outputs calls" "[[ \$(grep -c 'get_outputs' '$WORK/tool2.log') -ge 2 ]]"
+# i3 fully down: xrandr fallback, negative offset (+-1920) parsing
+reset_fake_flags; FAKE_I3_MODE=fail; write_xrandr_neg
+run_shot_open "400 400 -1200 100"; expect_screen "i3 down, xrandr negative offset -> OUT-L" "OUT-L"
+check "xrandr fallback was used" "grep -q 'xrandr --query' '$WORK/tool2.log'"
+# negative offsets straight from i3 rects
+reset_fake_flags; write_outputs_neg
+run_shot_open "400 400 -1200 100"; expect_screen "i3 negative-offset rect -> OUT-L" "OUT-L"
+# full path (no selection): focused output wins over cursor
+reset_fake_flags; write_outputs_ab; write_ws_focused_b; FAKE_MOUSE_X=100; FAKE_MOUSE_Y=100
+run_shot_open ""; expect_screen "full: focused OUT-B beats cursor on OUT-A" "OUT-B"
+# full: no focused workspace -> cursor monitor
+reset_fake_flags; write_ws_none; FAKE_MOUSE_X=3000; FAKE_MOUSE_Y=500
+run_shot_open ""; expect_screen "full: cursor on OUT-B -> OUT-B" "OUT-B"
+# full: focused output unknown -> falls through to cursor
+reset_fake_flags; write_ws_unknown_focused; FAKE_MOUSE_X=100; FAKE_MOUSE_Y=100
+run_shot_open ""; expect_screen "full: unknown focused falls through to cursor OUT-A" "OUT-A"
+# full: cursor probe fails -> primary
+reset_fake_flags; write_ws_none; FAKE_MOUSE_FAIL=1
+run_shot_open ""; expect_screen "full: cursor probe fails -> primary OUT-A" "OUT-A"
+# no signal at all: plain open, still rc=0 (legacy behaviour)
+reset_fake_flags; FAKE_I3_MODE=fail; FAKE_XRANDR_FAIL=1
+run_shot_open "600 400 3200 400"; expect_screen "no signals -> plain open without --screen, rc=0" ""
+# --screen open rejected by eww: plain-open fallback, rc=0
+reset_fake_flags; write_outputs_ab; FAKE_EWW_SCREEN_FAIL=1
+run_shot_open "600 400 3200 400"
+if grep -q -- '--screen OUT-B screenshot-popup' "$WORK/eww2.log" && grep -q 'eww open screenshot-popup' "$WORK/eww2.log" && [[ "$(cat "$WORK/open.rc" 2>/dev/null)" == "0" ]]; then
+    note "ok   --screen open failure falls back to plain open, rc=0"
+else
+    note "FAIL --screen open failure fallback (eww log: $(tr '\n' ';' < "$WORK/eww2.log"))"; fail=1
+fi
+check 'both popup open sites use _shot_open_popup' "[[ \$(grep -c '_shot_open_popup || true' '$SHOT_SH') -eq 2 ]]"
+check 'ewwc open screenshot-popup only inside _shot_open_popup fallback lines' "[[ \$(grep -c 'ewwc open.*screenshot-popup' '$SHOT_SH') -eq 2 ]]"
+check 'screen helpers carry no hardcoded connector/coords' "! grep -qE 'eDP-1|DP-1-1|2560|3840|2160|1600' '$WORK/helpers.sh'"
+check 'freeze_select persists shot_region_geo' "grep -q 'shot_region_geo=' '$SHOT_SH'"
+_ex_line="$(grep -n 'screenshot_text="$_excerpt"' "$SHOT_SH" | head -n 1 | cut -d: -f1)"
+_open_last="$(grep -n '_shot_open_popup || true' "$SHOT_SH" | tail -n 1 | cut -d: -f1)"
+if [[ -n "$_ex_line" && -n "$_open_last" && $_ex_line -lt $_open_last ]]; then
+    note "ok   OCR-success branch opens via _shot_open_popup after the excerpt update"
+else
+    note "FAIL OCR-success branch open wiring (excerpt line $_ex_line, open line $_open_last)"; fail=1
+fi
 
 echo
 if (( fail )); then echo "FAILED"; exit 1; fi

@@ -22,6 +22,7 @@ work=""                 # freeze-overlay workspace (select/ocr only)
 pre=""                  # OCR preprocessing image
 clip_tmp=""            # compressed clipboard copy (large images only)
 overlay_pids=()
+shot_region_geo=""              # "rw rh rx ry" of the last freeze_select() selection
 
 # --- RapidOCR non-resident preload (ocr mode only) ---------------------------
 # One short-lived ocr-preload.py per hotkey: started after the overlay is
@@ -610,6 +611,193 @@ _ocr_parse_geo() {  # $1=GEO -> "rw rh rx ry" (rx/ry may be negative); rc 1 malf
     printf '%s %s %s %s\n' "$rw" "$rh" "${rsign}${rmag}" "${tsign}${tmag}"
 }
 
+# --- screenshot-popup target screen (multi-monitor) ------------------------
+# Decide which monitor the preview popup opens on, layout-agnostic (no
+# hardcoded connector names/coords/resolutions; hotplug/negative offsets
+# are handled by parsing whatever the session reports at open time):
+#   select/ocr : the monitor containing the selection CENTER (a selection
+#                straddling two screens follows its centre, not its origin)
+#   full       : i3 focused output -> monitor under the cursor -> primary
+# Sources, in order: i3-msg get_outputs (fast; retry with env -u I3SOCK
+# when I3SOCK is stale), then xrandr --query (cold-start ~1.6s, only on
+# i3 failure). Every failure degrades to "no --screen" (legacy behaviour:
+# eww default monitor) and never aborts the screenshot flow.
+# Output line format shared by both parsers: "name x y w h primary(0|1)".
+# eww 0.5 `open --screen <name>` accepts the connector name verbatim
+# (verified live: a secondary connector name lands on the secondary
+# screen, the primary connector name on the primary screen).
+_shot_outputs_i3() {
+    command -v i3-msg >/dev/null 2>&1 || return 1
+    command -v python3 >/dev/null 2>&1 || return 1
+    local json=""
+    json="$(i3-msg -t get_outputs 2>/dev/null)" || json=""
+    [[ -n "$json" ]] || json="$(env -u I3SOCK i3-msg -t get_outputs 2>/dev/null)" || json=""
+    [[ -n "$json" ]] || return 1
+    printf '%s' "$json" | python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+rows = []
+for o in data:
+    if not o.get("active"):
+        continue
+    r = o.get("rect") or {}
+    try:
+        rows.append("%s %d %d %d %d %d" % (o["name"], int(r["x"]), int(r["y"]),
+                                          int(r["width"]), int(r["height"]),
+                                          1 if o.get("primary") else 0))
+    except Exception:
+        continue
+if not rows:
+    sys.exit(1)
+print("\n".join(rows))
+'
+}
+
+_shot_outputs_xrandr() {
+    command -v xrandr >/dev/null 2>&1 || return 1
+    command -v python3 >/dev/null 2>&1 || return 1
+    xrandr --query 2>/dev/null | python3 -c '
+import re, sys
+pat = re.compile(r"^(\S+)\s+connected\s+(primary\s+)?(\d+)x(\d+)\+(-?\d+)\+(-?\d+)")
+rows = []
+for line in sys.stdin:
+    m = pat.match(line.strip())
+    if m:
+        rows.append("%s %s %s %s %s %d" % (m.group(1), m.group(5), m.group(6),
+                                          m.group(3), m.group(4),
+                                          1 if m.group(2) else 0))
+if not rows:
+    sys.exit(1)
+print("\n".join(rows))
+'
+}
+
+_shot_outputs() {
+    local out=""
+    out="$(_shot_outputs_i3 2>/dev/null || true)"
+    [[ -n "$out" ]] && { printf '%s\n' "$out"; return 0; }
+    out="$(_shot_outputs_xrandr 2>/dev/null || true)"
+    [[ -n "$out" ]] && { printf '%s\n' "$out"; return 0; }
+    return 1
+}
+
+_shot_pick_point() {  # $1=outputs $2=CX $3=CY -> name containing the point
+    local outputs="${1:-}" cx="${2:-}" cy="${3:-}"
+    [[ "$cx" =~ ^-?[0-9]+$ && "$cy" =~ ^-?[0-9]+$ ]] || return 0
+    local name ox oy mw mh prim
+    while read -r name ox oy mw mh prim; do
+        [[ "$ox" =~ ^-?[0-9]+$ && "$oy" =~ ^-?[0-9]+$ && "$mw" =~ ^[0-9]+$ && "$mh" =~ ^[0-9]+$ ]] || continue
+        if (( cx >= ox && cx < ox + mw && cy >= oy && cy < oy + mh )); then
+            printf '%s\n' "$name"
+            return 0
+        fi
+    done <<< "$outputs"
+    return 0
+}
+
+_shot_pick_primary() {  # $1=outputs -> primary name (empty when none flagged)
+    local name ox oy mw mh prim
+    while read -r name ox oy mw mh prim; do
+        [[ "$prim" == "1" ]] && { printf '%s\n' "$name"; return 0; }
+    done <<< "${1:-}"
+    return 0
+}
+
+_shot_focused_output() {  # i3 focused workspace's output name (may be empty)
+    command -v i3-msg >/dev/null 2>&1 || return 0
+    command -v python3 >/dev/null 2>&1 || return 0
+    local json=""
+    json="$(i3-msg -t get_workspaces 2>/dev/null)" || json=""
+    [[ -n "$json" ]] || json="$(env -u I3SOCK i3-msg -t get_workspaces 2>/dev/null)" || json=""
+    [[ -n "$json" ]] || return 0
+    printf '%s' "$json" | python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for ws in data:
+    if ws.get("focused") and ws.get("output"):
+        print(ws["output"])
+        break
+' 2>/dev/null || true
+    return 0
+}
+
+_shot_cursor_point() {  # "X Y" of the pointer (empty on any failure)
+    command -v xdotool >/dev/null 2>&1 || return 0
+    local loc="" x="" y=""
+    loc="$(xdotool getmouselocation --shell 2>/dev/null)" || return 0
+    x="$(printf '%s\n' "$loc" | sed -n 's/^X=//p' | head -n 1)"
+    y="$(printf '%s\n' "$loc" | sed -n 's/^Y=//p' | head -n 1)"
+    [[ "$x" =~ ^-?[0-9]+$ && "$y" =~ ^-?[0-9]+$ ]] || return 0
+    printf '%s %s\n' "$x" "$y"
+    return 0
+}
+
+_shot_target_screen_for_point() {  # $1=CX $2=CY -> name (empty = no --screen)
+    local outputs=""
+    outputs="$(_shot_outputs 2>/dev/null || true)"
+    [[ -n "$outputs" ]] || return 0
+    _shot_pick_point "$outputs" "${1:-}" "${2:-}"
+    return 0
+}
+
+_shot_target_screen_for_full() {  # focused output -> cursor -> primary
+    local outputs="" focused="" pt="" cx="" cy="" name=""
+    outputs="$(_shot_outputs 2>/dev/null || true)"
+    [[ -n "$outputs" ]] || return 0
+    focused="$(_shot_focused_output 2>/dev/null || true)"
+    if [[ -n "$focused" ]]; then
+        local n ox oy mw mh prim
+        while read -r n ox oy mw mh prim; do
+            if [[ "$n" == "$focused" ]]; then printf '%s\n' "$n"; return 0; fi
+        done <<< "$outputs"
+    fi
+    pt="$(_shot_cursor_point 2>/dev/null || true)"
+    if [[ -n "$pt" ]]; then
+        read -r cx cy <<< "$pt"
+        name="$(_shot_pick_point "$outputs" "$cx" "$cy" || true)"
+        [[ -n "$name" ]] && { printf '%s\n' "$name"; return 0; }
+    fi
+    _shot_pick_primary "$outputs"
+    return 0
+}
+
+_shot_target_screen() {  # [CX CY] -> target monitor name, empty = legacy default
+    if [[ $# -ge 2 ]]; then
+        _shot_target_screen_for_point "$1" "$2"
+        return 0
+    fi
+    if [[ -n "${shot_region_geo:-}" ]]; then
+        local rw="" rh="" rx="" ry=""
+        read -r rw rh rx ry <<< "$shot_region_geo"
+        if [[ "$rw" =~ ^[0-9]+$ && "$rh" =~ ^[0-9]+$ && "$rx" =~ ^-?[0-9]+$ && "$ry" =~ ^-?[0-9]+$ ]]; then
+            _shot_target_screen_for_point "$(( rx + rw / 2 ))" "$(( ry + rh / 2 ))"
+            return 0
+        fi
+    fi
+    _shot_target_screen_for_full
+    return 0
+}
+
+# Open screenshot-popup on the resolved monitor; any detection/open failure
+# falls back to a plain open (legacy behaviour) and never returns nonzero,
+# so the caller's update/timer flow is unaffected.
+_shot_open_popup() {  # [CX CY] optional explicit centre point
+    local screen=""
+    screen="$(_shot_target_screen "$@" 2>/dev/null || true)"
+    if [[ -n "$screen" ]]; then
+        ewwc open --screen "$screen" screenshot-popup || ewwc open screenshot-popup || true
+    else
+        ewwc open screenshot-popup || true
+    fi
+    return 0
+}
+
 # Compile $script_dir/ocr-hud.c -> $script_dir/ocr-hud when missing or stale.
 # Returns nonzero on compile failure; callers fall back silently (no HUD).
 ensure_hud_bin() {
@@ -847,6 +1035,8 @@ freeze_select() {
         return 1
     fi
     read -r rw rh rx ry <<< "$_parsed"
+    # Persist for the post-capture popup: centre-of-selection picks the screen.
+    shot_region_geo="$rw $rh $rx $ry"
     if (( rw < 8 || rh < 8 )); then
         overlays_hide
         return 1
@@ -919,7 +1109,7 @@ if [[ "$mode" != "ocr" ]]; then
     ewwc update screenshot_path="$dir/$timestamp.png" screenshot_thumb="$thumb" screenshot_kind=png \
         screenshot_thumb_w="$_thumb_w" screenshot_thumb_h="$_thumb_h" \
         screenshot_text="" screenshot_delete_armed=false || true
-    ewwc open screenshot-popup || true
+    _shot_open_popup || true
     timer_pid_file="/tmp/eww-screenshot-timer.pid"
     if [ -f "$timer_pid_file" ]; then
         kill "$(cat "$timer_pid_file")" 2>/dev/null || true
@@ -1053,7 +1243,7 @@ case "$_ocr_state" in
             ewwc update screenshot_path="$dir/$timestamp.png" screenshot_thumb="$thumb" screenshot_kind=png \
                 screenshot_thumb_w="$_thumb_w" screenshot_thumb_h="$_thumb_h" \
                 screenshot_text="$_excerpt" screenshot_delete_armed=false || true
-            ewwc open screenshot-popup || true
+            _shot_open_popup || true
             timer_pid_file="/tmp/eww-screenshot-timer.pid"
             if [ -f "$timer_pid_file" ]; then kill "$(cat "$timer_pid_file")" 2>/dev/null || true; fi
             _timer_script="$HOME/.config/eww/scripts/screenshot-popup-timer.sh"
