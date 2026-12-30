@@ -6,7 +6,11 @@
 ## 架构链路
 
 ```
-$mod+Shift+u → ~/.local/bin/voice-dictate（toggle；只做编排/状态/UI）
+Caps（keyd overload(voice, noop)：按住激活 voice 层，点按不输出键）
+  → keyd listen 层进出沿（+voice/-voice）→ ~/.local/bin/voice-dictate-hotkey listen（常驻桥接）
+  → 自身 press/release（轻量手势识别：点按切换 / 按住说话，见「快切键」；按手势调用下行 start/stop）
+  → ~/.local/bin/voice-dictate（只做编排/状态/UI；start/stop 方向性命令，
+    stop 异步 detach __finish 收尾）
   → voice-dictate-session.py（后台 helper：ffmpeg pulse 16k mono PCM 录音、
     Cohere 能量分块/预览、写 preview.json 草稿；独立电平线程写 levels.json；
     本进程不加载 sherpa/onnxruntime 库）
@@ -21,7 +25,13 @@ $mod+Shift+u → ~/.local/bin/voice-dictate（toggle；只做编排/状态/UI）
 ```
 
 - 入口：`dot_local/bin/executable_voice-dictate` + `executable_voice-dictate-session.py`
-  （+ 可选 LLM helper `executable_voice-dictate-llm`）。
+  （+ 可选 LLM helper `executable_voice-dictate-llm`）+ 快切键入口
+  `executable_voice-dictate-hotkey`（部署为 `~/.local/bin/voice-dictate-hotkey`，
+  i3 登录自启其 `listen` 桥接监听 keyd 层事件再驱动 press/release，
+  手势语义见下节）。
+- 取消：Caps 按住时按 Esc，keyd voice 层把 `esc` 映射为 Scroll_Lock
+  （吞掉原 Esc），i3 的 `Scroll_Lock` 绑定 → `voice-dictate cancel`
+  （丢弃本次录音，不转写、不动剪贴板）。
 - 三层边界：`transcribe.cpp/transcribe-cli` 只做 ASR；sherpa-onnx 预处理域
   （Silero VAD v5 ONNX + CAM++ + DPDFNet）只在预处理 worker 子进程内加载；
   bash/helper 只做编排、状态与 UI，helper 永不直接加载 sherpa。
@@ -34,6 +44,54 @@ $mod+Shift+u → ~/.local/bin/voice-dictate（toggle；只做编排/状态/UI）
 - HUD：eww `dictation.yuck` 双窗口 + `dictate` collector（见「HUD 双态/实时声波」）。
 - 契约不变：`preview.json` / `levels.json` / `.final-raw.txt`+`.final-raw.meta`
   字段与状态语义不变（预处理诊断仍在既有可选字段内）。
+
+## 快切键（点按切换 / 按住说话）
+
+keyd 系统配置把 `capslock = overload(voice, noop)`：按住 Caps 激活 `voice`
+层、松开失活，点按不输出任何键（CapsLock 功能有意丢弃）。常驻的
+`voice-dictate-hotkey listen` 桥接监听 `keyd listen` 的层进出沿
+（`+voice`/`-voice`），转换为自身 `press`/`release` 事件，由同一脚本的
+既有手势状态机在按下时立即开始/停止、松开时按按下时长区分手势
+（点按保持 / 按住收尾），再调用 `voice-dictate` 的方向性命令：
+
+| 手势 | 语义 | 调用 |
+|---|---|---|
+| 点按（press→release < `VD_HOLD_MS`，默认 300ms） | 切换模式：空闲按下即开始录音并保持，录音中再点按按下即停止并转写（等待松开确认时长） | 空闲 `start`；录音中 `stop` |
+| 按住（按住 >= `VD_HOLD_MS` 后松开） | 按住说话：按下立即 `start` 开始录音（不等到阈值），松开时按时长判定，>= 阈值则停止并转写 | 按下立即 `start`；松开且 >= `VD_HOLD_MS` 时 `stop` |
+| Caps+Esc（voice 层内 Esc→Scroll_Lock） | 取消：丢弃本次录音（不转写、不动剪贴板） | `voice-dictate cancel`（i3 `Scroll_Lock` 绑定触发） |
+
+实现要点：
+
+- listen 桥接（只做事件桥接，不重新实现手势逻辑）：单实例锁
+  `$STATE_DIR/hotkey.listen.lock`（flock -n，已有实例则 exit 0）；解析
+  `keyd listen` 输出，`+voice`（inactive→active）调自身 `press`、
+  `-voice`（active→inactive）调自身 `release`，忽略 `/` 布局行与其他层的
+  +/- 行，重复沿不重复触发（维护 active 状态）。keyd 因重启/异常 EOF/退出
+  断开时，active 则先调 `release` 清理，sleep 约 0.5s 后重连循环；调用自身
+  与 `keyd listen` 时关闭单实例锁 fd（`6>&-`），防长命子进程继承锁。
+  keyd 路径可用 `KEYD_BIN` env 覆盖（默认 `keyd`，便于测试 fake，
+  无需真实 keyd 服务）。
+- hotkey 脚本只做手势状态机，不录音/不转写：状态写 `$STATE_DIR/hotkey.state`，
+  并发保护用 `$STATE_DIR/hotkey.lock`；长按自动重复（auto-repeat）只更新状态、
+  不重复触发 `start`/`stop`。按下即调用（空闲 `start` / 录音中 `stop`），阈值
+  `VD_HOLD_MS`（默认 300ms）只在松开时判定：< 阈值保持点按切换、>= 阈值按住说话收尾。
+- `voice-dictate` 方向性命令：`start` 只开始、`stop` 只停止；`stop` 异步
+  detach 内部子命令 `__finish` 执行终稿（转写/粘贴）并快速返回，抬手不等待转写完。
+  `$STATE_DIR/lock` 的 flock 从 `start`/`__finish` 一直持有到终稿完成，
+  处理中（processing）再来的 `start`/`stop` 被安全拒绝/忽略，不并发开两轮；
+  `cancel` 同样持 `$STATE_DIR/lock` 与 `start`/`stop`/`__finish` 互斥。
+  收尾的 xclip 调用必须带 `9>&-`：`xclip -i` 会常驻服务选区，若继承 fd9 锁
+  会让后续 `start` 永远被拒（实机踩坑后修复，测试有静态断言）。
+  录音取消时对快切助手手势状态的处理分两种：语音键未按住则删除
+  `hotkey.state`；若仍按住（`hotkey.state` 中 `down=1`）则不删除，改写为
+  `down=1`/`action=ignored`——保留按下状态防自动重复 press 再次触发 `start`，
+  松开时按 ignored 收尾、不误停。
+- HUD/`preview.json`/`levels.json` 契约不变：手势只改变入口编排，
+  `starting`/`recording`/`processing` 与终态、声波、粘贴校验均沿用原链路。
+- 取消为什么不用 Fn+Esc：本机 ASUS 的 Fn 键由 EC（嵌入式控制器）直接消费，
+  `/proc/bus/input/devices` 不声明 `KEY_FN`/`KEY_FN_ESC`，Fn+Esc 是固件 FnLock，
+  操作系统根本收不到该事件，无法绑定为取消键，故改为 Caps+Esc：keyd voice 层
+  把 Esc 映射为 Scroll_Lock，i3 绑定 Scroll_Lock 到 cancel。
 
 ## HUD 双态/实时声波（方案 C）
 
@@ -466,7 +524,9 @@ ABI/glibc 不同的机器请在新机重跑安装脚本（构建产物不保证�
 | `VD_PREPROCESS_BUDGET_S` | `2.0` | 单块预处理预算（秒），超限原样透传 |
 | `VD_MODELS_DIR` | （空） | 安装脚本离线复用目录（仿 OCR_WHEELS_DIR；含 tarball/已解压 lib 目录） |
 | `VD_MISSING_WARN_TTL` | `604800` | 运行时缺失节流秒数（首次/过期写 stderr+log、TTL 内重复只写 HUD error 卡；0=每次 stderr；非法值回退默认并告警 stderr） |
-| `VD_STATE_DIR` | `~/.local/state/voice-dictate` | 状态/preview/marker 目录 |
+| `VD_STATE_DIR` | `~/.local/state/voice-dictate` | 状态/preview/marker 目录（hotkey 的 `hotkey.state`/`hotkey.lock` 同目录） |
+| `VD_HOLD_MS` | `300` | 快切键点按/按住分界（ms）：press→release 小于此值算点按切换，大于等于此值算按住说话；hotkey 脚本读取，仅校验正整数（无上下钳制），非法/非正回退默认 300 |
+| `VOICE_DICTATE_BIN` | （空） | hotkey 调用 voice-dictate 的可选覆盖路径（测试/隔离 stub 用）；未设时按序解析：同目录 `voice-dictate` → 同目录仓库源名 `executable_voice-dictate` → PATH 的 `voice-dictate` |
 
 其余运行变量（VD_LANG/VD_STYLE/VD_THREADS/VD_CHUNKED_FINAL/VD_LLM 等）见脚本头注释。
 
@@ -484,6 +544,7 @@ scripts/tests/verify-voice-dictate-worker.sh                         # worker：
 scripts/tests/verify-voice-dictate-acceptance.sh                     # 验收：helper 隔离/故障降级/首帧延迟/预算
 scripts/tests/verify-voice-dictate-speaker.sh                        # 说话人预处理回归
 scripts/tests/verify-voice-dictate-waveform.sh                       # HUD/levels/collector 回归
+scripts/tests/verify-voice-dictate-hotkey.sh                         # 快切键：点按/按住/自动重复/锁/幂等 + listen 桥接与 i3 Caps/Scroll_Lock 静态断言
 node scripts/tests/lint-abs-paths.mjs                                # 绝对路径 lint
 ```
 
@@ -516,6 +577,14 @@ env -u VD_TEST_PREPROCESS_REAL -u VD_VAD_MODEL -u VD_SHERPA_LIB_DIR \
   `real_pp_equal_length` / `real_bash_dry_clean` / `tmp_cleaned` / `real_preview_overlap_dedup`
   （混合夹具静音/保留/等长/转录对比等）。
 - `verify-voice-dictate.sh`：静态/安装 precheck/MISSING TTL/install `--check`。
+- `verify-voice-dictate-hotkey.sh`（harness 注册名见 `harness.config.json`，直接执行
+  `bash scripts/tests/verify-voice-dictate-hotkey.sh`）：隔离 stub（假
+  `VOICE_DICTATE_BIN` + 独立 `VD_STATE_DIR`）覆盖点按切换、按住说话、长按自动重复
+  只更新状态不重复触发、处理中锁（`start`/`stop` 被拒/忽略）、失败与重复调用幂等；
+  另以 PATH 上的 fake `keyd`（`KEYD_BIN`）验证 listen 桥接（短按只 start、
+  长按 start+stop、其他层/布局行不触发，无需真实 keyd），并静态断言 i3 的
+  `voice-dictate-hotkey listen` 自启与 `Scroll_Lock` cancel 绑定（旧的组合键绑定
+  已不存在）；Xvfb/i3 集成段验证 Scroll_Lock 触发 cancel（无 Xvfb/i3/xdotool 则 skip）。
 
 ### 验收数据（v2 最终复验）
 
@@ -588,6 +657,9 @@ clean 样本下 `VD_PREPROCESS_DENOISE=auto` 不触发。最终复验未复现�
 - worker 每会话新建、熔断不中途重启（状态不可续跑是设计选择）；下一会话重新 spawn。
 - 旧 GGUF VAD 已移除：golden 基线只作 IoU 对照，不再是运行依赖。
 - 预览与终稿在边界场景可能短期不一致，终稿以完整会话主簇 + finalize 校验为准。
+- Fn 键不可观测：本机 ASUS Fn 由 EC 直接消费、内核输入设备不声明
+  `KEY_FN`/`KEY_FN_ESC`，Fn+Esc 为固件 FnLock，OS 收不到事件——取消键无法做成
+  Fn+Esc，改走 Caps/keyd（voice 层 Esc→Scroll_Lock，见「快切键」）。
 
 ## 告警模型（仅 HUD error 卡 + 节流 stderr/log）
 
@@ -607,7 +679,8 @@ clean 样本下 `VD_PREPROCESS_DENOISE=auto` 不触发。最终复验未复现�
 
 | 症状 | 查 |
 |---|---|
-| 按 `Shift+u` 浮层报 ASR 未安装 | `voice-dictate-install.sh --check` 看缺 bin 还是缺模型；跑安装脚本（错误卡标签「语音识别未安装」；TTL 内重复尝试只更新卡片、不再重复 stderr，属节流正常） |
+| 按 `Shift+u` 浮层报 ASR 未安装 | 误触旧键位残留预期：语音入口已改为 Caps（见「快切键」），按 Caps 浮层报 ASR 未安装查 `voice-dictate-install.sh --check` 看缺 bin 还是缺模型；跑安装脚本（错误卡标签「语音识别未安装」；TTL 内重复尝试只更新卡片、不再重复 stderr，属节流正常） |
+| 按 Caps 没反应 / Scroll_Lock 取消无效 | 先确认 keyd 已加载 `overload(voice, noop)` + `[voice] esc = scrolllock` 系统配置且 listen 桥接在跑（单实例锁 `$STATE_DIR/hotkey.listen.lock`，重复启动的实例直接退出）；点按（< `VD_HOLD_MS`）保持录音、按住松开才停转写，`VD_HOLD_MS` 过大时按住无反应先查该值，再看 `$VD_STATE_DIR/hotkey.state` 是否异常残留（正常松开层会收尾、`cancel` 会按是否仍按住删除或改写为 `down=1`/`action=ignored`，见「快切键」）；CapsLock 不再切换大小写属有意丢弃，非故障 |
 | 录完才报「转写失败」 | `~/.local/state/voice-dictate/log.txt`、`--check` 核 sha 是否被改；重跑安装（mismatch 不覆盖、报错中止） |
 | sha256 mismatch | 文件损坏/被替换；删该文件后重跑安装脚本（脚本拒装 mismatch 文件） |
 | VAD 不可用但能转写 | 正常降级；`--check` 确认 `vad5` 行，缺失跑安装脚本补齐；静音门控此时走更严峰值支路（见 `.vad.err`） |
