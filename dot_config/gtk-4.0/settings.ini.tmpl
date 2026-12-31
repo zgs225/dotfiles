@@ -1,8 +1,9 @@
 {{- $fonts := includeTemplate "fonts" . | fromJson -}}
+{{- $c := includeTemplate "palette" . | fromJson -}}
 [Settings]
 gtk-theme-name = Adwaita
-gtk-icon-theme-name = Papirus-Dark
+gtk-icon-theme-name = {{ if eq $c._variant "light" }}Papirus{{ else }}Papirus-Dark{{ end }}
 gtk-font-name = {{ $fonts.sans }} 10
 gtk-cursor-theme-name = Adwaita
 gtk-cursor-theme-size = 0
-gtk-application-prefer-dark-theme = 1
+gtk-application-prefer-dark-theme = {{ if eq $c._variant "light" }}0{{ else }}1{{ end }}

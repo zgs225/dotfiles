@@ -1,0 +1,31 @@
+@import "~/.config/rofi/config.rasi"
+
+configuration {
+    show-icons:      false;
+    no-custom:       true;
+    disable-history: true;
+    hide-scrollbar:  true;
+    sidebar-mode:    false;
+}
+
+window {
+    width: @rofi-window-width;
+}
+
+mainbox {
+    children: [message, inputbar, listview];
+}
+
+inputbar {
+    children: [prompt, textbox-prompt-colon, entry];
+    spacing:  @space-4;
+}
+
+entry {
+    placeholder: "筛选主题…";
+}
+
+listview {
+    lines:        6;
+    fixed-height: false;
+}

@@ -1,11 +1,18 @@
 # 主题系统 · 一套令牌，多套皮
 
-> ⚠️ 2026-12-17：令牌已升级为 16 个 Song Modern token（含 `ink_strong` / `fg_muted` / `accent_bright` / `success` / `ochre`），见 [`song-modern.md`](song-modern.md) §2；本文件的多主题 CLI（L3 `theme`）与 light/dark 轴仍未实施。
+> ⚠️ 2026-12-17：令牌已升级为 16 个 Song Modern token（含 `ink_strong` / `fg_muted` / `accent_bright` / `success` / `ochre`），见 [`song-modern.md`](song-modern.md) §2。
+>
+> ✅ 2026-12-31：主题系统 batch 1 已实施并在 eos-vm 验证：色板库 `.chezmoidata/palettes.yaml`
+> （`song/dark` + `song/light`「晨光」，每变体 18 token）、解析器
+> `.chezmoitemplates/palette`、`theme` CLI（`dot_local/bin/executable_theme`）、
+> rofi 主题 picker（`$mod+Shift+t`）。**核心桌面消费者已全部改走解析器**：eww / i3 /
+> rofi / dunst / GTK3 / GTK4 / Kvantum / fcitx5 / 锁屏 / rofi clipboard。
+> 仅终端栈（wezterm / tmux / nvim / pi）仍读 legacy `data.colors`，留待 batch 2。
 >
 > 上游：`song-modern.md`（当前权威）、`song-liquid-glass.md`（历史版本），
 > `terminal-unification.md`（终端域目标态，部分实施）。
 > 本文件回答三件事：**现在怎么管**、**能不能抽象成多套主题**、**怎么改**。
-> 状态：调研完成（2026-11-25），未实施。
+> 状态：核心桌面（batch 1）已实施并在 eos-vm 验证（见 §7）；终端栈 batch 2 待做。
 
 ---
 
@@ -260,7 +267,7 @@ theme import-base16 <yaml>     # 把 base16 色板映射进契约（吃 Gruvbox/
 | wezterm | 自动 | 配置变更自动重载 |
 | tmux | `tmux source-file ~/.tmux.conf` | |
 | nvim/opencode/pi | 重启 | |
-| 锁屏 | `systemctl --user restart lockscreen-render.service` | 立轴图重渲染 |
+| 锁屏 | `systemctl --user restart lockscreen-render.service` 后 `systemctl --user start lockscreen-refresh.service` | 先重启守护进程重读已渲染的 `lock-render.py` 常量/底图，再刷新立轴图缓存（仅 refresh 会沿用旧常量） |
 
 ### 3.6 明暗轴的平台事实（决定了能切到什么程度）
 
@@ -319,3 +326,47 @@ theme import-base16 <yaml>     # 把 base16 色板映射进契约（吃 Gruvbox/
 5. **不引入新运行时依赖**：全部靠 chezmoi 模板 + POSIX shell；`theme lint` 用 shell/python 现成栈。
 6. **`catppuccin-glass` 这批历史名字会消失**：`<palette>` 成为唯一身份；`/usr/share/themes`
    的安装脚本需同步改名（`lightdm.yml` + `.chezmoiscripts/linux/run_after_install-gtk-theme.sh`）。
+
+---
+
+## 7. 实现状态（batch 1：共享核心 + 核心桌面消费者）
+
+已落地（本批次，不含 batch 2 的终端栈）：
+
+| 层 | 文件 | 契约 |
+|---|---|---|
+| L0 色板库 | `.chezmoidata/palettes.yaml` | `palettes.<name>.variants.<variant>.tokens`，每变体 18 个 `#RRGGBB` token：原 16 个 Song token + `on_accent`、`fg_inverse` |
+| L1 解析器 | `.chezmoitemplates/palette` | 读运行时状态（见下），校验后输出该变体的 18-token map 加 `_palette`/`_variant` 元数据（JSON）。消费者：`{{- $c := includeTemplate "palette" . \| fromJson -}}`，再用 `$c.bg_base` 等；明暗分支用 `$c._variant == "light"`（如 GTK `prefer-dark`、浅色玻璃 alpha） |
+| L3 应用器 | `dot_local/bin/executable_theme` | `list` / `current` / `switch <pal> <var>`（或 `<pal>/<var>`）/ `toggle` / `lint`；`switch` 原子写状态 → `chezmoi apply --force --no-tty --exclude scripts` → 重载矩阵（i3/eww/dunst/picom/fcitx5/GTK color-scheme/锁屏（重启 `lockscreen-render` 守护进程重读常量 + `lockscreen-refresh` 重渲染图片缓存），best-effort，失败不回滚状态） |
+| rofi picker | `dot_config/rofi/scripts/executable_theme-picker.sh` + `theme-picker.rasi.tmpl` | script modi；热键 `$mod+Shift+t`（`dot_config/i3/config.tmpl`；原回收站移至 `$mod+t`）。行格式 `text\0info\x1f<palette>/<variant>`，当前行带 `✓` |
+| rofi 调色板 | `dot_config/rofi/themes/palette.rasi.tmpl` | 已改走解析器；16+2 token 全部来自 `$c`；手维护 `rgba()` 改为 8 位 hex 派生，浅色变体经 `$c._variant` 抬高玻璃 alpha（bg 0.92 / card 0.72 / hover 0.85；深色仍 0.88 / 0.55 / 0.72），无野色 hex |
+| 门禁 | `scripts/tests/verify-theme.sh` | token 完整性/hex 格式、对比度阈值、legacy `.colors` 漂移守护、解析器 dark/light/坏状态回退、核心桌面目录零 `.colors.` 残留（仅报告终端栈 batch 2） |
+| 消费者 | eww / i3 / rofi（palette + clipboard 预览 + theme picker）/ dunst / GTK3 / GTK4 / Kvantum（kvconfig + SVG 模板化）/ fcitx5（4 SVG + theme.conf 模板化）/ 锁屏（`lock-render.py` + `lock.sh`） | 全部 `includeTemplate "palette"`；accent/状态实底上的字形用 `on_accent`，锁屏自适应亮字用 `fg_inverse`；浅色玻璃 alpha 通过 `$c._variant` 收紧；Kvantum/fcitx5 SVG 与证书在暗色下保持字节一致 |
+| 锁屏缓存 | `dot_config/i3/scripts/lock-render.py.tmpl` + `dot_config/systemd/user/lockscreen-render.service.tmpl` | base 缓存名 `base-<wallpaper|solid>-<layout8>-<bg6hex>.png` 按主题 `BG_BASE` 分键；`theme switch` 先重启 `lockscreen-render.service` 重读渲染后的颜色常量，再启动 `lockscreen-refresh.service` 重渲染缓存 |
+
+**运行时状态**（不在 git 里）：`${XDG_STATE_HOME:-~/.local/state}/theme/active.json`，
+形如 `{"palette":"song","variant":"dark"}`。缺失/非法/未知一律回退 `song/dark`，
+解析器静默降级（`cat` 失败即空）。状态目录 `0700`、文件 `0600`，写入用 tmp+rename 原子替换。
+
+**`song/light`** 为「晨光」暖纸昼色（`bg_base #f5f2ea` 等 18 token，值定稿见
+`.chezmoidata/palettes.yaml`）：深黛绿强调、朱砂收深以满足浅纸 AA；浅色变体下
+`accent_bright` 是更深的强调（hover），`success`/`accent` 接近、靠图标区分。
+
+**Legacy**：`.chezmoi.yaml.tmpl` 的 `data.colors` 保持不变并加注说明——它仍被
+batch 2 的终端模板（wezterm/tmux 等）消费，迁移完成前不得删除；verify 脚本用
+漂移守护保证它与 `song/dark` 的 16 个 token 逐字节一致。
+
+**验证（eos-vm，2026-12-31）**：`verify-theme.sh`、`verify-design-tokens.sh`、
+`lint-abs-paths.mjs`、`verify-lock-multimonitor.sh`（53/0）全绿；暗色基线 16 色值保持
+（dunst/lock.sh/clipboard.py/Kvantum kvconfig/fcitx5/SVG/gtk settings 字节一致；rofi
+palette 的 `rgba()`→8 位 hex 为等价 alpha 变换）。live `DISPLAY=:0` 下
+`theme switch song dark|light`、斜杠形式、`theme toggle` 全部成功，i3/eww/picom/
+fcitx5/i3lock 存活、dunst 与 lockscreen-render 正常重启；切换前后 `git status` 哈希
+不变（状态只在 `~/.local/state/theme/active.json`）。Xvfb 下 rofi picker 实际输入
+`light` 回车切换成功（live PID 未被测试影响），亮暗截图 ROI 亮度 7.15→54.9；
+锁屏亮暗渲染无缺口（守护进程随切换重启），亮色流动性验证另见
+`~/theme-verify/artifacts/REPORT.md`（eos-vm）。
+
+**batch 2（未做）**：仅终端栈（nvim / wezterm / tmux / pi）仍读 legacy
+`.chezmoi.yaml.tmpl data.colors`；它们迁到 `includeTemplate "palette"` 后即可删除该
+legacy block（届时 `verify-theme.sh` 的漂移守护同步移除）。

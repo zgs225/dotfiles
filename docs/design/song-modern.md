@@ -4,9 +4,11 @@
 > 它取代 `song-liquid-glass.md` 作为新实现的视觉规范；旧文档在后续 docs pass 中补链，不在此改动。
 > 适用环境：Arch Linux + X11 + i3wm + eww + picom + rofi + dunst + GTK/Kvantum + fcitx5 + WezTerm/tmux/nvim。
 > 参考帧：**168dpi（2560×1600，scale=1.75，rel=1.0）**；文中的 px 除非特别说明均为该机器上的实际 CSS px。
-> 色彩唯一来源：`.chezmoi.yaml.tmpl` 的 `data.colors` → `chezmoi init` 烘焙至
-> `~/.config/chezmoi/chezmoi.yaml` → 所有 `.tmpl` 经 `{{ .colors.* }}` 引用。
-> 禁止在组件里硬编码 hex（rofi 的 `rgba()` 字面量是唯一例外，见 §10，必须带同步注释）。
+> 色彩唯一来源：`.chezmoidata/palettes.yaml` 的 `song/dark`（经 `.chezmoitemplates/palette`
+> 解析；运行时主题状态见 `docs/design/theme-system.md` §7）。`.chezmoi.yaml.tmpl` 的
+> `data.colors` 仅作为 batch 2 终端模板（wezterm/nvim/pi）的 legacy 镜像保留，值须与
+> `song/dark` 一致。禁止在组件里硬编码 hex（rofi 的 `rgba()` 字面量已被 8 位 hex 取代，
+> 见 `docs/design/theme-system.md` §3.4/§7）。
 
 ---
 
@@ -25,14 +27,15 @@
 4. **朱砂唯一化**：`seal #c8452c` 只用于「当前 workspace / 当前标记」一处语义
    （eww bar 当前 workspace 印章；终端域仅 tmux 当前窗口名可作呼应）。
 5. **留白与尺度**：更大的圆角、更宽松的间距、更清晰的文字层级，宁少勿多。
-6. **单一 token 源**：所有颜色从 `.chezmoi.yaml.tmpl` 来；组件只消费 token / rgba 派生，
-   不在局部创造第三套色板。
+6. **单一 token 源**：所有颜色从 `.chezmoidata/palettes.yaml` 经解析器来；组件只消费
+   token / rgba 派生，不在局部创造第三套色板。亮色日间变体 `song/light`「晨光」与
+   `on_accent`/`fg_inverse` 契约见 `docs/design/theme-system.md` §7。
 
 ---
 
 ## 2. 色彩体系
 
-### 2.1 Token 表（`.chezmoi.yaml.tmpl` → `data.colors`）
+### 2.1 Token 表（`song/dark`，`.chezmoidata/palettes.yaml`；legacy 镜像 `.chezmoi.yaml.tmpl data.colors`）
 
 | Token | Hex | 角色 / 语义 | 典型用法 |
 |---|---|---|---|

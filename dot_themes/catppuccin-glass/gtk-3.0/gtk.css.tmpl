@@ -1,6 +1,7 @@
 {{- $fonts := includeTemplate "fonts" . | fromJson -}}
+{{- $c := includeTemplate "palette" . | fromJson -}}
 /* Song Modern — 墨青极简 2.0 (Ink & Celadon) GTK3 theme.
- * Managed by chezmoi; every colour comes from .chezmoi.yaml.tmpl data.colors.
+ * Managed by chezmoi; every colour comes from the palette resolver (.chezmoitemplates/palette).
  * Visual spec: docs/design/song-modern.md (§2 tokens, §3 glass, §4 hairlines,
  * §5 radii, §9.7 GTK/Kvantum/fcitx5).
  *
@@ -21,48 +22,50 @@
   font-family: "{{ $fonts.sans }}", "{{ $fonts.cjkSans }}", sans-serif;
 }
 
-/* ── Song Modern token palette (single source: data.colors) ── */
-@define-color bg_base {{ .colors.bg_base }};
-@define-color bg_elevated {{ .colors.bg_elevated }};
-@define-color ink {{ .colors.ink }};
-@define-color ink_strong {{ .colors.ink_strong }};
-@define-color fg_primary {{ .colors.fg_primary }};
-@define-color fg_secondary {{ .colors.fg_secondary }};
-@define-color fg_muted {{ .colors.fg_muted }};
-@define-color accent {{ .colors.accent }};
-@define-color accent_bright {{ .colors.accent_bright }};
-@define-color seal {{ .colors.seal }};
-@define-color warn {{ .colors.warn }};
-@define-color error {{ .colors.error }};
-@define-color success {{ .colors.success }};
-@define-color ochre {{ .colors.ochre }};
-@define-color ink_text {{ .colors.ink_text }};
-@define-color ink_text_dim {{ .colors.ink_text_dim }};
+/* ── Song Modern token palette (single source: palette resolver) ── */
+@define-color bg_base {{ $c.bg_base }};
+@define-color bg_elevated {{ $c.bg_elevated }};
+@define-color ink {{ $c.ink }};
+@define-color ink_strong {{ $c.ink_strong }};
+@define-color fg_primary {{ $c.fg_primary }};
+@define-color fg_secondary {{ $c.fg_secondary }};
+@define-color fg_muted {{ $c.fg_muted }};
+@define-color accent {{ $c.accent }};
+@define-color accent_bright {{ $c.accent_bright }};
+@define-color seal {{ $c.seal }};
+@define-color warn {{ $c.warn }};
+@define-color error {{ $c.error }};
+@define-color success {{ $c.success }};
+@define-color ochre {{ $c.ochre }};
+@define-color ink_text {{ $c.ink_text }};
+@define-color ink_text_dim {{ $c.ink_text_dim }};
+@define-color on_accent {{ $c.on_accent }};
+@define-color fg_inverse {{ $c.fg_inverse }};
 
 /* Adwaita semantic colour slots, remapped so unstyled stock widgets follow
  * the ink/celadon palette instead of falling back to Adwaita blue. */
-@define-color theme_bg_color {{ .colors.bg_base }};
-@define-color theme_fg_color {{ .colors.fg_primary }};
-@define-color theme_base_color {{ .colors.bg_base }};
-@define-color theme_text_color {{ .colors.fg_primary }};
-@define-color theme_selected_bg_color {{ .colors.accent }};
-@define-color theme_selected_fg_color {{ .colors.ink_text }};
-@define-color theme_unfocused_bg_color {{ .colors.bg_base }};
-@define-color theme_unfocused_fg_color {{ .colors.fg_secondary }};
-@define-color theme_unfocused_base_color {{ .colors.bg_base }};
-@define-color theme_unfocused_text_color {{ .colors.fg_primary }};
-@define-color theme_unfocused_selected_bg_color {{ .colors.accent }};
-@define-color theme_unfocused_selected_fg_color {{ .colors.ink_text }};
-@define-color insensitive_bg_color {{ .colors.bg_elevated }};
-@define-color insensitive_fg_color {{ .colors.fg_muted }};
-@define-color insensitive_base_color {{ .colors.ink }};
-@define-color borders {{ .colors.ink_strong }};
-@define-color unfocused_borders {{ .colors.ink }};
-@define-color warning_color {{ .colors.warn }};
-@define-color error_color {{ .colors.error }};
-@define-color success_color {{ .colors.success }};
-@define-color link_color {{ .colors.accent }};
-@define-color link_visited_color {{ .colors.accent_bright }};
+@define-color theme_bg_color {{ $c.bg_base }};
+@define-color theme_fg_color {{ $c.fg_primary }};
+@define-color theme_base_color {{ $c.bg_base }};
+@define-color theme_text_color {{ $c.fg_primary }};
+@define-color theme_selected_bg_color {{ $c.accent }};
+@define-color theme_selected_fg_color {{ $c.on_accent }};
+@define-color theme_unfocused_bg_color {{ $c.bg_base }};
+@define-color theme_unfocused_fg_color {{ $c.fg_secondary }};
+@define-color theme_unfocused_base_color {{ $c.bg_base }};
+@define-color theme_unfocused_text_color {{ $c.fg_primary }};
+@define-color theme_unfocused_selected_bg_color {{ $c.accent }};
+@define-color theme_unfocused_selected_fg_color {{ $c.on_accent }};
+@define-color insensitive_bg_color {{ $c.bg_elevated }};
+@define-color insensitive_fg_color {{ $c.fg_muted }};
+@define-color insensitive_base_color {{ $c.ink }};
+@define-color borders {{ $c.ink_strong }};
+@define-color unfocused_borders {{ $c.ink }};
+@define-color warning_color {{ $c.warn }};
+@define-color error_color {{ $c.error }};
+@define-color success_color {{ $c.success }};
+@define-color link_color {{ $c.accent }};
+@define-color link_visited_color {{ $c.accent_bright }};
 
 /* Menus and context menus (system tray, right-click, etc.) ──
  * Transient glass: 0.86 ink shell, 1px neutral hairline, inset top highlight.
@@ -701,7 +704,7 @@ switch:hover slider {
 
 switch:checked slider,
 switch:checked:hover slider {
-  background-color: @ink_text;
+  background-color: @on_accent;
   background-image: none;
 }
 
@@ -714,7 +717,7 @@ switch:backdrop:disabled slider {
 }
 
 switch:backdrop:checked slider {
-  background-color: @ink_text;
+  background-color: @on_accent;
   background-image: none;
 }
 
@@ -747,7 +750,7 @@ radio:checked {
   background-color: @accent;
   background-image: none;
   border-color: @accent;
-  color: @ink_text;
+  color: @on_accent;
 }
 
 check:checked:hover,
@@ -755,7 +758,7 @@ radio:checked:hover {
   background-color: @accent_bright;
   background-image: none;
   border-color: @accent_bright;
-  color: @ink_text;
+  color: @on_accent;
 }
 
 check:indeterminate,
@@ -763,7 +766,7 @@ radio:indeterminate {
   background-color: @accent;
   background-image: none;
   border-color: @accent;
-  color: @ink_text;
+  color: @on_accent;
 }
 
 check:disabled,
@@ -786,7 +789,7 @@ radio:checked:disabled {
   background-color: alpha(@accent, 0.55);
   background-image: none;
   border-color: alpha(@accent, 0.55);
-  color: @ink_text;
+  color: @on_accent;
 }
 
 check:backdrop,
@@ -893,7 +896,7 @@ progressbar progress {
  *     (lock-screen discipline: 静如立轴). */
 
 /* declare the take-over (see gotcha 3) */
-@define-color lightdm-gtk-greeter-override-defaults {{ .colors.bg_base }};
+@define-color lightdm-gtk-greeter-override-defaults {{ $c.bg_base }};
 
 /* top indicator bar — fully transparent, captions sunk to faint crab-green */
 #panel_window {

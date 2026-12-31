@@ -1,6 +1,6 @@
 [X-GNOME-Metatheme]
 Name=Song Modern Glass
 Type=X-GNOME-Metatheme
-Comment=Song Modern (Ink & Celadon) dark glass theme
+Comment=Song Modern (Ink & Celadon) glass theme — dark/light via palette resolver
 Encoding=UTF-8
 GtkTheme=catppuccin-glass

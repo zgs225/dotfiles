@@ -33,10 +33,11 @@ FONT_MODE = "gray_slight_on"
 IMAGE_MODE = "scale_simple_hyper"
 
 UI_FONT_FAMILY = "{{ (includeTemplate "fonts" . | fromJson).sans }}"
-FG_PRIMARY = "{{ .colors.fg_primary }}"
-FG_SECONDARY = "{{ .colors.fg_secondary }}"
-FG_MUTED = "{{ .colors.fg_muted }}"
-ACCENT = "{{ .colors.accent }}"
+{{- $c := includeTemplate "palette" . | fromJson }}
+FG_PRIMARY = "{{ $c.fg_primary }}"
+FG_SECONDARY = "{{ $c.fg_secondary }}"
+FG_MUTED = "{{ $c.fg_muted }}"
+ACCENT = "{{ $c.accent }}"
 
 _TOKEN_CACHE = {}
 _SIG_CACHE = {}

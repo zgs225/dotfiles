@@ -1,0 +1,57 @@
+# Canonical palettes for the theme system (L0).
+#
+# Structure: palettes.<name>.variants.<variant>.tokens — every variant must
+# provide all 18 tokens below as #RRGGBB (validated by
+# scripts/tests/verify-theme.sh). song/dark is the legacy Song Modern
+# palette (16 tokens identical to data.colors in .chezmoi.yaml.tmpl, kept
+# there until batch 2 migrates terminal templates) plus on_accent and
+# fg_inverse. song/light is the warm-paper daytime variant ('晨光').
+# In light, accent_bright is the DARKER emphasis (hover); success and accent
+# are intentionally close — rely on iconography, not hue alone, to tell
+# them apart. Design-review final values (not provisional).
+palettes:
+  song:
+    label: "Song Modern (墨青极简)"
+    variants:
+      dark:
+        label: "墨青 · 夜"
+        tokens:
+          bg_base: "#131619"
+          bg_elevated: "#1a1f23"
+          ink: "#232a2f"
+          ink_strong: "#2e373d"
+          fg_primary: "#eae8e1"
+          fg_secondary: "#a4aaa5"
+          fg_muted: "#7e8884"
+          accent: "#9ec8c0"
+          accent_bright: "#b8dcd4"
+          seal: "#c8452c"
+          warn: "#d8a23c"
+          error: "#cc6650"
+          success: "#8fbf8f"
+          ochre: "#a0522d"
+          ink_text: "#111814"
+          ink_text_dim: "#2a3531"
+          on_accent: "#111814"
+          fg_inverse: "#eae8e1"
+      light:
+        label: "晨光 · 昼"
+        tokens:
+          bg_base: "#f5f2ea"
+          bg_elevated: "#fbf9f3"
+          ink: "#e3ddd0"
+          ink_strong: "#d6cfc0"
+          fg_primary: "#1f2622"
+          fg_secondary: "#4a554f"
+          fg_muted: "#55645b"
+          accent: "#2f6b5f"
+          accent_bright: "#1f574c"
+          seal: "#b8351f"
+          warn: "#8a5f00"
+          error: "#a83c26"
+          success: "#2e6b3a"
+          ochre: "#8a4b1f"
+          ink_text: "#232a26"
+          ink_text_dim: "#3d4842"
+          on_accent: "#f8f3e8"
+          fg_inverse: "#f8f3e8"

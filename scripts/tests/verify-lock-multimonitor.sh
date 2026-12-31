@@ -14,7 +14,8 @@
 #       b) no gray(163) (= i3lock's default background) anywhere on any monitor
 #       c) every monitor region is non-uniform (a wallpaper got composited)
 #       d) the cinnabar seal colour appears on the primary screen only
-#       e) base cache filename carries the layout hash (F1 != F2)
+#       e) base cache filename carries the wallpaper/layout/BG_BASE tags
+#          (base-<hash12|solid>-<layout-hash8>-<bg6hex>.png; F1 != F2 by layout)
 #
 # Layout fixtures (xrandr --listmonitors lines copied verbatim):
 #   F1 right-attached : eDP-1 2560x1600+0+0 (primary) + DP-1-1 3840x2160+2560+0
@@ -414,17 +415,17 @@ for idx in "${!FIX_NAMES[@]}"; do
         fi
     done
 
-    # e) base cache: one file per (wallpaper, layout) with the layout hash suffix
+    # e) base cache: one file per (wallpaper, layout, BG_BASE) with layout+bg tags
     mapfile -t bases < <(ls "$FAKEHOME"/.cache/lockscreen/base-*.png 2>/dev/null)
     if ((${#bases[@]} == 0)); then
         bad "[$name] no base-*.png cache files under $FAKEHOME/.cache/lockscreen"
     else
         for b in "${bases[@]}"; do
             bn=$(basename "$b")
-            if [[ $bn =~ ^base-[0-9a-f]+-[0-9a-f]{8}\.png$ ]]; then
-                ok "[$name] base cache name matches base-<wallpaper-hash>-<layout-hash8>: $bn"
+            if [[ $bn =~ ^base-([0-9a-f]{12}|solid)-[0-9a-f]{8}-[0-9a-f]{6}\.png$ ]]; then
+                ok "[$name] base cache name matches base-<wallpaper-hash>-<layout-hash8>-<bg6hex>: $bn"
             else
-                bad "[$name] base cache name lacks layout hash: $bn"
+                bad "[$name] base cache name lacks layout/BG_BASE tags: $bn"
             fi
         done
         if ((idx == 0)); then
@@ -433,7 +434,7 @@ for idx in "${!FIX_NAMES[@]}"; do
             new_layout=0
             for b in "${bases[@]}"; do
                 bn=${b##*/}
-                [[ $bn =~ ^base-[0-9a-f]+-[0-9a-f]{8}\.png$ ]] || continue
+                [[ $bn =~ ^base-([0-9a-f]{12}|solid)-[0-9a-f]{8}-[0-9a-f]{6}\.png$ ]] || continue
                 skip=0
                 for old in "${BASE_F1[@]}"; do
                     [[ $bn == "$old" ]] && skip=1

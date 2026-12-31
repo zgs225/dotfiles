@@ -1,21 +1,31 @@
+{{- $c := includeTemplate "palette" . | fromJson -}}
 {{- $eww := includeTemplate "eww-sizes" . | fromJson -}}
-/* Song Modern (Ink & Celadon) semantic tokens - canonical source: .chezmoi.yaml.tmpl */
-$bg-base:       {{ .colors.bg_base }};
-$bg-elevated:   {{ .colors.bg_elevated }};
-$ink:           {{ .colors.ink }};
-$ink-strong:    {{ .colors.ink_strong }};
-$fg-primary:    {{ .colors.fg_primary }};
-$fg-secondary:  {{ .colors.fg_secondary }};
-$fg-muted:      {{ .colors.fg_muted }};
-$accent:        {{ .colors.accent }};
-$accent-bright: {{ .colors.accent_bright }};
-$seal:          {{ .colors.seal }};
-$warn:          {{ .colors.warn }};
-$error:         {{ .colors.error }};
-$success:       {{ .colors.success }};
-$ochre:         {{ .colors.ochre }};
-$ink-text:      {{ .colors.ink_text }};
-$ink-text-dim:  {{ .colors.ink_text_dim }};
+/* Song Modern (Ink & Celadon) semantic tokens - canonical source: .chezmoitemplates/palette */
+$bg-base:       {{ $c.bg_base }};
+$bg-elevated:   {{ $c.bg_elevated }};
+$ink:           {{ $c.ink }};
+$ink-strong:    {{ $c.ink_strong }};
+$fg-primary:    {{ $c.fg_primary }};
+$fg-secondary:  {{ $c.fg_secondary }};
+$fg-muted:      {{ $c.fg_muted }};
+$accent:        {{ $c.accent }};
+$accent-bright: {{ $c.accent_bright }};
+$seal:          {{ $c.seal }};
+$warn:          {{ $c.warn }};
+$error:         {{ $c.error }};
+$success:       {{ $c.success }};
+$ochre:         {{ $c.ochre }};
+$ink-text:      {{ $c.ink_text }};
+$ink-text-dim:  {{ $c.ink_text_dim }};
+$on-accent:     {{ $c.on_accent }};
+$fg-inverse:    {{ $c.fg_inverse }};
+{{- if eq $c._variant "light" }}
+$sheen:          #f8f3e8;
+$shadow-base:    #5a5348;
+{{- else }}
+$sheen:          #eae8e1;
+$shadow-base:    #06090b;
+{{- end }}
 
 /* Radii - scaled via .chezmoitemplates/eww-sizes */
 $radius-xs:   {{ $eww.radiusXs }}px;
@@ -32,10 +42,17 @@ $motion-slow:     240ms;
 $motion-curve:    cubic-bezier(0.2, 0, 0, 1);
 
 /* Glass alpha ladder + hairlines (spec section 3/4) */
+{{- if eq $c._variant "light" }}
+$glass-bar:        0.90;
+$glass-popup:      0.92;
+$glass-card:       0.72;
+$glass-emph:       0.85;
+{{- else }}
 $glass-bar:        0.76;
 $glass-popup:      0.86;
 $glass-card:       0.55;
 $glass-emph:       0.72;
+{{- end }}
 $glass-scrim:      0.55;
 $glass-scrim-weak: 0.28;
 $hairline-subtle:  rgba($fg-primary, 0.12);

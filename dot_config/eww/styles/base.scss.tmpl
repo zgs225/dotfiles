@@ -4,25 +4,25 @@
 @mixin glass-shell($alpha: 0.86) {
   background-color: rgba($bg-base, $alpha);
   border: $stroke-rim solid $hairline-default;
-  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.28), inset 0 0 0 1px rgba($fg-primary, 0.08);
+  box-shadow: inset 0 1px 0 rgba($sheen, 0.28), inset 0 0 0 1px rgba($fg-primary, 0.08);
 }
 
 @mixin glass-bar {
   background-color: rgba($bg-base, $glass-bar);
   border: $stroke-rim solid $hairline-default;
-  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.28), inset 0 0 0 1px rgba($fg-primary, 0.08);
+  box-shadow: inset 0 1px 0 rgba($sheen, 0.28), inset 0 0 0 1px rgba($fg-primary, 0.08);
 }
 
 @mixin glass-card($alpha: 0.55) {
   background-color: rgba($bg-elevated, $alpha);
   border: $stroke-rim solid $hairline-card;
-  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.18), inset 0 0 0 1px rgba($fg-primary, 0.05);
+  box-shadow: inset 0 1px 0 rgba($sheen, 0.18), inset 0 0 0 1px rgba($fg-primary, 0.05);
 }
 
 @mixin glass-accent {
   background-color: rgba($accent, 0.10);
   border: $stroke-rim solid $hairline-focus;
-  box-shadow: inset 0 1px 0 rgba($fg-primary, 0.22);
+  box-shadow: inset 0 1px 0 rgba($sheen, 0.22);
 }
 
 @mixin hairline-top {
@@ -143,7 +143,7 @@
 }
 .switch.on .switch-knob {
   margin-left: 29px;
-  background-color: $fg-primary;
+  background-color: $fg-inverse;
 }
 
 .mini-switch {
@@ -168,5 +168,5 @@
 }
 .mini-switch.on .mini-knob {
   margin-left: 23px;
-  background-color: $fg-primary;
+  background-color: $fg-inverse;
 }

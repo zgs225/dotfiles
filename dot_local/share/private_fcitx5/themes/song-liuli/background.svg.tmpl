@@ -1,8 +1,9 @@
+{{- $c := includeTemplate "palette" . | fromJson -}}
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- 绢纱琉璃 · 候选窗/菜单底：墨底 bg_base@0.86 + 1px 天青发丝线 accent@0.55 + 14px 圆角
      九片切片（Margin 15）；宽高为 96dpi 设计基准，ScaleWithDPI 时由 librsvg 按目标尺寸矢量重渲染 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
   <rect x="0.5" y="0.5" width="31" height="31" rx="13.5" ry="13.5"
-        fill="#131619" fill-opacity="0.86"
-        stroke="#9ec8c0" stroke-opacity="0.55" stroke-width="1"/>
+        fill="{{ $c.bg_base }}" fill-opacity="0.86"
+        stroke="{{ $c.accent }}" stroke-opacity="0.55" stroke-width="1"/>
 </svg>

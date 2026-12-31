@@ -3,6 +3,7 @@ set -euo pipefail
 {{- /* HiDPI: every scale number below is baked from .chezmoitemplates/scale,
        the single evaluation point (rel = scale/1.75 => 1.0 at 168 dpi, so this
        renders byte-identically to the old runtime `dpi/96` computation). */}}{{- $s := includeTemplate "scale" . | fromJson }}
+{{- $c := includeTemplate "palette" . | fromJson }}
 
 # Single lock instance: xidlehook auto-lock can overlap a manual $mod+Shift+l.
 # A second i3lock would wait on the input grab and double up on auth handling
@@ -88,7 +89,7 @@ elif img=$(python3 "$RENDER_SCRIPT" --lock-image "$COMPOSE" 2>/dev/null) && [[ -
 else
     dunstctl set-paused false 2>/dev/null || true
     start_esc_blank
-    i3lock -n -c {{ .colors.bg_base | trimPrefix "#" }} &
+    i3lock -n -c {{ $c.bg_base | trimPrefix "#" }} &
     lock_pid=$!
     enter_locked
     trap 'kill "$lock_pid" 2>/dev/null || true' TERM INT
@@ -124,15 +125,15 @@ i3lock \
     --radius=$radius \
     --ring-width=$ringw \
     --ind-pos="${cx}:${cy}" \
-    --ring-color={{ .colors.accent | trimPrefix "#" }}44 \
-    --ringver-color={{ .colors.accent | trimPrefix "#" }}aa \
-    --ringwrong-color={{ .colors.error | trimPrefix "#" }}ff \
+    --ring-color={{ $c.accent | trimPrefix "#" }}44 \
+    --ringver-color={{ $c.accent | trimPrefix "#" }}aa \
+    --ringwrong-color={{ $c.error | trimPrefix "#" }}ff \
     --inside-color=00000000 \
     --insidever-color=00000000 \
     --insidewrong-color=00000000 \
     --line-uses-ring \
-    --keyhl-color={{ .colors.accent | trimPrefix "#" }}ff \
-    --bshl-color={{ .colors.warn | trimPrefix "#" }}ff \
+    --keyhl-color={{ $c.accent | trimPrefix "#" }}ff \
+    --bshl-color={{ $c.warn | trimPrefix "#" }}ff \
     --verif-color=00000000 \
     --wrong-color=00000000 \
     --separator-color=00000000 &

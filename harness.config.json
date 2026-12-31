@@ -25,6 +25,7 @@
       "evidence": [
         "abs-paths",
         "abs-paths-test",
+        "theme",
         "design-tokens",
         "fonts-tokens",
         "selector",
@@ -90,6 +91,7 @@
         "dot_config/fontconfig/**"
       ],
       "evidence": [
+        "theme",
         "design-tokens",
         "fonts-tokens",
         "scale-matrix",
@@ -202,6 +204,12 @@
       "stage": "static",
       "command": "bash scripts/tests/verify-fonts-tokens.sh",
       "timeoutMs": 180000
+    },
+    {
+      "id": "theme",
+      "stage": "static",
+      "command": "bash scripts/tests/verify-theme.sh",
+      "timeoutMs": 120000
     }
   ]
 }

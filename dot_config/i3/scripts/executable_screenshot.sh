@@ -865,7 +865,7 @@ ocr_hud_start() {  # $1=RW $2=RH $3=RX $4=RY
     fg="$(_ocr_scss_color fg-primary '#eae8e1')"
     fg_secondary="$(_ocr_scss_color fg-secondary '#a4aaa5')"
     bg_base="$(_ocr_scss_color bg-base '#131619')"
-    ink_text="$(_ocr_scss_color ink-text '#111814')"
+    ink_text="$(_ocr_scss_color on-accent '#111814')"
     motion="$(_ocr_motion_mode)"
     hud_pid=""
     hud_started=0

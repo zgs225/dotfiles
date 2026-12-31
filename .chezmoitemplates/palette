@@ -1,0 +1,25 @@
+{{- /* Theme resolver (L1): read runtime state, pick a palette variant,
+       emit its 18-token map plus _palette/_variant metadata as JSON.
+       Consumers:
+         {{- $c := includeTemplate "palette" . | fromJson -}}
+         ... {{ $c.bg_base }} ... {{ if eq $c._variant "light" }} ...
+       State file: ${XDG_STATE_HOME:-$HOME/.local/state}/theme/active.json
+       shape {"palette":"song","variant":"light"}. Missing/invalid/unknown
+       state silently falls back to song/dark. The path is expanded by the
+       shell (env vars), never hardcoded; no user data is interpolated into
+       the shell command — cat either prints the file or nothing. */ -}}
+{{- $raw := output "sh" "-c" "cat \"${XDG_STATE_HOME:-$HOME/.local/state}/theme/active.json\" 2>/dev/null || true" -}}
+{{- $st := dict -}}
+{{- if and (ne (trim $raw) "") (hasPrefix "{" (trim $raw)) -}}
+{{-   $st = fromJson $raw -}}
+{{- end -}}
+{{- $palettes := .palettes -}}
+{{- $name := "song" -}}
+{{- $variant := "dark" -}}
+{{- if hasKey $st "palette" -}}{{- $name = default "song" $st.palette -}}{{- end -}}
+{{- if hasKey $st "variant" -}}{{- $variant = default "dark" $st.variant -}}{{- end -}}
+{{- if not (hasKey $palettes $name) -}}{{- $name = "song" -}}{{- $variant = "dark" -}}{{- end -}}
+{{- $p := index $palettes $name -}}
+{{- if not (hasKey $p.variants $variant) -}}{{- $variant = "dark" -}}{{- end -}}
+{{- $tokens := index (index $p.variants $variant) "tokens" -}}
+{{- merge (dict "_palette" $name "_variant" $variant) $tokens | toJson -}}

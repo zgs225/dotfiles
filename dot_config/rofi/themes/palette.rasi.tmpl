@@ -1,46 +1,54 @@
+{{- $c := includeTemplate "palette" . | fromJson -}}
 /**
- * palette — Song Modern (墨青极简 2.0) tokens for all rofi themes.
+ * palette — Song Modern tokens for all rofi themes.
  *
- * Hex values are rendered by chezmoi from `.chezmoi.yaml.tmpl` (data.colors) —
- * never hardcode a hex here. rasi cannot derive alpha from a hex token, so the
- * glass-* rgba() literals below are hand-synced to the same tokens; every line
- * names its source token + rgb + alpha. Keep them in sync with data.colors.
+ * Values come from the theme resolver (.chezmoitemplates/palette ←
+ * .chezmoidata/palettes.yaml + runtime state theme/active.json) —
+ * never hardcode a hex here. Alpha variants use rofi 2.1.2's 8-digit
+ * hex (#RRGGBBAA): token hex followed by the alpha byte, e.g.
+ * {{ $c.bg_base }}e0 (= bg_base @ 0.88). Keep the comments in sync with
+ * the literal alpha byte on each line; alpha is derived from tokens.
+ * Light variant (`$c._variant == "light"`) raises glass alpha so pale
+ * paper surfaces stay legible (bg 0.92, cards 0.72, hover 0.85).
  */
 
 * {
-    /* 16 canonical tokens from data.colors */
-    bg-col:             {{ .colors.bg_base }};
-    bg-elev-col:        {{ .colors.bg_elevated }};
-    ink-col:            {{ .colors.ink }};
-    ink-strong-col:     {{ .colors.ink_strong }};
-    fg-col:             {{ .colors.fg_primary }};
-    fg-col2:            {{ .colors.fg_secondary }};
-    fg-col3:            {{ .colors.fg_muted }};
-    accent-col:         {{ .colors.accent }};
-    accent-bright-col:  {{ .colors.accent_bright }};
-    seal-col:           {{ .colors.seal }};
-    warn-col:           {{ .colors.warn }};
-    error-col:          {{ .colors.error }};
-    success-col:        {{ .colors.success }};
-    ochre-col:          {{ .colors.ochre }};
-    ink-text-col:       {{ .colors.ink_text }};
-    ink-text-dim-col:   {{ .colors.ink_text_dim }};
+    /* 18 canonical tokens from the resolver */
+    bg-col:             {{ $c.bg_base }};
+    bg-elev-col:        {{ $c.bg_elevated }};
+    ink-col:            {{ $c.ink }};
+    ink-strong-col:     {{ $c.ink_strong }};
+    fg-col:             {{ $c.fg_primary }};
+    fg-col2:            {{ $c.fg_secondary }};
+    fg-col3:            {{ $c.fg_muted }};
+    accent-col:         {{ $c.accent }};
+    accent-bright-col:  {{ $c.accent_bright }};
+    seal-col:           {{ $c.seal }};
+    warn-col:           {{ $c.warn }};
+    error-col:          {{ $c.error }};
+    success-col:        {{ $c.success }};
+    ochre-col:          {{ $c.ochre }};
+    ink-text-col:       {{ $c.ink_text }};
+    ink-text-dim-col:   {{ $c.ink_text_dim }};
+    on-accent-col:      {{ $c.on_accent }};
+    fg-inverse-col:     {{ $c.fg_inverse }};
 
-    /* Glass surfaces — synced rgba() literals (alpha cannot come from hex) */
-    glass-bg:           rgba( 19,  22,  25, 0.88 ); /* bg_base #131619 @ 0.88 */
-    glass-inputbar:     rgba( 26,  31,  35, 0.55 ); /* bg_elevated #1a1f23 @ 0.55 */
-    glass-card:         rgba( 26,  31,  35, 0.55 ); /* bg_elevated #1a1f23 @ 0.55 */
-    glass-card-hover:   rgba( 46,  55,  61, 0.72 ); /* ink_strong #2e373d @ 0.72 */
-    glass-selected:     rgba(158, 200, 192, 0.12 ); /* accent #9ec8c0 @ 0.12 */
-    glass-selected-2:   rgba(158, 200, 192, 0.12 ); /* accent #9ec8c0 @ 0.12 */
-    glass-urgent:       rgba(204, 102,  80, 0.12 ); /* error #cc6650 @ 0.12 */
-    glass-urgent-border: rgba(204, 102, 80, 0.70 ); /* error #cc6650 @ 0.70 */
+    /* Glass surfaces — derived from tokens via 8-digit hex alpha.
+       Light: eb/b8/d9; dark: e0/8c/b8 (see header). */
+    glass-bg:           {{ $c.bg_base }}{{ if eq $c._variant "light" }}eb{{ else }}e0{{ end }}; /* bg_base @ dark 0.88 (e0) / light 0.92 (eb) */
+    glass-inputbar:     {{ $c.bg_elevated }}{{ if eq $c._variant "light" }}b8{{ else }}8c{{ end }}; /* bg_elevated @ dark 0.55 (8c) / light 0.72 (b8) */
+    glass-card:         {{ $c.bg_elevated }}{{ if eq $c._variant "light" }}b8{{ else }}8c{{ end }}; /* bg_elevated @ dark 0.55 (8c) / light 0.72 (b8) */
+    glass-card-hover:   {{ $c.ink_strong }}{{ if eq $c._variant "light" }}d9{{ else }}b8{{ end }}; /* ink_strong @ dark 0.72 (b8) / light 0.85 (d9) */
+    glass-selected:     {{ $c.accent }}1f; /* accent @ 0.12 (31) */
+    glass-selected-2:   {{ $c.accent }}1f; /* accent @ 0.12 (31) */
+    glass-urgent:       {{ $c.error }}1f; /* error @ 0.12 (31) */
+    glass-urgent-border: {{ $c.error }}b3; /* error @ 0.70 (179) */
 
     /* Hairlines */
-    glass-border:       rgba(234, 232, 225, 0.18 ); /* fg_primary #eae8e1 @ 0.18 - mirrors eww $hairline-default */
-    glass-card-border:  rgba(234, 232, 225, 0.14 ); /* fg_primary #eae8e1 @ 0.14 - mirrors eww $hairline-card */
-    glass-border-subtle: rgba(234, 232, 225, 0.12 ); /* fg_primary #eae8e1 @ 0.12 - mirrors eww $hairline-subtle */
-    glass-accent:       rgba(158, 200, 192, 0.55 ); /* accent #9ec8c0 @ 0.55 (focus/selected) */
+    glass-border:       {{ $c.fg_primary }}2e; /* fg_primary @ 0.18 (46) - mirrors eww $hairline-default */
+    glass-card-border:  {{ $c.fg_primary }}24; /* fg_primary @ 0.14 (36) - mirrors eww $hairline-card */
+    glass-border-subtle: {{ $c.fg_primary }}1f; /* fg_primary @ 0.12 (31) - mirrors eww $hairline-subtle */
+    glass-accent:       {{ $c.accent }}8c; /* accent @ 0.55 (140) (focus/selected) */
 
     /* Semantic aliases for the DPI-generated radius/spacing ladder */
     radius-xl:          @rofi-bdr-radius-lg;

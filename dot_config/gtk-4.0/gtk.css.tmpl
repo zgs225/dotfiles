@@ -1,6 +1,7 @@
 {{- $fonts := includeTemplate "fonts" . | fromJson -}}
+{{- $c := includeTemplate "palette" . | fromJson -}}
 /* Song Modern — 墨青极简 2.0 (Ink & Celadon) GTK4 overrides.
- * Managed by chezmoi; every colour comes from .chezmoi.yaml.tmpl data.colors.
+ * Managed by chezmoi; every colour comes from the palette resolver (.chezmoitemplates/palette).
  * Base theme is Adwaita Dark (see gtk-4.0/settings.ini: gtk-theme-name =
  * Adwaita + gtk-application-prefer-dark-theme = 1). This file is a complete
  * token-driven override loaded by GTK at USER priority; do NOT set GTK_THEME.
@@ -11,47 +12,49 @@
  * eww (which loads its SCSS at APPLICATION priority). GTK4 has no eww surface.
  */
 
-/* ── Song Modern token palette (single source: data.colors) ── */
-@define-color bg_base {{ .colors.bg_base }};
-@define-color bg_elevated {{ .colors.bg_elevated }};
-@define-color ink {{ .colors.ink }};
-@define-color ink_strong {{ .colors.ink_strong }};
-@define-color fg_primary {{ .colors.fg_primary }};
-@define-color fg_secondary {{ .colors.fg_secondary }};
-@define-color fg_muted {{ .colors.fg_muted }};
-@define-color accent {{ .colors.accent }};
-@define-color accent_bright {{ .colors.accent_bright }};
-@define-color seal {{ .colors.seal }};
-@define-color warn {{ .colors.warn }};
-@define-color error {{ .colors.error }};
-@define-color success {{ .colors.success }};
-@define-color ochre {{ .colors.ochre }};
-@define-color ink_text {{ .colors.ink_text }};
-@define-color ink_text_dim {{ .colors.ink_text_dim }};
+/* ── Song Modern token palette (single source: palette resolver) ── */
+@define-color bg_base {{ $c.bg_base }};
+@define-color bg_elevated {{ $c.bg_elevated }};
+@define-color ink {{ $c.ink }};
+@define-color ink_strong {{ $c.ink_strong }};
+@define-color fg_primary {{ $c.fg_primary }};
+@define-color fg_secondary {{ $c.fg_secondary }};
+@define-color fg_muted {{ $c.fg_muted }};
+@define-color accent {{ $c.accent }};
+@define-color accent_bright {{ $c.accent_bright }};
+@define-color seal {{ $c.seal }};
+@define-color warn {{ $c.warn }};
+@define-color error {{ $c.error }};
+@define-color success {{ $c.success }};
+@define-color ochre {{ $c.ochre }};
+@define-color ink_text {{ $c.ink_text }};
+@define-color ink_text_dim {{ $c.ink_text_dim }};
+@define-color on_accent {{ $c.on_accent }};
+@define-color fg_inverse {{ $c.fg_inverse }};
 
 /* Adwaita semantic colour slots, remapped to the ink/celadon palette. */
-@define-color theme_bg_color {{ .colors.bg_base }};
-@define-color theme_fg_color {{ .colors.fg_primary }};
-@define-color theme_base_color {{ .colors.bg_base }};
-@define-color theme_text_color {{ .colors.fg_primary }};
-@define-color theme_selected_bg_color {{ .colors.accent }};
-@define-color theme_selected_fg_color {{ .colors.ink_text }};
-@define-color theme_unfocused_bg_color {{ .colors.bg_base }};
-@define-color theme_unfocused_fg_color {{ .colors.fg_secondary }};
-@define-color theme_unfocused_base_color {{ .colors.bg_base }};
-@define-color theme_unfocused_text_color {{ .colors.fg_primary }};
-@define-color theme_unfocused_selected_bg_color {{ .colors.accent }};
-@define-color theme_unfocused_selected_fg_color {{ .colors.ink_text }};
-@define-color insensitive_bg_color {{ .colors.bg_elevated }};
-@define-color insensitive_fg_color {{ .colors.fg_muted }};
-@define-color insensitive_base_color {{ .colors.ink }};
-@define-color borders {{ .colors.ink_strong }};
-@define-color unfocused_borders {{ .colors.ink }};
-@define-color warning_color {{ .colors.warn }};
-@define-color error_color {{ .colors.error }};
-@define-color success_color {{ .colors.success }};
-@define-color link_color {{ .colors.accent }};
-@define-color link_visited_color {{ .colors.accent_bright }};
+@define-color theme_bg_color {{ $c.bg_base }};
+@define-color theme_fg_color {{ $c.fg_primary }};
+@define-color theme_base_color {{ $c.bg_base }};
+@define-color theme_text_color {{ $c.fg_primary }};
+@define-color theme_selected_bg_color {{ $c.accent }};
+@define-color theme_selected_fg_color {{ $c.on_accent }};
+@define-color theme_unfocused_bg_color {{ $c.bg_base }};
+@define-color theme_unfocused_fg_color {{ $c.fg_secondary }};
+@define-color theme_unfocused_base_color {{ $c.bg_base }};
+@define-color theme_unfocused_text_color {{ $c.fg_primary }};
+@define-color theme_unfocused_selected_bg_color {{ $c.accent }};
+@define-color theme_unfocused_selected_fg_color {{ $c.on_accent }};
+@define-color insensitive_bg_color {{ $c.bg_elevated }};
+@define-color insensitive_fg_color {{ $c.fg_muted }};
+@define-color insensitive_base_color {{ $c.ink }};
+@define-color borders {{ $c.ink_strong }};
+@define-color unfocused_borders {{ $c.ink }};
+@define-color warning_color {{ $c.warn }};
+@define-color error_color {{ $c.error }};
+@define-color success_color {{ $c.success }};
+@define-color link_color {{ $c.accent }};
+@define-color link_visited_color {{ $c.accent_bright }};
 
 /* UI font: Inter (CJK falls back via fontconfig to Source Han Sans CN) */
 * {
@@ -59,25 +62,25 @@
 }
 
 /* libadwaita / GTK4 named colours (used by libadwaita apps and stock widgets) */
-@define-color accent_color {{ .colors.accent }};
-@define-color accent_bg_color {{ .colors.accent }};
-@define-color accent_fg_color {{ .colors.ink_text }};
-@define-color window_bg_color {{ .colors.bg_base }};
-@define-color window_fg_color {{ .colors.fg_primary }};
-@define-color view_bg_color {{ .colors.bg_base }};
-@define-color view_fg_color {{ .colors.fg_primary }};
-@define-color headerbar_bg_color {{ .colors.bg_elevated }};
-@define-color headerbar_fg_color {{ .colors.fg_primary }};
-@define-color sidebar_bg_color {{ .colors.bg_elevated }};
-@define-color sidebar_fg_color {{ .colors.fg_primary }};
-@define-color card_bg_color {{ .colors.bg_elevated }};
-@define-color card_fg_color {{ .colors.fg_primary }};
-@define-color popover_bg_color {{ .colors.bg_base }};
-@define-color popover_fg_color {{ .colors.fg_primary }};
-@define-color dialog_bg_color {{ .colors.bg_base }};
-@define-color dialog_fg_color {{ .colors.fg_primary }};
-@define-color destructive_bg_color {{ .colors.error }};
-@define-color destructive_fg_color {{ .colors.ink_text }};
+@define-color accent_color {{ $c.accent }};
+@define-color accent_bg_color {{ $c.accent }};
+@define-color accent_fg_color {{ $c.on_accent }};
+@define-color window_bg_color {{ $c.bg_base }};
+@define-color window_fg_color {{ $c.fg_primary }};
+@define-color view_bg_color {{ $c.bg_base }};
+@define-color view_fg_color {{ $c.fg_primary }};
+@define-color headerbar_bg_color {{ $c.bg_elevated }};
+@define-color headerbar_fg_color {{ $c.fg_primary }};
+@define-color sidebar_bg_color {{ $c.bg_elevated }};
+@define-color sidebar_fg_color {{ $c.fg_primary }};
+@define-color card_bg_color {{ $c.bg_elevated }};
+@define-color card_fg_color {{ $c.fg_primary }};
+@define-color popover_bg_color {{ $c.bg_base }};
+@define-color popover_fg_color {{ $c.fg_primary }};
+@define-color dialog_bg_color {{ $c.bg_base }};
+@define-color dialog_fg_color {{ $c.fg_primary }};
+@define-color destructive_bg_color {{ $c.error }};
+@define-color destructive_fg_color {{ $c.on_accent }};
 
 /* Every keyboard focus ring uses the celadon hairline, never Adwaita blue. */
 button:focus,
@@ -433,7 +436,7 @@ switch > slider {
 }
 
 switch:checked > slider {
-  background-color: @ink_text;
+  background-color: @on_accent;
 }
 
 /* ── Check / radio ── */
@@ -462,7 +465,7 @@ checkbutton > check:checked,
 radiobutton > radio:checked {
   background-color: @accent;
   border-color: @accent;
-  color: @ink_text;
+  color: @on_accent;
 }
 
 check:focus:focus-visible,

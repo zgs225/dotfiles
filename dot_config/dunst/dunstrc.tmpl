@@ -1,5 +1,6 @@
 {{- $s := includeTemplate "scale" . | fromJson -}}
 {{- $fonts := includeTemplate "fonts" . | fromJson -}}
+{{- $c := includeTemplate "palette" . | fromJson -}}
 {{- /* Dunst geometry is scaled by the explicit `scale` setting below (no
        longer relying on dunst's startup auto-detect). Fonts are specified in
        pt, converted using the Xft.dpi value dunst reads at startup; i3's
@@ -15,7 +16,7 @@ font = {{ $fonts.sans }} 11
 scale = {{ $s.scale }}
 markup = yes
 # Title: primary + bold; body: secondary tier; failure/urgency palette from tokens
-format = "<b>%s</b>\n<span foreground='{{ .colors.fg_secondary }}'>%b</span>"
+format = "<b>%s</b>\n<span foreground='{{ $c.fg_secondary }}'>%b</span>"
 sort = yes
 indicate_hidden = yes
 alignment = left
@@ -44,7 +45,7 @@ max_icon_size = {{ int (addf (divf (mulf 34 $s.rel) $s.scale) 0.5) }}
 icon_corner_radius = {{ int (addf (divf (mulf 11 $s.rel) $s.scale) 0.5) }}
 icon_corners = all
 frame_width = 1
-frame_color = "{{ .colors.fg_primary }}1A"
+frame_color = "{{ $c.fg_primary }}{{ if eq $c._variant "light" }}33{{ else }}1A{{ end }}"
 width = {{ int (addf (divf (mulf 460 $s.rel) $s.scale) 0.5) }}
 height = (0, {{ int (addf (divf (mulf 480 $s.rel) $s.scale) 0.5) }})
 origin = top-right
@@ -63,22 +64,22 @@ progress_bar_corner_radius = {{ int (addf (divf (mulf 3.5 $s.rel) $s.scale) 0.5)
 progress_bar_corners = all
 
 [urgency_low]
-background = "{{ .colors.bg_base }}E0"
-foreground = "{{ .colors.fg_primary }}"
-frame_color = "{{ .colors.fg_primary }}1A"
-highlight = "{{ .colors.accent }}"
+background = "{{ $c.bg_base }}{{ if eq $c._variant "light" }}EB{{ else }}E0{{ end }}"
+foreground = "{{ $c.fg_primary }}"
+frame_color = "{{ $c.fg_primary }}{{ if eq $c._variant "light" }}33{{ else }}1A{{ end }}"
+highlight = "{{ $c.accent }}"
 timeout = 5
 
 [urgency_normal]
-background = "{{ .colors.bg_base }}E6"
-foreground = "{{ .colors.fg_primary }}"
-frame_color = "{{ .colors.fg_primary }}1A"
-highlight = "{{ .colors.accent }}"
+background = "{{ $c.bg_base }}{{ if eq $c._variant "light" }}F0{{ else }}E6{{ end }}"
+foreground = "{{ $c.fg_primary }}"
+frame_color = "{{ $c.fg_primary }}{{ if eq $c._variant "light" }}33{{ else }}1A{{ end }}"
+highlight = "{{ $c.accent }}"
 timeout = 5
 
 [urgency_critical]
-background = "{{ .colors.bg_base }}F5"
-foreground = "{{ .colors.fg_primary }}"
-frame_color = "{{ .colors.error }}"
-highlight = "{{ .colors.error }}"
+background = "{{ $c.bg_base }}{{ if eq $c._variant "light" }}FF{{ else }}F5{{ end }}"
+foreground = "{{ $c.fg_primary }}"
+frame_color = "{{ $c.error }}"
+highlight = "{{ $c.error }}"
 timeout = 0

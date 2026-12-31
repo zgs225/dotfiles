@@ -1,4 +1,5 @@
 {{- $s := includeTemplate "scale" . | fromJson -}}
+{{- $c := includeTemplate "palette" . | fromJson -}}
 [%General]
 author=yuez
 comment=Song Modern ink glass for Kvantum
@@ -49,25 +50,25 @@ tooltip_delay=-1
 check_size={{ int (addf (mulf 16 $s.rel) 0.5) }}
 
 [GeneralColors]
-window.color={{ .colors.bg_base }}
-base.color={{ .colors.bg_base }}
-alt.base.color={{ .colors.ink }}
-button.color={{ .colors.bg_base }}
-light.color={{ .colors.ink_strong }}
-mid.light.color={{ .colors.ink }}
-dark.color={{ .colors.bg_base }}
-mid.color={{ .colors.ink }}
-highlight.color={{ .colors.accent }}
-inactive.highlight.color={{ .colors.accent }}
-text.color={{ .colors.fg_primary }}
-window.text.color={{ .colors.fg_primary }}
-button.text.color={{ .colors.fg_primary }}
-disabled.text.color={{ .colors.fg_muted }}
-tooltip.text.color={{ .colors.fg_primary }}
-highlight.text.color={{ .colors.ink_text }}
-link.color={{ .colors.accent }}
-link.visited.color={{ .colors.accent_bright }}
-progress.indicator.text.color={{ .colors.ink_text }}
+window.color={{ $c.bg_base }}
+base.color={{ $c.bg_base }}
+alt.base.color={{ $c.ink }}
+button.color={{ $c.bg_base }}
+light.color={{ $c.ink_strong }}
+mid.light.color={{ $c.ink }}
+dark.color={{ $c.bg_base }}
+mid.color={{ $c.ink }}
+highlight.color={{ $c.accent }}
+inactive.highlight.color={{ $c.accent }}
+text.color={{ $c.fg_primary }}
+window.text.color={{ $c.fg_primary }}
+button.text.color={{ $c.fg_primary }}
+disabled.text.color={{ $c.fg_muted }}
+tooltip.text.color={{ $c.fg_primary }}
+highlight.text.color={{ $c.on_accent }}
+link.color={{ $c.accent }}
+link.visited.color={{ $c.accent_bright }}
+progress.indicator.text.color={{ $c.on_accent }}
 
 [Hacks]
 respect_darkness=true
@@ -96,14 +97,14 @@ text.margin.top=2
 text.margin.bottom=2
 text.margin.left=2
 text.margin.right=2
-text.normal.color={{ .colors.fg_primary }}
-text.press.color={{ .colors.fg_primary }}
-text.toggle.color={{ .colors.ink_text }}
-text.focus.color={{ .colors.fg_primary }}
+text.normal.color={{ $c.fg_primary }}
+text.press.color={{ $c.fg_primary }}
+text.toggle.color={{ $c.on_accent }}
+text.focus.color={{ $c.fg_primary }}
 text.shadow=true
 text.shadow.xshift=0
 text.shadow.yshift=-1
-text.shadow.color={{ .colors.bg_base }}
+text.shadow.color={{ $c.bg_base }}
 text.shadow.alpha=200
 text.shadow.depth=1
 indicator.size={{ int (addf (mulf 10 $s.rel) 0.5) }}
@@ -122,11 +123,11 @@ indicator.element=arrow
 
 [DockTitle]
 text.bold=true
-text.focus.color={{ .colors.fg_primary }}
+text.focus.color={{ $c.fg_primary }}
 text.shadow=true
 text.shadow.xshift=0
 text.shadow.yshift=-1
-text.shadow.color={{ .colors.bg_base }}
+text.shadow.color={{ $c.bg_base }}
 text.shadow.alpha=200
 text.shadow.depth=1
 
@@ -185,7 +186,7 @@ text.margin.left=6
 text.margin.right=6
 text.margin.top=4
 text.margin.bottom=3
-text.toggle.color={{ .colors.fg_primary }}
+text.toggle.color={{ $c.fg_primary }}
 text.shadow=false
 frame.top=3
 frame.bottom=3
@@ -193,7 +194,7 @@ frame.left=3
 frame.right=3
 focusFrame=true
 frame.expansion=10
-text.press.color={{ .colors.fg_primary }}
+text.press.color={{ $c.fg_primary }}
 indicator.size={{ int (addf (mulf 12 $s.rel) 0.5) }}
 min_width=+0.35font
 min_height=+0.2font
@@ -233,7 +234,7 @@ frame.top=4
 frame.bottom=4
 frame.left=4
 frame.right=4
-text.press.color={{ .colors.fg_primary }}
+text.press.color={{ $c.fg_primary }}
 text.bold=true
 text.shadow=false
 
@@ -280,7 +281,7 @@ frame.right=4
 
 [Progressbar]
 text.bold=true
-text.focus.color={{ .colors.fg_primary }}
+text.focus.color={{ $c.fg_primary }}
 text.shadow=false
 frame.expansion=3.4font
 
@@ -296,10 +297,10 @@ frame.right=2
 [ItemView]
 inherits=PanelButtonCommand
 text.margin=true
-text.normal.color={{ .colors.fg_primary }}
-text.press.color={{ .colors.ink_text }}
-text.toggle.color={{ .colors.ink_text }}
-text.focus.color={{ .colors.fg_primary }}
+text.normal.color={{ $c.fg_primary }}
+text.press.color={{ $c.on_accent }}
+text.toggle.color={{ $c.on_accent }}
+text.focus.color={{ $c.fg_primary }}
 frame.element=itemview
 interior.element=itemview
 frame.top=2
@@ -321,7 +322,7 @@ frame.bottom=8
 frame.left=8
 frame.right=8
 text.margin=5
-text.normal.color={{ .colors.fg_primary }}
+text.normal.color={{ $c.fg_primary }}
 
 [MenuItem]
 inherits=PanelButtonCommand
@@ -336,10 +337,10 @@ frame.top=2
 frame.bottom=2
 frame.left=2
 frame.right=2
-text.normal.color={{ .colors.fg_secondary }}
-text.focus.color={{ .colors.fg_primary }}
-text.press.color={{ .colors.fg_primary }}
-text.toggle.color={{ .colors.fg_primary }}
+text.normal.color={{ $c.fg_secondary }}
+text.focus.color={{ $c.fg_primary }}
+text.press.color={{ $c.fg_primary }}
+text.toggle.color={{ $c.fg_primary }}
 text.shadow=false
 frame.expansion=8
 min_width=0
@@ -367,13 +368,13 @@ text.margin.left=3
 text.margin.right=3
 text.bold=true
 text.italic=true
-text.focus.color={{ .colors.fg_primary }}
+text.focus.color={{ $c.fg_primary }}
 
 [ComboBox]
 inherits=LineEdit
 text.margin.left=6
 text.margin.right=6
-text.toggle.color={{ .colors.fg_primary }}
+text.toggle.color={{ $c.fg_primary }}
 indicator.element=carrow
 
 [Splitter]

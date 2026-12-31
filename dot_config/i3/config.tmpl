@@ -8,6 +8,7 @@
        converts them for free). */}}
 {{- $s := includeTemplate "scale" . | fromJson }}
 {{- $fonts := includeTemplate "fonts" . | fromJson }}
+{{- $c := includeTemplate "palette" . | fromJson }}
 
 set $mod Mod1
 set $term ~/.config/wezterm/wezterm-wrap.sh
@@ -24,12 +25,12 @@ hide_edge_borders smart
 # Colors (Song mounting: tianqing hairline frame only, cinnabar reserved for ws seal)
 # Inscription text tiers: yuebai > xiekeqing > xiekeqing-dark (docs/design/window-mounting.md)
 #                          border   bg       text     indicator  child_border
-client.focused            {{ .colors.accent }} {{ .colors.bg_base }} {{ .colors.fg_primary }}    {{ .colors.accent }}    {{ .colors.accent }}
-client.focused_inactive   {{ .colors.ink }} {{ .colors.ink }} {{ .colors.fg_secondary }}    {{ .colors.ink }} {{ .colors.ink }}
-client.unfocused          {{ .colors.ink }} {{ .colors.bg_base }}    {{ .colors.fg_muted }}    {{ .colors.ink }} {{ .colors.ink }}
-client.urgent             {{ .colors.error }}      {{ .colors.bg_base }}    {{ .colors.error }}    {{ .colors.error }}      {{ .colors.error }}
-client.placeholder        {{ .colors.ink }} {{ .colors.bg_base }}    {{ .colors.fg_primary }}    {{ .colors.ink }} {{ .colors.ink }}
-client.background         {{ .colors.bg_base }}
+client.focused            {{ $c.accent }} {{ $c.bg_base }} {{ $c.fg_primary }}    {{ $c.accent }}    {{ $c.accent }}
+client.focused_inactive   {{ $c.ink }} {{ $c.ink }} {{ $c.fg_secondary }}    {{ $c.ink }} {{ $c.ink }}
+client.unfocused          {{ $c.ink }} {{ $c.bg_base }}    {{ $c.fg_muted }}    {{ $c.ink }} {{ $c.ink }}
+client.urgent             {{ $c.error }}      {{ $c.bg_base }}    {{ $c.error }}    {{ $c.error }}      {{ $c.error }}
+client.placeholder        {{ $c.ink }} {{ $c.bg_base }}    {{ $c.fg_primary }}    {{ $c.ink }} {{ $c.ink }}
+client.background         {{ $c.bg_base }}
 
 # Focus follows mouse, but mouse click doesn't change focus
 focus_follows_mouse yes
@@ -127,6 +128,7 @@ bindsym $mod+Return exec $term
 bindsym $mod+space exec --no-startup-id ~/.config/i3/scripts/launcher.sh
 bindsym $mod+Tab exec "rofi -show window -display-window '窗口'"
 bindsym $mod+Shift+v exec "rofi -modi '剪贴板:{{ .chezmoi.homeDir }}/.config/rofi/scripts/clipboard.sh' -show 剪贴板 -theme ~/.config/rofi/clipboard.rasi"
+bindsym $mod+Shift+t exec --no-startup-id "rofi -modi '主题:{{ .chezmoi.homeDir }}/.config/rofi/scripts/theme-picker.sh' -show 主题 -theme ~/.config/rofi/theme-picker.rasi"
 # Keep awake — 常亮/不锁屏/不睡眠。热键、rofi 应用条目（keepawake.desktop）和
 # bar 右键都走同一个 wrapper 的 menu 分支，菜单只在 toggle-keepawake.sh 里定义一次。
 bindsym $mod+Shift+p exec --no-startup-id ~/.config/eww/scripts/toggle-keepawake.sh menu
@@ -184,7 +186,7 @@ for_window [class="Xdg-desktop-portal-gtk"] \
 bindsym $mod+Shift+c reload
 bindsym $mod+Shift+r restart
 bindsym $mod+Shift+e exec --no-startup-id ~/.config/i3/scripts/powermenu
-bindsym $mod+Shift+t exec --no-startup-id ~/.config/i3/scripts/trash
+bindsym $mod+t exec --no-startup-id ~/.config/i3/scripts/trash
 
 # Autostart
 exec --no-startup-id ~/.config/i3/scripts/wallpaper.sh random

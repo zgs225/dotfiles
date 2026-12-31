@@ -1,12 +1,13 @@
+{{- $c := includeTemplate "palette" . | fromJson -}}
 # 绢纱琉璃 · 宋式极简 — fcitx5 候选窗 / 菜单主题
 # 令牌唯一来源：~/.local/share/chezmoi/docs/design/song-modern.md（§2.1 色板、§3 玻璃、§4 发丝线、§9.7）
 # 禁止在本文件出现令牌以外的色值。
 #
-#   bg_base      #131619 @ 0.86   -> #131619db   popup glass 0.86
-#   fg_primary   #eae8e1                        正文 / 候选词 / preedit
-#   fg_secondary #a4aaa5                        序号 / 注释（次信息）
-#   accent       #9ec8c0                        发丝线 .55 / 高亮淡染 .14 / 选中序号
-#   ink          #232a2f                        菜单分隔线
+#   bg_base      {{ $c.bg_base }} @ 0.86   -> {{ $c.bg_base }}db   popup glass 0.86
+#   fg_primary   {{ $c.fg_primary }}                        正文 / 候选词 / preedit
+#   fg_secondary {{ $c.fg_secondary }}                        序号 / 注释（次信息）
+#   accent       {{ $c.accent }}                        发丝线 .55 / 高亮淡染 .14 / 选中序号
+#   ink          {{ $c.ink }}                        菜单分隔线
 #   圆角 14px（背景九片自绘）、高亮圆角 6px、发丝线 1px
 #
 # 可读性优先（用户裁定 2026-10-21）：
@@ -22,16 +23,16 @@ Description=绢纱琉璃 · 宋式极简 — 候选窗与菜单
 ScaleWithDPI=True
 
 [InputPanel]
-NormalColor=#eae8e1
-HighlightColor=#eae8e1
-HighlightCandidateColor=#eae8e1
-HighlightBackgroundColor=#9ec8c024
-CandidateLabelColor=#a4aaa5
+NormalColor={{ $c.fg_primary }}
+HighlightColor={{ $c.fg_primary }}
+HighlightCandidateColor={{ $c.fg_primary }}
+HighlightBackgroundColor={{ $c.accent }}24
+CandidateLabelColor={{ $c.fg_secondary }}
 LabelTextSizeFactor=85
-HighlightCandidateLabelColor=#9ec8c0
-CandidateCommentColor=#a4aaa5
+HighlightCandidateLabelColor={{ $c.accent }}
+CandidateCommentColor={{ $c.fg_secondary }}
 CommentTextSizeFactor=75
-HighlightCandidateCommentColor=#eae8e1
+HighlightCandidateCommentColor={{ $c.fg_primary }}
 FullWidthHighlight=True
 PageButtonAlignment=Last Candidate
 
@@ -39,8 +40,8 @@ PageButtonAlignment=Last Candidate
 # Color/BorderColor 仅在 Image 加载失败时兜底。
 [InputPanel/Background]
 Image=background.svg
-Color=#131619db
-BorderColor=#9ec8c08c
+Color={{ $c.bg_base }}db
+BorderColor={{ $c.accent }}8c
 BorderWidth=1
 
 [InputPanel/Background/Margin]
@@ -52,7 +53,7 @@ Bottom=15
 # 高亮：仅天青 14% 淡染（用户裁定去掉界引竖条），6px 圆角
 [InputPanel/Highlight]
 Image=highlight.svg
-Color=#9ec8c024
+Color={{ $c.accent }}24
 
 [InputPanel/Highlight/Margin]
 Left=6
@@ -74,13 +75,13 @@ Bottom=3
 
 # ---- 输入法切换菜单 / 右键菜单：同 §9.7 弹层规范 ----
 [Menu]
-NormalColor=#eae8e1
-HighlightCandidateColor=#eae8e1
+NormalColor={{ $c.fg_primary }}
+HighlightCandidateColor={{ $c.fg_primary }}
 
 [Menu/Background]
 Image=background.svg
-Color=#131619db
-BorderColor=#9ec8c08c
+Color={{ $c.bg_base }}db
+BorderColor={{ $c.accent }}8c
 BorderWidth=1
 
 [Menu/Background/Margin]
@@ -103,7 +104,7 @@ Bottom=4
 
 [Menu/Highlight]
 Image=highlight.svg
-Color=#9ec8c024
+Color={{ $c.accent }}24
 
 [Menu/Highlight/Margin]
 Left=6
@@ -118,4 +119,4 @@ Image=radio.svg
 Image=arrow.svg
 
 [Menu/Separator]
-Color=#232a2f
+Color={{ $c.ink }}

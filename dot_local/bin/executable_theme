@@ -1,0 +1,255 @@
+#!/usr/bin/env bash
+# theme — runtime theme switcher for the chezmoi palette system.
+#
+# State lives OUTSIDE git at ${XDG_STATE_HOME:-$HOME/.local/state}/theme/active.json
+# ({"palette":"song","variant":"dark"}). The chezmoi template
+# .chezmoitemplates/palette reads that file on every apply; consumers never
+# hardcode colors. Canonical data: .chezmoidata/palettes.yaml.
+#
+# Commands:
+#   theme list                     palettes/variants, * = active
+#   theme current                  e.g. song/dark
+#   theme switch <pal> <var>       or: theme switch <pal>/<var>
+#   theme toggle                   flip dark<->light in current palette
+#   theme lint                     run scripts/tests/verify-theme.sh
+#
+# switch writes state atomically, runs `chezmoi apply --force --no-tty`,
+# then best-effort reloads running session pieces. Reload failures never
+# fail the switch; state is never left half-written.
+
+set -u
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/theme"
+STATE_FILE="$STATE_DIR/active.json"
+DEFAULT_PAL="song"
+DEFAULT_VAR="dark"
+
+_state_read() { # echoes "palette variant"; defaults song dark; never fails
+    local pal="$DEFAULT_PAL" var="$DEFAULT_VAR" raw p v
+    if [ -f "$STATE_FILE" ]; then
+        raw=$(cat "$STATE_FILE" 2>/dev/null || true)
+        p=$(printf '%s' "$raw" | sed -n 's/.*"palette"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+        v=$(printf '%s' "$raw" | sed -n 's/.*"variant"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+        case "$p" in [A-Za-z0-9_-]*) pal="$p" ;; esac
+        case "$v" in [A-Za-z0-9_-]*) var="$v" ;; esac
+    fi
+    printf '%s %s' "$pal" "$var"
+}
+
+# Print available "palette variant label" rows (tab-separated) from chezmoi
+# template data. No jq dependency: python3 is part of the baseline.
+_catalog() {
+    command -v chezmoi >/dev/null 2>&1 || return 1
+    chezmoi data --format json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+pals = d.get("palettes") or {}
+for name in sorted(pals):
+    p = pals[name] or {}
+    for var in sorted((p.get("variants") or {}).keys()):
+        v = (p.get("variants") or {})[var] or {}
+        print("%s\t%s\t%s" % (name, var, v.get("label", "")))
+' 2>/dev/null
+}
+
+_valid() { # $1 palette $2 variant -> 0 if exists in catalog
+    local want="$1/$2" row
+    while IFS="$(printf '\t')" read -r p v _lbl; do
+        [ "$p/$v" = "$want" ] && return 0
+    done <<EOF
+$(_catalog)
+EOF
+    return 1
+}
+
+_source() { chezmoi source-path 2>/dev/null || printf '%s' "$HOME/.local/share/chezmoi"; }
+
+cmd_list() {
+    local cur_p cur_v row p v lbl mark
+    read -r cur_p cur_v <<EOF
+$(_state_read)
+EOF
+    local cat_out
+    cat_out=$(_catalog)
+    if [ -z "$cat_out" ]; then
+        echo "theme: cannot read palettes (chezmoi data failed)" >&2
+        return 1
+    fi
+    printf '%s\n' "$cat_out" | while IFS="$(printf '\t')" read -r p v lbl; do
+        mark=" "
+        [ "$p" = "$cur_p" ] && [ "$v" = "$cur_v" ] && mark="*"
+        if [ -n "$lbl" ]; then
+            printf '%s %s/%s  %s\n' "$mark" "$p" "$v" "$lbl"
+        else
+            printf '%s %s/%s\n' "$mark" "$p" "$v"
+        fi
+    done
+}
+
+cmd_current() {
+    local p v
+    read -r p v <<EOF
+$(_state_read)
+EOF
+    printf '%s/%s\n' "$p" "$v"
+}
+
+_write_state() { # $1 palette $2 variant — atomic via tmp+rename, dir 0700
+    mkdir -p "$STATE_DIR" || return 1
+    chmod 700 "$STATE_DIR" 2>/dev/null || true
+    local tmp="$STATE_DIR/.active.json.tmp.$$"
+    printf '{"palette":"%s","variant":"%s"}\n' "$1" "$2" > "$tmp" || return 1
+    chmod 600 "$tmp" 2>/dev/null || true
+    mv "$tmp" "$STATE_FILE"
+}
+
+_reload() { # best-effort session reloads; never fatal
+    local var="$1" scheme quiet=""
+    [ "${THEME_QUIET:-}" = "1" ] && quiet=1
+    _r() { # _r <label> <cmd...> — run, report ok/skip/fail, swallow exit
+        local label="$1"; shift
+        if "$@" >/dev/null 2>&1; then
+            [ -z "$quiet" ] && printf '  reload %s: ok\n' "$label"
+        else
+            [ -z "$quiet" ] && printf '  reload %s: skipped/failed (non-fatal)\n' "$label"
+        fi
+    }
+    # i3
+    if pgrep -x i3 >/dev/null 2>&1; then _r i3 i3-msg reload; fi
+    # eww (only if a daemon is running: `eww state` fails when none is)
+    if pgrep -x eww >/dev/null 2>&1; then _r eww eww reload; fi
+    # dunst: no reload command; restart via the session start wrapper
+    if pgrep -x dunst >/dev/null 2>&1; then
+        pkill -x dunst 2>/dev/null || true
+        if [ -x "$HOME/.config/i3/scripts/dunst-start.sh" ]; then
+            setsid -f "$HOME/.config/i3/scripts/dunst-start.sh" >/dev/null 2>&1
+            [ -z "$quiet" ] && printf '  reload dunst: restarted\n'
+        else
+            setsid -f dunst >/dev/null 2>&1
+            [ -z "$quiet" ] && printf '  reload dunst: restarted (bare)\n'
+        fi
+    fi
+    # picom re-initialises on SIGUSR1
+    if pgrep -x picom >/dev/null 2>&1; then _r picom pkill -USR1 -x picom; fi
+    # fcitx5 only if its user unit is active
+    if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet fcitx5 2>/dev/null; then
+        _r fcitx5 systemctl --user restart fcitx5
+    fi
+    # GTK colour-scheme preference (best-effort, needs dbus + gsettings)
+    case "$var" in
+        light) scheme="prefer-light" ;;
+        dark)  scheme="prefer-dark" ;;
+        *)     scheme="" ;;
+    esac
+    if [ -n "$scheme" ] && command -v gsettings >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        _r gtk gsettings set org.gnome.desktop.interface color-scheme "$scheme"
+    fi
+    # lockscreen: restart the render daemon FIRST so it reloads the new
+    # (chezmoi-rendered) lock-render.py constants/base, THEN refresh the
+    # rendered image cache. Order matters — refresh alone would reuse the
+    # daemon's stale constants. Both best-effort, never lock the screen.
+    if command -v systemctl >/dev/null 2>&1; then
+        if systemctl --user is-active --quiet lockscreen-render.service 2>/dev/null; then
+            _r lockscreen-render systemctl --user restart lockscreen-render.service
+        fi
+        if systemctl --user cat lockscreen-refresh.service >/dev/null 2>&1; then
+            _r lockscreen systemctl --user start lockscreen-refresh.service
+        fi
+    fi
+    return 0
+}
+
+cmd_switch() {
+    local pal="" var=""
+    case "$#" in
+        1)
+            case "$1" in
+                */*) pal="${1%%/*}"; var="${1#*/}" ;;
+                *) echo "usage: theme switch <palette> <variant> | <palette>/<variant>" >&2; return 2 ;;
+            esac ;;
+        2) pal="$1"; var="$2" ;;
+        *) echo "usage: theme switch <palette> <variant> | <palette>/<variant>" >&2; return 2 ;;
+    esac
+    case "$pal/$var" in
+        *[!A-Za-z0-9/_-]*) echo "theme: invalid name: $pal/$var" >&2; return 2 ;;
+    esac
+    if ! _valid "$pal" "$var"; then
+        echo "theme: unknown palette/variant: $pal/$var" >&2
+        echo "available:" >&2
+        cmd_list >&2 || true
+        return 1
+    fi
+    if ! _write_state "$pal" "$var"; then
+        echo "theme: cannot write state $STATE_FILE" >&2
+        return 1
+    fi
+    # --exclude scripts: .chezmoiscripts are one-shot installers; theme
+    # switching must stay a pure file rewrite, safe to call from rofi.
+    if ! chezmoi apply --force --no-tty --exclude scripts; then
+        echo "theme: chezmoi apply failed (state written: $pal/$var)" >&2
+        return 1
+    fi
+    printf 'theme: switched to %s/%s\n' "$pal" "$var"
+    _reload "$var"
+}
+
+cmd_toggle() {
+    local p v other=""
+    read -r p v <<EOF
+$(_state_read)
+EOF
+    case "$v" in
+        dark) other="light" ;;
+        light) other="dark" ;;
+        *) echo "theme: cannot toggle variant '$v' (only dark/light palettes)" >&2; return 1 ;;
+    esac
+    if _valid "$p" "$other"; then
+        cmd_switch "$p" "$other"
+    else
+        echo "theme: palette $p has no variant '$other'" >&2
+        return 1
+    fi
+}
+
+cmd_lint() {
+    local src script
+    src=$(_source)
+    script="$src/scripts/tests/verify-theme.sh"
+    if [ -x "$script" ]; then
+        "$script"
+    else
+        echo "theme: lint script not found: $script" >&2
+        return 1
+    fi
+}
+
+main() {
+    local cmd="${1:-}"
+    case "$cmd" in
+        list)    shift; cmd_list "$@" ;;
+        current) shift; cmd_current "$@" ;;
+        switch)  shift; cmd_switch "$@" ;;
+        toggle)  shift; cmd_toggle "$@" ;;
+        lint)    shift; cmd_lint "$@" ;;
+        -h|--help|help|"")
+            cat <<'EOF'
+usage: theme <command>
+  list                    palettes/variants (* = active)
+  current                 print e.g. song/dark
+  switch <pal> <var>      switch (also accepts <pal>/<var>)
+  switch <pal>/<var>
+  toggle                  flip dark<->light in current palette
+  lint                    validate palettes + resolver (verify-theme.sh)
+EOF
+            [ -n "$cmd" ] && [ "$cmd" != "-h" ] && [ "$cmd" != "--help" ] && [ "$cmd" != "help" ] && return 2
+            return 0 ;;
+        *)
+            echo "theme: unknown command: $cmd (try: theme --help)" >&2
+            return 2 ;;
+    esac
+}
+
+main "$@"
