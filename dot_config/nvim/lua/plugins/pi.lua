@@ -32,6 +32,10 @@ return {
     opts = {
       -- Agent-only Gitea identity (pi-bot) wrapper; see ~/.config/pi/gitea-bot-env.sh.
       cli = { bin = vim.fn.expand("~/.local/bin/pi-gitea-bot") },
+      -- 模型列表不设 models.cycle：select_model 会自动镜像 pi 后端 scope
+      -- （settings.json 的 enabledModels=cliproxyapi/**，经 pi2 的 scoped-models
+      -- bridge 写入 scope 文件）；在此再设 cycle 只会多一层易漂移的本地清单。
+      -- select_model_all 仍是全量目录，按设计保留。
       vision = { model = "cliproxyapi/deepseek-flash", status_message = "描影…" },
       -- 会话标题生成用的模型；长度上限用默认 40（侧栏按真实列宽截断）
       title = { model = "cliproxyapi/siliconflow/deepseek-v3.2" },
